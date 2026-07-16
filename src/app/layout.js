@@ -14,8 +14,8 @@ const dmSans = DM_Sans({
 });
 
 export const metadata = {
-  title: "Smart Web Lens | Best Website Development Company in Patna",
-  description: "Smart Web Lens is the leading website development company in Patna, Bihar. We engineer premium responsive websites, mobile apps, and custom software in 5 days.",
+  title: "SmartWebLens™ | #1 Web & App Development in Patna | 5 Days | ₹9,999",
+  description: "SmartWebLens is Patna's fastest website & Android app development company. 5-day delivery, transparent pricing from ₹9,999. Free domain + hosting + SSL + app. Call now!",
   alternates: {
     canonical: "https://www.smartweblens.xyz/",
   },

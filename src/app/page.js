@@ -25,7 +25,7 @@ export default function Home() {
   const jsonLdOrg = {
     "@context": "https://schema.org",
     "@type": "Organization",
-    "name": "Smart Web Lens",
+    "name": "SmartWebLens",
     "url": "https://www.smartweblens.xyz/",
     "logo": "https://www.smartweblens.xyz/swl2.PNG",
     "contactPoint": {
@@ -44,7 +44,7 @@ export default function Home() {
   const jsonLdWebSite = {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    "name": "Smart Web Lens",
+    "name": "SmartWebLens",
     "url": "https://www.smartweblens.xyz/",
     "potentialAction": {
       "@type": "SearchAction",
@@ -56,7 +56,7 @@ export default function Home() {
   const jsonLdLocalBusiness = {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
-    "name": "Smart Web Lens",
+    "name": "SmartWebLens",
     "image": "https://www.smartweblens.xyz/swl2.PNG",
     "@id": "https://www.smartweblens.xyz/#localbusiness",
     "url": "https://www.smartweblens.xyz/",
@@ -227,7 +227,7 @@ export default function Home() {
       <section className="hero">
         <div className="container">
           <div className="hero-badge">🔥 LIMITED TIME OFFER</div>
-          <h1>Smart Web Lens | Website Ready in <span>5 Days</span><br />That Grows Your Business</h1>
+          <h1>SmartWebLens — Website & App Development Company in Patna, Bihar</h1>
           <p>Smart Web Lens builds fast, modern, and affordable websites and Android apps. Get your premium digital presence at an unbeatable price. Start your digital success journey with Smart Web Lens today.</p>
           <div className="hero-price-row">
             <span className="hero-old-price">₹12,999</span>
