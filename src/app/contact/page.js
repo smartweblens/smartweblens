@@ -328,7 +328,13 @@ export default function ContactPage() {
                 </svg>
               </a>
               {/* Instagram */}
-              <a href="#" className="social-link" aria-label="Instagram">
+              <a
+                href="https://www.instagram.com/smartweblens/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="social-link"
+                aria-label="Instagram"
+              >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: "15px", height: "15px" }}>
                   <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
                   <path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z" />

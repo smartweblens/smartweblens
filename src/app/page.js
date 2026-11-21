@@ -1,21 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 
 export default function Home() {
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedService, setSelectedService] = useState("Website Development");
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [activeFaqIndex, setActiveFaqIndex] = useState(null);
 
+  const openContactModal = (service = "Website Development") => {
+    if (service && typeof service === "string") {
+      setSelectedService(service);
+    }
+    setIsModalOpen(true);
+  };
+
+  useEffect(() => {
+    window.openModal = (service = "Website Development") => {
+      openContactModal(service);
+    };
+    window.closeModal = () => setIsModalOpen(false);
+  }, []);
+
   const handleFormSubmit = (e) => {
     e.preventDefault();
-    const name = e.target.name.value;
-    const email = e.target.email.value;
-    const phone = e.target.phone.value;
-    const subject = e.target.subject.value;
-    const message = e.target.message.value;
-    const text = `Hi Smart Web Lens, I'm interested in your services.\n\n*Name:* ${name}\n*Email:* ${email}\n*Phone:* ${phone}\n*Subject:* ${subject}\n*Message:* ${message}`;
+    const name = e.target.name ? e.target.name.value : "";
+    const phone = e.target.phone ? e.target.phone.value : "";
+    const email = e.target.email ? e.target.email.value : "";
+    const service = e.target.service ? e.target.service.value : selectedService;
+    const message = e.target.message ? e.target.message.value : "I need a website/app in 5 days.";
+    const text = `Hi Smart Web Lens,\n\nI want to get started with: *${service}*\n*Name:* ${name}\n*Email:* ${email}\n*Phone:* ${phone}\n*Message:* ${message}`;
     window.open(`https://wa.me/918228985946?text=${encodeURIComponent(text)}`, "_blank");
     setIsModalOpen(false);
     e.target.reset();
@@ -37,7 +52,8 @@ export default function Home() {
     },
     "sameAs": [
       "https://wa.me/918228985946",
-      "https://github.com/smartweblens"
+      "https://github.com/smartweblens",
+      "https://www.instagram.com/smartweblens/"
     ]
   };
 
@@ -132,145 +148,368 @@ export default function Home() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdLocalBusiness) }}
       />
 
-      {/* ═══════════ NAVBAR ═══════════ */}
-      <nav className="navbar">
-        <div className="container">
-          <a href="#" className="nav-logo">
-            <img src="/swl2.PNG?v=3" alt="Smart Web Lens Logo" />
+      {/* ═══════════ EXACT SWL FLOATING NAVBAR ═══════════ */}
+      <header className="swl-header-fixed">
+        <nav className="swl-nav-pill">
+          {/* Left: SWL Logo */}
+          <a href="#" className="swl-logo-wrap">
+            <img src="/swl2.PNG?v=3" alt="Smart Web Lens" className="swl-logo-img" />
           </a>
-          <ul className="nav-links">
+
+          {/* Center: Desktop Navigation Links */}
+          <ul className="swl-nav-links">
             <li>
-              <a href="#">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-                  <polyline points="9 22 9 12 15 12 15 22" />
-                </svg>
-                Home
-              </a>
+              <a href="#" className="swl-nav-link-active">Home</a>
             </li>
             <li>
-              <a href="#services">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <rect x="2" y="3" width="20" height="14" rx="2" />
-                  <line x1="8" y1="21" x2="16" y2="21" />
-                  <line x1="12" y1="17" x2="12" y2="21" />
-                </svg>
+              <a href="#services" className="swl-nav-link">
                 Services
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
               </a>
             </li>
             <li>
-              <a href="#about">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="12" y1="16" x2="12" y2="12" />
-                  <line x1="12" y1="8" x2="12.01" y2="8" />
-                </svg>
-                About
-              </a>
-            </li>
-            {/* <li>
-              <a href="#team">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
-                  <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                </svg>
-                Team
-              </a>
-            </li> */}
-            <li>
-              <a href="#pricing">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="12" y1="1" x2="12" y2="23" />
-                  <path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" />
-                </svg>
-                Pricing
-              </a>
+              <a href="#about" className="swl-nav-link">About</a>
             </li>
             <li>
-              <Link href="/blog">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-                  <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-                </svg>
-                Blog
-              </Link>
+              <a href="#pricing" className="swl-nav-link">Pricing</a>
+            </li>
+            <li>
+              <Link href="/blog" className="swl-nav-link">Blog</Link>
             </li>
           </ul>
-          <div className="nav-cta-group">
-            <a href="tel:+918228985946" className="btn-call-nav" aria-label="Call us">📞</a>
-            <button className="btn-contact-nav" onClick={() => setIsModalOpen(true)}>Contact Us</button>
+
+          {/* Right: Actions */}
+          <div className="swl-nav-actions">
+            {/* Circular phone icon button */}
+            <a href="tel:+918228985946" className="swl-btn-phone" aria-label="Call us" title="Call +91 82289 85946">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+              </svg>
+            </a>
+
+            {/* Dark teal Contact Us button */}
+            <button className="swl-btn-contact-nav" onClick={() => openContactModal("General Inquiry")}>
+              <span>Contact Us</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <line x1="5" y1="12" x2="19" y2="12" />
+                <polyline points="12 5 19 12 12 19" />
+              </svg>
+            </button>
+
+            {/* Hamburger button */}
             <button
-              className={`hamburger ${isMobileNavOpen ? "open" : ""}`}
+              className="swl-hamburger"
               onClick={() => setIsMobileNavOpen(!isMobileNavOpen)}
-              aria-label="Menu"
+              aria-label="Toggle Menu"
             >
-              <span></span><span></span><span></span>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
             </button>
           </div>
+        </nav>
+
+        {/* Mobile Nav Drawer */}
+        <div className={`mobile-nav ${isMobileNavOpen ? "open" : ""}`} id="mobileNav" style={{ pointerEvents: "auto" }}>
+          <a href="#" onClick={() => setIsMobileNavOpen(false)}>Home</a>
+          <a href="#services" onClick={() => setIsMobileNavOpen(false)}>Services</a>
+          <a href="#about" onClick={() => setIsMobileNavOpen(false)}>About Us</a>
+          <a href="#pricing" onClick={() => setIsMobileNavOpen(false)}>Pricing</a>
+          <Link href="/blog" onClick={() => setIsMobileNavOpen(false)}>Blog</Link>
+          <a href="tel:+918228985946" onClick={() => setIsMobileNavOpen(false)}>📞 Call: +91 82289 85946</a>
+          <button
+            className="swl-btn-contact-nav"
+            style={{ width: "100%", justifyContent: "center", marginTop: "10px" }}
+            onClick={() => {
+              setIsMobileNavOpen(false);
+              openContactModal("General Inquiry");
+            }}
+          >
+            <span>Contact Us</span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <line x1="5" y1="12" x2="19" y2="12" />
+              <polyline points="12 5 19 12 12 19" />
+            </svg>
+          </button>
         </div>
-      </nav>
+      </header>
 
-      {/* Mobile Nav */}
-      <div className={`mobile-nav ${isMobileNavOpen ? "open" : ""}`} id="mobileNav">
-        <a href="#" onClick={() => setIsMobileNavOpen(false)}>Home</a>
-        <a href="#services" onClick={() => setIsMobileNavOpen(false)}>Services</a>
-        <a href="#about" onClick={() => setIsMobileNavOpen(false)}>About Us</a>
-        {/* <a href="#team" onClick={() => setIsMobileNavOpen(false)}>Team</a> */}
-        <a href="#pricing" onClick={() => setIsMobileNavOpen(false)}>Pricing</a>
-        <Link href="/blog" onClick={() => setIsMobileNavOpen(false)}>Blog</Link>
-        <a href="tel:+918228985946" onClick={() => setIsMobileNavOpen(false)}>📞 Call: +91 82289 85946</a>
-      </div>
+      {/* ═══════════ TOP FOLD WRAPPER (HERO, STATS & SERVICES) ═══════════ */}
+      <div className="swl-top-fold-container">
+        {/* EXACT SWL HERO SECTION */}
+        <section className="swl-hero-wrap">
+        <div className="swl-ambient-blob-1" />
+        <div className="swl-ambient-blob-2" />
 
-      {/* ═══════════ HERO ═══════════ */}
-      <section className="hero">
-        <div className="container">
-          <div className="hero-badge">🔥 LIMITED TIME OFFER</div>
-          <h1>SmartWebLens — Website & App Development Company in Patna, Bihar</h1>
-          <p>Smart Web Lens builds fast, modern, and affordable websites and Android apps. Get your premium digital presence at an unbeatable price. Start your digital success journey with Smart Web Lens today.</p>
-          <div className="hero-price-row">
-            <span className="hero-old-price">₹12,999</span>
-            <span className="hero-new-price">₹9,999</span>
-          </div>
-          <div className="hero-btns">
-            <a href="tel:+918228985946" className="btn-primary">📞 Call to Get Started</a>
-            <button className="btn-secondary" onClick={() => setIsModalOpen(true)}>Contact Now 📨</button>
-          </div>
-          <div className="hero-trust">
-            <div className="trust-chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-              10+ Businesses Launched
+        <div className="swl-hero-grid">
+          {/* LEFT COLUMN */}
+          <div className="swl-hero-left">
+            {/* Limited Time Offer badge */}
+            <div className="swl-badge">
+              <span style={{ color: "#f59e0b", fontSize: "14px" }}>⚡</span>
+              <span>Limited Time Offer</span>
             </div>
-            <div className="trust-chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-              100% Money-Back Guarantee
+
+            {/* Main Heading */}
+            <h1 className="swl-hero-title">
+              Smart Web Lens<br />
+              Website Ready in <span className="swl-highlight-5days">
+                5 Days
+                <svg className="swl-underline-svg" height="8" viewBox="0 0 100 8" fill="none">
+                  <path d="M2 6C32 1.5 68 1.5 98 6" stroke="#00B89C" strokeWidth="3.5" strokeLinecap="round" />
+                </svg>
+              </span><br />
+              That Grows Your Business
+            </h1>
+
+            {/* Description */}
+            <p className="swl-hero-desc">
+              We build fast, modern, and affordable websites and Android apps that give your business a premium digital presence and real growth — at an unbeatable price.
+            </p>
+
+            {/* Pricing */}
+            <div className="swl-pricing-row">
+              <span className="swl-old-price">₹12,999</span>
+              <div className="swl-new-price-wrap">
+                <div className="swl-sparkles">
+                  <span className="swl-sparkle-1" />
+                  <span className="swl-sparkle-2" />
+                </div>
+                <div className="swl-new-price-badge">₹9,999</div>
+              </div>
             </div>
-            <div className="trust-chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-              Start Tomorrow
+
+            {/* CTA Buttons */}
+            <div className="swl-cta-group">
+              <a href="tel:+918228985946" className="swl-btn-call">
+                <img src="/swl-assets/rocket-icon.png" alt="" style={{ width: "16px", height: "16px", filter: "brightness(0) invert(1)" }} />
+                <span>Call to Get Started</span>
+              </a>
+              <button className="swl-btn-contact-now" onClick={() => openContactModal("Website Development")}>
+                <span>Contact Now</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                  <polyline points="22,6 12,13 2,6" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Trust Indicators */}
+            <div className="swl-trust-row">
+              <div className="swl-trust-item">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00B89C" strokeWidth="2.5">
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="16 10 11 15 8 12" />
+                </svg>
+                <span>10+ Businesses Launched</span>
+              </div>
+              <span className="swl-trust-sep">|</span>
+              <div className="swl-trust-item">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00B89C" strokeWidth="2.5">
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="16 10 11 15 8 12" />
+                </svg>
+                <span>100% Money-Back Guarantee</span>
+              </div>
+              <span className="swl-trust-sep">|</span>
+              <div className="swl-trust-item">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00B89C" strokeWidth="2.5">
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="16 10 11 15 8 12" />
+                </svg>
+                <span>Start Tomorrow</span>
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT COLUMN: Realistic Device Showcase */}
+          <div className="swl-showcase-box">
+            {/* Showcase Stage */}
+            <div className="swl-stage">
+              <img
+                src="/swl-assets/hero-showcase-final.png"
+                alt="Smart Web Lens Website on Laptop and Smartphone with Indoor Plant"
+                className="swl-showcase-img"
+              />
+            </div>
+
+            {/* Floating Statistics Card */}
+            <div className="swl-stats-card">
+              <div className="swl-stat-item">
+                <div className="swl-stat-icon-wrap">
+                  <img src="/swl-assets/users-icon.png" alt="Clients" />
+                </div>
+                <div className="swl-stat-content">
+                  <span className="swl-stat-val">10+</span>
+                  <span className="swl-stat-label">Happy Clients</span>
+                </div>
+              </div>
+
+              <div className="swl-stat-divider" />
+
+              <div className="swl-stat-item">
+                <div className="swl-stat-icon-wrap">
+                  <img src="/swl-assets/stack-icon.png" alt="Projects" />
+                </div>
+                <div className="swl-stat-content">
+                  <span className="swl-stat-val">20+</span>
+                  <span className="swl-stat-label">Projects Delivered</span>
+                </div>
+              </div>
+
+              <div className="swl-stat-divider" />
+
+              <div className="swl-stat-item">
+                <div className="swl-stat-icon-wrap">
+                  <img src="/swl-assets/shield-icon.png" alt="Satisfaction" />
+                </div>
+                <div className="swl-stat-content">
+                  <span className="swl-stat-val">100%</span>
+                  <span className="swl-stat-label">Satisfaction</span>
+                </div>
+              </div>
+
+              <div className="swl-stat-divider" />
+
+              <div className="swl-stat-item">
+                <div className="swl-stat-icon-wrap">
+                  <img src="/swl-assets/bolt-icon.png" alt="Delivery" />
+                </div>
+                <div className="swl-stat-content">
+                  <span className="swl-stat-val">5 Days</span>
+                  <span className="swl-stat-label">Delivery</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ═══════════ SERVICES ═══════════ */}
-      <section className="section services" id="services">
-        <div className="container">
-          <div className="section-header">
-            <div className="section-tag">Our Services</div>
-            <h2 className="section-title">Complete Digital Solutions<br />for Your Business</h2>
-            <p className="section-sub">From websites to apps to custom software — our experienced team helps your business thrive online.</p>
+      {/* ═══════════ EXACT SWL SERVICES SECTION ═══════════ */}
+      <section className="swl-services-section" id="services">
+        <div className="swl-services-container">
+          {/* Header */}
+          <div className="swl-services-header">
+            <div className="swl-tag-row">
+              <span className="swl-tag-line" />
+              <span>OUR SERVICES</span>
+              <span className="swl-tag-line" />
+            </div>
+            <h2 className="swl-services-title">
+              Complete Digital Solutions for Your Business
+            </h2>
+            <p className="swl-services-sub">
+              From websites to mobile apps and digital growth, we provide everything you need to go online and scale.
+            </p>
           </div>
 
-          {/* REQUIREMENT 9: smart-web-lens-services.webp Collage Integration */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "40px", alignItems: "center", marginBottom: "56px" }}>
+          {/* 4 Service Cards */}
+          <div className="swl-services-grid">
+            {/* Card 1: Website Development */}
+            <div
+              className="swl-service-card"
+              style={{ cursor: "pointer" }}
+              onClick={() => openContactModal("Website Development")}
+            >
+              <div className="swl-service-left">
+                <div className="swl-service-icon-box">
+                  <img src="/swl-assets/laptop-service-icon.png" alt="Website Development" />
+                </div>
+                <div className="swl-service-text">
+                  <h3 className="swl-service-name">Website Development</h3>
+                  <p className="swl-service-desc">Modern, responsive and high-performance websites.</p>
+                </div>
+              </div>
+              <div className="swl-service-arrow">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="12 5 19 12 12 19" />
+                </svg>
+              </div>
+            </div>
+
+            {/* Card 2: Android App Development */}
+            <div
+              className="swl-service-card"
+              style={{ cursor: "pointer" }}
+              onClick={() => openContactModal("Android App Development")}
+            >
+              <div className="swl-service-left">
+                <div className="swl-service-icon-box">
+                  <img src="/swl-assets/mobile-service-icon.png" alt="Android App Development" />
+                </div>
+                <div className="swl-service-text">
+                  <h3 className="swl-service-name">Android App Development</h3>
+                  <p className="swl-service-desc">Custom Android apps for your business or idea.</p>
+                </div>
+              </div>
+              <div className="swl-service-arrow">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="12 5 19 12 12 19" />
+                </svg>
+              </div>
+            </div>
+
+            {/* Card 3: SEO & Digital Growth */}
+            <div
+              className="swl-service-card"
+              style={{ cursor: "pointer" }}
+              onClick={() => openContactModal("SEO & Digital Growth")}
+            >
+              <div className="swl-service-left">
+                <div className="swl-service-icon-box">
+                  <img src="/swl-assets/growth-service-icon.png" alt="SEO & Digital Growth" />
+                </div>
+                <div className="swl-service-text">
+                  <h3 className="swl-service-name">SEO & Digital Growth</h3>
+                  <p className="swl-service-desc">Improve your online visibility and get more customers.</p>
+                </div>
+              </div>
+              <div className="swl-service-arrow">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="12 5 19 12 12 19" />
+                </svg>
+              </div>
+            </div>
+
+            {/* Card 4: Business Branding */}
+            <div
+              className="swl-service-card"
+              style={{ cursor: "pointer" }}
+              onClick={() => openContactModal("Business Branding")}
+            >
+              <div className="swl-service-left">
+                <div className="swl-service-icon-box">
+                  <img src="/swl-assets/layers-service-icon.png" alt="Business Branding" />
+                </div>
+                <div className="swl-service-text">
+                  <h3 className="swl-service-name">Business Branding</h3>
+                  <p className="swl-service-desc">Logo, UI/UX and complete digital branding solutions.</p>
+                </div>
+              </div>
+              <div className="swl-service-arrow">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="12 5 19 12 12 19" />
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+      {/* ═══════════ WHY PATNA BUSINESSES CHOOSE US & EVERYTHING INCLUDED ═══════════ */}
+      <section className="section" style={{ background: "var(--white)", padding: "70px 0" }}>
+        <div className="container">
+          {/* Why Patna Businesses Choose Smart Web Lens (with image collage) */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "40px", alignItems: "center", marginBottom: "45px" }}>
             <div style={{ borderRadius: "16px", overflow: "hidden", border: "1px solid var(--border)", boxShadow: "var(--shadow)" }}>
               <img 
                 src="/smart-web-lens-services.webp" 
@@ -291,125 +530,6 @@ export default function Home() {
               </p>
             </div>
           </div>
-
-          <div className="services-grid">
-            {/* 1. Website Development */}
-            <div className="service-card">
-              <div className="service-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <rect x="2" y="3" width="20" height="14" rx="2" />
-                  <line x1="8" y1="21" x2="16" y2="21" />
-                  <line x1="12" y1="17" x2="12" y2="21" />
-                </svg>
-              </div>
-              <h3>Website Development</h3>
-              <p>Website Development by Smart Web Lens features clean Next.js architectures, secure domains, and lightning-fast loading speeds designed to double corporate lead generation.</p>
-              <Link href="/website-development-company-patna" className="service-link">
-                Learn More
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                  <polyline points="12 5 19 12 12 19" />
-                </svg>
-              </Link>
-            </div>
-
-            {/* 2. Mobile App Development */}
-            <div className="service-card">
-              <div className="service-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <rect x="5" y="2" width="14" height="20" rx="2" />
-                  <line x1="12" y1="18" x2="12.01" y2="18" />
-                </svg>
-              </div>
-              <h3>Mobile App Development</h3>
-              <p>Mobile App Development by Smart Web Lens provides native Android APK packages and cross-platform Flutter outputs ready for instant Google Play Store registration.</p>
-              <Link href="/mobile-app-development-company-patna" className="service-link">
-                Learn More
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                  <polyline points="12 5 19 12 12 19" />
-                </svg>
-              </Link>
-            </div>
-
-            {/* 3. Web Design */}
-            <div className="service-card">
-              <div className="service-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M12 8v8M8 12h8" />
-                </svg>
-              </div>
-              <h3>Web Design</h3>
-              <p>Web Design by Smart Web Lens utilizes Sora layouts, curated HSL tailored colors, smooth glassmorphism panels, and elegant transitions that capture users instantly.</p>
-              <Link href="/web-design-company-patna" className="service-link">
-                Learn More
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                  <polyline points="12 5 19 12 12 19" />
-                </svg>
-              </Link>
-            </div>
-
-            {/* 4. Ecommerce Development */}
-            <div className="service-card">
-              <div className="service-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="9" cy="21" r="1" />
-                  <circle cx="20" cy="21" r="1" />
-                  <path d="M1 1h4l2.68 13.39a2 2 0 001.99 1.61h9.72a2 2 0 001.99-1.61L23 6H6" />
-                </svg>
-              </div>
-              <h3>Ecommerce Development</h3>
-              <p>Ecommerce Development by Smart Web Lens drives physical retailers online with secure UPI payment options, cash on delivery modules, and instant notifications.</p>
-              <Link href="/ecommerce-website-development-company-patna" className="service-link">
-                Learn More
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                  <polyline points="12 5 19 12 12 19" />
-                </svg>
-              </Link>
-            </div>
-
-            {/* 5. Software Development */}
-            <div className="service-card">
-              <div className="service-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-                </svg>
-              </div>
-              <h3>Software Development</h3>
-              <p>Software Development by Smart Web Lens automates business manual logs, custom CRM tools, hospital bookings, and secure student management portal layers.</p>
-              <Link href="/software-development-company-patna" className="service-link">
-                Learn More
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                  <polyline points="12 5 19 12 12 19" />
-                </svg>
-              </Link>
-            </div>
-
-            {/* 6. Domain, Hosting & Support */}
-            <div className="service-card">
-              <div className="service-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M8 14s1.5 2 4 2 4-2 4-2" />
-                  <line x1="9" y1="9" x2="9.01" y2="9" />
-                  <line x1="15" y1="9" x2="15.01" y2="9" />
-                </svg>
-              </div>
-              <h3>24/7 Premium Support</h3>
-              <p>We configure premium domain structures, high-uptime servers, and provide 24/7 WhatsApp developer communications so you are never left in the dark.</p>
-              <span className="service-link" style={{ cursor: "default", color: "var(--text-light)" }}>Included in all plans</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════ EVERYTHING INCLUDED ═══════════ */}
-      <section className="section" style={{ background: "var(--white)" }}>
-        <div className="container">
           <div className="section-header center">
             <div className="section-tag">Everything Included</div>
             <h2 className="section-title">What You Get in the ₹9,999 Package</h2>
@@ -477,7 +597,7 @@ export default function Home() {
                 </ul>
               </div>
 
-              <button className="btn-cta-call" onClick={() => setIsModalOpen(true)} style={{ border: "none", cursor: "pointer" }}>
+              <button className="btn-cta-call" onClick={() => openContactModal("General Inquiry")} style={{ border: "none", cursor: "pointer" }}>
                 Get Free Consultation
               </button>
             </div>
@@ -770,7 +890,7 @@ export default function Home() {
               </svg>
               Call Now — Speak to a Developer
             </a>
-            <button className="btn-cta-contact" onClick={() => setIsModalOpen(true)}>
+            <button className="btn-cta-contact" onClick={() => openContactModal("Website Development")}>
               Contact Form 📨
             </button>
           </div>
@@ -836,6 +956,18 @@ export default function Home() {
           </div>
           <div className="footer-bottom">
             <span>© 2026 Smart Web Lens. All rights reserved.</span>
+            <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+              <a href="tel:+918228985946" style={{ color: "#009F91", textDecoration: "none", fontWeight: "600", fontSize: "14px" }}>+91 82289 85946</a>
+              <span style={{ color: "rgba(255,255,255,0.3)" }}>•</span>
+              <button
+                onClick={() => openContactModal("General Inquiry")}
+                style={{ background: "none", border: "none", color: "#ffffff", cursor: "pointer", fontWeight: "600", fontSize: "14px", padding: 0 }}
+                onMouseOver={(e) => (e.currentTarget.style.color = "#009F91")}
+                onMouseOut={(e) => (e.currentTarget.style.color = "#ffffff")}
+              >
+                Contact Us
+              </button>
+            </div>
             <div className="social-links">
               {/* WhatsApp */}
               <a href="https://wa.me/918228985946" className="social-link" aria-label="WhatsApp">
@@ -844,7 +976,13 @@ export default function Home() {
                 </svg>
               </a>
               {/* Instagram */}
-              <a href="#" className="social-link" aria-label="Instagram">
+              <a
+                href="https://www.instagram.com/smartweblens/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="social-link"
+                aria-label="Instagram"
+              >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
                   <path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z" />
@@ -870,49 +1008,290 @@ export default function Home() {
         </svg>
       </a>
 
-      {/* ═══════════ CONTACT MODAL ═══════════ */}
+      {/* ═══════════ CONTACT MODAL (ORIGINAL COMPLETE FORM) ═══════════ */}
       <div
-        className={`modal-overlay ${isModalOpen ? "open" : ""}`}
         id="contactModal"
+        className={`modal-overlay ${isModalOpen ? "open" : ""}`}
         onClick={(e) => {
           if (e.target.id === "contactModal") setIsModalOpen(false);
         }}
+        style={{
+          display: isModalOpen ? "flex" : "none",
+          position: "fixed",
+          inset: 0,
+          zIndex: 99999,
+          background: "rgba(0, 0, 0, 0.55)",
+          backdropFilter: "blur(6px)",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "16px",
+        }}
       >
-        <div className="modal-box">
-          <button className="modal-close" onClick={() => setIsModalOpen(false)}>&times;</button>
-          <div className="modal-tag">CONTACT</div>
-          <h2>Get In Touch With Us</h2>
-          <p>Fill in the form to speak with a Smart Web Lens specialist. We&apos;ll reach out within minutes.</p>
-          <form id="whatsappForm" onSubmit={handleFormSubmit}>
-            <div className="form-grid">
-              <div className="form-group">
-                <label>Name</label>
-                <input type="text" id="name" name="name" placeholder="Your Name" required />
+        <div
+          className="modal-box"
+          style={{
+            background: "#ffffff",
+            borderRadius: "24px",
+            maxWidth: "520px",
+            width: "100%",
+            padding: "32px",
+            boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
+            border: "1px solid #f1f5f9",
+            position: "relative",
+            animation: "slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
+            boxSizing: "border-box",
+          }}
+        >
+          <button
+            onClick={() => setIsModalOpen(false)}
+            aria-label="Close modal"
+            style={{
+              position: "absolute",
+              top: "18px",
+              right: "18px",
+              width: "36px",
+              height: "36px",
+              borderRadius: "50%",
+              background: "#f1f5f9",
+              border: "none",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#475569",
+              fontSize: "16px",
+              cursor: "pointer",
+              transition: "all 0.2s",
+            }}
+            onMouseOver={(e) => {
+              e.currentTarget.style.background = "#e2e8f0";
+              e.currentTarget.style.color = "#0f172a";
+            }}
+            onMouseOut={(e) => {
+              e.currentTarget.style.background = "#f1f5f9";
+              e.currentTarget.style.color = "#475569";
+            }}
+          >
+            ✕
+          </button>
+
+          <div style={{ marginBottom: "20px" }}>
+            <div
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "4px 12px",
+                borderRadius: "9999px",
+                background: "#DDF7F3",
+                color: "#075B62",
+                fontSize: "12px",
+                fontWeight: "700",
+                marginBottom: "10px",
+              }}
+            >
+              🚀 5-Day Express Delivery
+            </div>
+            <h3
+              style={{
+                fontSize: "24px",
+                fontWeight: "800",
+                color: "#102033",
+                letterSpacing: "-0.02em",
+                margin: 0,
+              }}
+            >
+              Get Your Website in 5 Days
+            </h3>
+            <p
+              style={{
+                fontSize: "14px",
+                color: "#536174",
+                marginTop: "6px",
+                marginBottom: 0,
+              }}
+            >
+              Fill in your details and our team will get in touch with you within 30 minutes.
+            </p>
+          </div>
+
+          <form id="contactForm" onSubmit={handleFormSubmit} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+            <div>
+              <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#102033", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "6px" }}>
+                Your Name
+              </label>
+              <input
+                type="text"
+                id="formName"
+                name="name"
+                required
+                placeholder="e.g. Rahul Sharma"
+                style={{
+                  width: "100%",
+                  padding: "10px 16px",
+                  borderRadius: "12px",
+                  border: "1px solid #cbd5e1",
+                  fontSize: "14px",
+                  outline: "none",
+                  background: "#ffffff",
+                  color: "#102033",
+                  boxSizing: "border-box",
+                }}
+              />
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div>
+                <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#102033", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "6px" }}>
+                  Phone Number (WhatsApp)
+                </label>
+                <input
+                  type="tel"
+                  id="formPhone"
+                  name="phone"
+                  required
+                  placeholder="+91 98765 43210"
+                  style={{
+                    width: "100%",
+                    padding: "10px 16px",
+                    borderRadius: "12px",
+                    border: "1px solid #cbd5e1",
+                    fontSize: "14px",
+                    outline: "none",
+                    background: "#ffffff",
+                    color: "#102033",
+                    boxSizing: "border-box",
+                  }}
+                />
               </div>
-              <div className="form-group">
-                <label>Email</label>
-                <input type="email" id="email" name="email" placeholder="your@email.com" required />
-              </div>
-              <div className="form-group">
-                <label>Phone</label>
-                <input type="tel" id="phone" name="phone" placeholder="+91 XXXXX XXXXX" required />
-              </div>
-              <div className="form-group">
-                <label>Subject</label>
-                <input type="text" id="subject" name="subject" placeholder="Reason for contacting" required />
-              </div>
-              <div className="form-group span2">
-                <label>Message</label>
-                <textarea id="message" name="message" rows="4" placeholder="Tell us about your project..." required></textarea>
+              <div>
+                <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#102033", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "6px" }}>
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  id="formEmail"
+                  name="email"
+                  required
+                  placeholder="rahul@example.com"
+                  style={{
+                    width: "100%",
+                    padding: "10px 16px",
+                    borderRadius: "12px",
+                    border: "1px solid #cbd5e1",
+                    fontSize: "14px",
+                    outline: "none",
+                    background: "#ffffff",
+                    color: "#102033",
+                    boxSizing: "border-box",
+                  }}
+                />
               </div>
             </div>
-            <button type="submit" className="btn-submit">
-              Send via WhatsApp
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="22" y1="2" x2="11" y2="13" />
-                <polygon points="22 2 15 22 11 13 2 9 22 2" />
-              </svg>
-            </button>
+
+            <div>
+              <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#102033", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "6px" }}>
+                Service Required
+              </label>
+              <select
+                id="formService"
+                name="service"
+                value={selectedService}
+                onChange={(e) => setSelectedService(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "10px 16px",
+                  borderRadius: "12px",
+                  border: "1px solid #cbd5e1",
+                  fontSize: "14px",
+                  background: "#ffffff",
+                  color: "#102033",
+                  outline: "none",
+                  boxSizing: "border-box",
+                }}
+              >
+                <option value="Website Development">Website Development (₹9,999)</option>
+                <option value="Android App Development">Android App Development</option>
+                <option value="SEO & Digital Growth">SEO & Digital Growth</option>
+                <option value="Business Branding">Business Branding</option>
+              </select>
+            </div>
+
+            <div>
+              <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#102033", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "6px" }}>
+                Message / Requirements
+              </label>
+              <textarea
+                id="formMessage"
+                name="message"
+                rows={3}
+                placeholder="Briefly describe your business or idea..."
+                style={{
+                  width: "100%",
+                  padding: "10px 16px",
+                  borderRadius: "12px",
+                  border: "1px solid #cbd5e1",
+                  fontSize: "14px",
+                  outline: "none",
+                  resize: "none",
+                  background: "#ffffff",
+                  color: "#102033",
+                  boxSizing: "border-box",
+                }}
+              />
+            </div>
+
+            <div style={{ paddingTop: "6px", display: "flex", gap: "12px" }}>
+              <button
+                type="submit"
+                style={{
+                  flex: 1,
+                  background: "#075B62",
+                  color: "#ffffff",
+                  padding: "12px 20px",
+                  borderRadius: "9999px",
+                  fontWeight: "600",
+                  fontSize: "14px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "8px",
+                  border: "none",
+                  cursor: "pointer",
+                  boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1)",
+                  transition: "all 0.2s",
+                }}
+                onMouseOver={(e) => (e.currentTarget.style.background = "#009F91")}
+                onMouseOut={(e) => (e.currentTarget.style.background = "#075B62")}
+              >
+                <span>Send via WhatsApp</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <line x1="22" y1="2" x2="11" y2="13" />
+                  <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                </svg>
+              </button>
+              <a
+                href="tel:+918228985946"
+                style={{
+                  padding: "12px 20px",
+                  borderRadius: "9999px",
+                  border: "1px solid #cbd5e1",
+                  color: "#075B62",
+                  fontWeight: "600",
+                  fontSize: "14px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "8px",
+                  textDecoration: "none",
+                  transition: "all 0.2s",
+                  background: "#ffffff",
+                }}
+                onMouseOver={(e) => (e.currentTarget.style.background = "#DDF7F3")}
+                onMouseOut={(e) => (e.currentTarget.style.background = "#ffffff")}
+              >
+                <span>📞 Call Now</span>
+              </a>
+            </div>
           </form>
         </div>
       </div>
