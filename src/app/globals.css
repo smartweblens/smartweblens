@@ -1677,8 +1677,8 @@ footer .container {
   font-weight: 700;
   color: #536174;
   text-decoration: line-through;
-  text-decoration-color: #102033;
-  text-decoration-thickness: 2px;
+  text-decoration-color: #EF4444;
+  text-decoration-thickness: 2.5px;
 }
 
 .swl-new-price-wrap {
@@ -1689,26 +1689,26 @@ footer .container {
 .swl-sparkles {
   position: absolute;
   top: -12px;
-  left: 8px;
+  right: 18px;
   display: flex;
   gap: 4px;
   pointer-events: none;
 }
 
 .swl-sparkle-1 {
-  width: 5px;
+  width: 4.5px;
   height: 11px;
   background: #009F91;
   border-radius: 9999px;
-  transform: rotate(-25deg);
+  transform: rotate(-15deg);
 }
 
 .swl-sparkle-2 {
-  width: 5px;
-  height: 9px;
+  width: 4.5px;
+  height: 11px;
   background: #00B89C;
   border-radius: 9999px;
-  transform: rotate(15deg) translateY(2px);
+  transform: rotate(20deg) translateY(-1px);
 }
 
 .swl-new-price-badge {
