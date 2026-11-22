@@ -222,8 +222,7 @@ export default function Home() {
           <Link href="/blog" onClick={() => setIsMobileNavOpen(false)}>Blog</Link>
           <a href="tel:+918228985946" onClick={() => setIsMobileNavOpen(false)}>📞 Call: +91 82289 85946</a>
           <button
-            className="swl-btn-contact-nav"
-            style={{ width: "100%", justifyContent: "center", marginTop: "10px" }}
+            className="swl-btn-contact-drawer"
             onClick={() => {
               setIsMobileNavOpen(false);
               openContactModal("General Inquiry");

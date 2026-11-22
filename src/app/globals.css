@@ -198,6 +198,29 @@ img {
     border-bottom: none;
 }
 
+.swl-btn-contact-drawer {
+    width: 100%;
+    background: #075B62;
+    color: #ffffff;
+    padding: 12px 20px;
+    border-radius: 9999px;
+    font-weight: 600;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: none;
+    cursor: pointer;
+    margin-top: 12px;
+    transition: background 0.2s, transform 0.15s;
+    box-shadow: 0 4px 12px rgba(7, 91, 98, 0.25);
+}
+
+.swl-btn-contact-drawer:hover {
+    background: #009F91;
+}
+
 /* ────────── HERO ────────── */
 .hero {
     margin-top: 68px;
@@ -2170,6 +2193,9 @@ footer .container {
 @media (max-width: 768px) {
   .swl-nav-links {
     display: none;
+  }
+  .swl-nav-pill .swl-btn-contact-nav {
+    display: none !important;
   }
   .swl-hamburger {
     display: flex;
