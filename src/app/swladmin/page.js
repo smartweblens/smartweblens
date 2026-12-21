@@ -253,9 +253,7 @@ export default function SwlAdminLoginPage() {
     }
 
     setLoading(true);
-    setTimeout(() => {
-      // Strictly allow only Super Admin on /swladmin
-      const result = authenticateUser(trimmedId, password, ["admin"]);
+    authenticateUser(trimmedId, password, ["admin"]).then((result) => {
       setLoading(false);
       if (!result.ok) {
         setError(result.error || "Invalid credentials.");
@@ -265,8 +263,8 @@ export default function SwlAdminLoginPage() {
       setSubmitted(true);
       setTimeout(() => {
         router.push("/swladmin/dashboard");
-      }, 450);
-    }, 450);
+      }, 350);
+    });
   };
 
   const toggleTheme = contextSafe(() => {

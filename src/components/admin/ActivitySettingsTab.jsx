@@ -174,8 +174,14 @@ export function SettingsTab({ db, session, notify }) {
                   <input className="swld-input" value={form.adminEmail} onChange={(e) => setForm({ ...form, adminEmail: e.target.value })} />
                 </div>
                 <div className="swld-field">
-                  <label className="swld-label">Super Admin Password</label>
-                  <input className="swld-input" value={form.adminPassword} onChange={(e) => setForm({ ...form, adminPassword: e.target.value })} />
+                  <label className="swld-label">New Super Admin Password (optional)</label>
+                  <input
+                    className="swld-input"
+                    type="password"
+                    placeholder="Leave blank to keep current"
+                    value={form.adminPassword || ""}
+                    onChange={(e) => setForm({ ...form, adminPassword: e.target.value })}
+                  />
                 </div>
               </>
             )}
@@ -208,12 +214,12 @@ export function SettingsTab({ db, session, notify }) {
           </div>
         </div>
 
-        <div className="swld-card" style={{ borderColor: "rgba(245, 158, 11, 0.35)", background: "var(--d-warn-soft)" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--d-warn)", fontWeight: 800, marginBottom: 6 }}>
-            <ShieldAlert size={17} /> Production Sync Notice
+        <div className="swld-card" style={{ borderColor: "rgba(0, 184, 156, 0.35)", background: "var(--d-teal-soft)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--d-teal-text)", fontWeight: 800, marginBottom: 6 }}>
+            <ShieldAlert size={17} /> Supabase Database Connected
           </div>
           <p style={{ fontSize: 12.5, lineHeight: 1.6, color: "var(--d-text)" }}>
-            Abhi ye dashboard browser <strong>localStorage</strong> mein saara data save karta hai (single device instant working mode). Multi-user live cloud sync aur server-side password hashing ke liye isse <strong>Supabase / MongoDB / PostgreSQL</strong> API se connect kar sakte ho.
+            Ab saara admin data (employees, interns, hashed passwords, blogs, leads, group chats, attendance, salary, tasks, documents, notices &amp; reminders) seedha <strong>Supabase Postgres (<code>public.swl_store</code>)</strong> mein server-side save hota hai. Har phone aur laptop par instant sync milega!
           </p>
         </div>
       </div>

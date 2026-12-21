@@ -13,7 +13,7 @@ import {
   CheckCircle2
 } from "lucide-react";
 import { blogPosts } from "../../../data/blog-posts";
-import { useAdminDB } from "@/lib/admin-store";
+import { usePublicBlogs } from "@/lib/admin-store";
 
 const TwitterIcon = (props) => (
   <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
@@ -32,14 +32,13 @@ export default function BlogPostPage() {
   const router = useRouter();
   const slug = params.slug;
 
-  const adminDb = useAdminDB();
+  const customPublished = usePublicBlogs();
   const [scrollProgress, setScrollProgress] = useState(0);
   const [copied, setCopied] = useState(false);
 
   const allPosts = useMemo(() => {
-    const customPublished = (adminDb.blogs || []).filter((p) => p.status === "Published");
     return [...customPublished, ...blogPosts];
-  }, [adminDb.blogs]);
+  }, [customPublished]);
 
   // Find current post
   const post = useMemo(() => {

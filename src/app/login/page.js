@@ -118,9 +118,8 @@ export default function TeamLoginPage() {
     }
 
     setLoading(true);
-    setTimeout(() => {
-      // Strictly allow only Employee or Intern accounts on /login
-      const result = authenticateUser(loginId.trim(), password, ["employee", "intern"]);
+    // Strictly allow only Employee or Intern accounts on /login
+    authenticateUser(loginId.trim(), password, ["employee", "intern"]).then((result) => {
       setLoading(false);
       if (!result.ok) {
         setError(result.error || "Invalid credentials.");
@@ -130,8 +129,8 @@ export default function TeamLoginPage() {
       setSubmitted(true);
       setTimeout(() => {
         router.push("/portal");
-      }, 450);
-    }, 450);
+      }, 350);
+    });
   };
 
   const toggleTheme = contextSafe(() => {

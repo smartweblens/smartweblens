@@ -111,7 +111,11 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
 
   const openEdit = (item) => {
     setEditingId(item.id);
-    setForm({ ...item, permissions: item.permissions || ["overview"] });
+    setForm({
+      ...item,
+      password: "",
+      permissions: item.permissions || ["overview"],
+    });
     setModalOpen(true);
   };
 
@@ -129,7 +133,8 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
 
   const handleSave = (e) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.loginId.trim() || !form.password.trim()) return;
+    if (!form.name.trim() || !form.loginId.trim()) return;
+    if (!editingId && !form.password.trim()) return;
 
     if (editingId) {
       updateAdminDB(
@@ -179,9 +184,10 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
   };
 
   const copyCreds = (item) => {
-    const text = `SmartWebLens Login Credentials\nName: ${item.name}\nPortal: ${window.location.origin}/login\nLogin ID: ${item.loginId}\nPassword: ${item.password}`;
+    const pwdText = item.password ? item.password : "(Set/Reset password in Edit)";
+    const text = `SmartWebLens Login Credentials\nName: ${item.name}\nPortal: ${window.location.origin}/login\nLogin ID: ${item.loginId}\nPassword: ${pwdText}`;
     navigator.clipboard?.writeText(text);
-    notify(`Copied login ID & password for ${item.name}!`);
+    notify(`Copied login ID for ${item.name}!`);
   };
 
   return (
@@ -260,7 +266,7 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "var(--d-muted)" }}>
                         <span style={{ fontFamily: "ui-monospace, monospace" }}>
-                          {showPwd ? item.password : "••••••••"}
+                          {showPwd ? (item.password || "Hashed in DB") : "••••••••"}
                         </span>
                         <button
                           type="button"
@@ -442,11 +448,14 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                   />
                 </div>
                 <div className="swld-field">
-                  <label className="swld-label">Password *</label>
+                  <label className="swld-label">
+                    {editingId ? "New Password (optional)" : "Password *"}
+                  </label>
                   <div style={{ display: "flex", gap: 6 }}>
                     <input
                       className="swld-input"
-                      required
+                      required={!editingId}
+                      placeholder={editingId ? "Leave blank to keep current" : "Enter or generate"}
                       value={form.password}
                       onChange={(e) => setForm({ ...form, password: e.target.value })}
                     />

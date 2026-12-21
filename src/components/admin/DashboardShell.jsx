@@ -31,11 +31,14 @@ import {
   ADMIN_MODULES,
   canAccess,
   getInitials,
+  hydrateAdminSession,
+  logoutUser,
+  refreshAdminState,
   setAdminTheme,
   useAdminDB,
+  useAdminMeta,
   useAdminSession,
   useAdminTheme,
-  writeSession,
 } from "@/lib/admin-store";
 import OverviewTab from "@/components/admin/OverviewTab";
 import BlogTab from "@/components/admin/BlogTab";
@@ -70,9 +73,9 @@ export default function DashboardShell({ portalMode = "admin" }) {
   const rootRef = useRef(null);
   const db = useAdminDB();
   const session = useAdminSession();
+  const meta = useAdminMeta();
   const theme = useAdminTheme();
 
-  const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -80,9 +83,15 @@ export default function DashboardShell({ portalMode = "admin" }) {
   const [activeGroupId, setActiveGroupId] = useState("grp_general");
   const [quickDoc, setQuickDoc] = useState(null);
 
+  const mounted = meta.loaded;
+
+  // Hydrate authenticated session & live Supabase state on mount + periodic multi-device sync
   useEffect(() => {
-    const id = requestAnimationFrame(() => setMounted(true));
-    return () => cancelAnimationFrame(id);
+    hydrateAdminSession();
+    const interval = setInterval(() => {
+      refreshAdminState();
+    }, 15000);
+    return () => clearInterval(interval);
   }, []);
 
   // Redirect unauthenticated users or cross-portal URL access
@@ -174,9 +183,9 @@ export default function DashboardShell({ portalMode = "admin" }) {
     setActiveTab("chat");
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     const target = session?.userType === "admin" ? "/swladmin" : "/login";
-    writeSession(null);
+    await logoutUser();
     router.replace(target);
   };
 
@@ -321,6 +330,25 @@ export default function DashboardShell({ portalMode = "admin" }) {
             </button>
           </div>
         </header>
+
+        {(meta.syncing || meta.error || !meta.configured) && (
+          <div
+            style={{
+              padding: "8px 24px",
+              fontSize: 12,
+              fontWeight: 600,
+              background: meta.error || !meta.configured ? "var(--d-danger-soft)" : "var(--d-teal-soft)",
+              color: meta.error || !meta.configured ? "var(--d-danger)" : "var(--d-teal-text)",
+              borderBottom: "1px solid var(--d-border)",
+            }}
+          >
+            {meta.error
+              ? `Database sync issue: ${meta.error}`
+              : !meta.configured
+              ? "Supabase env vars missing — add SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY in .env.local"
+              : "Syncing with Supabase database..."}
+          </div>
+        )}
 
         <main className="swld-content">
           <div className="swld-panel-anim">

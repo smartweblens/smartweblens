@@ -4,10 +4,10 @@ import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { Search, Calendar, Clock, ArrowRight, FilterX } from "lucide-react";
 import { blogPosts } from "../../data/blog-posts";
-import { useAdminDB } from "@/lib/admin-store";
+import { usePublicBlogs } from "@/lib/admin-store";
 
 export default function BlogIndexPage() {
-  const adminDb = useAdminDB();
+  const customPublished = usePublicBlogs();
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [email, setEmail] = useState("");
@@ -23,11 +23,10 @@ export default function BlogIndexPage() {
     "Business Growth"
   ];
 
-  // Merge published admin blog posts with static posts
+  // Merge published Supabase blog posts with static posts
   const allPosts = useMemo(() => {
-    const customPublished = (adminDb.blogs || []).filter((p) => p.status === "Published");
     return [...customPublished, ...blogPosts];
-  }, [adminDb.blogs]);
+  }, [customPublished]);
 
   // Filter and search logic
   const filteredPosts = useMemo(() => {

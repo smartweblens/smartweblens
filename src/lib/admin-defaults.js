@@ -1,0 +1,205 @@
+export const ADMIN_MODULES = [
+  { id: "overview", label: "Dashboard", group: "Core" },
+  { id: "leads", label: "Contact Leads", group: "CRM & Comms" },
+  { id: "chat", label: "Groups & Chat", group: "CRM & Comms" },
+  { id: "notices", label: "Notices", group: "CRM & Comms" },
+  { id: "reminders", label: "Reminders", group: "CRM & Comms" },
+  { id: "blogs", label: "Blog Manager", group: "Content" },
+  { id: "employees", label: "Employees", group: "People" },
+  { id: "interns", label: "Interns", group: "People" },
+  { id: "documents", label: "Certificates / Docs", group: "People" },
+  { id: "attendance", label: "Attendance", group: "HR & Ops" },
+  { id: "salary", label: "Salary / Payroll", group: "HR & Ops" },
+  { id: "work", label: "Work & Tasks", group: "HR & Ops" },
+  { id: "activity", label: "Activity Log", group: "System" },
+  { id: "settings", label: "Settings", group: "System" },
+];
+
+export const ALL_MODULE_IDS = ADMIN_MODULES.map((m) => m.id);
+
+export const uid = (prefix = "id") =>
+  `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+export const slugify = (text = "") =>
+  text
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-");
+
+export const generatePassword = (length = 10) => {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789@#";
+  let out = "";
+  for (let i = 0; i < length; i++) {
+    out += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return out;
+};
+
+export const todayISO = () => new Date().toISOString().slice(0, 10);
+export const currentMonthISO = () => new Date().toISOString().slice(0, 7);
+
+export const extractYear = (dateStr) => {
+  const match = String(dateStr || "").match(/^(\d{4})/);
+  return match ? match[1] : String(new Date().getFullYear());
+};
+
+export const formatPersonCode = (kind, dateStr, seqNum) => {
+  const tag = kind === "intern" ? "INT" : "EMP";
+  const year = extractYear(dateStr);
+  return `SWL/${tag}/${year}/${String(seqNum).padStart(3, "0")}`;
+};
+
+export const replaceCodeYear = (code, dateStr) => {
+  const year = extractYear(dateStr);
+  if (/^SWL\/(INT|EMP)\/\d{4}\//.test(String(code || ""))) {
+    return String(code).replace(/^SWL\/(INT|EMP)\/\d{4}\//, `SWL/$1/${year}/`);
+  }
+  return code;
+};
+
+export const EMPTY_ADMIN_STATE = {
+  settings: {
+    companyName: "SmartWebLens",
+    tagline: "Web, App & Custom Software Solutions",
+    email: "info@smartweblens.in",
+    phone: "+91 70701 74487",
+    website: "www.smartweblens.in",
+    address: "Fraser Road Area, Patna, Bihar 800001, India",
+    signatoryName: "Director, SmartWebLens",
+    signatoryTitle: "Authorized Signatory",
+    adminEmail: "admin@smartweblens.in",
+    adminPassword: "",
+    adminName: "Super Admin",
+  },
+  employees: [],
+  interns: [],
+  blogs: [],
+  leads: [],
+  groups: [
+    {
+      id: "grp_general",
+      name: "General Team",
+      description: "Company-wide announcements & daily sync",
+      members: ["Super Admin"],
+      linkedLeadId: null,
+      createdAt: "2026-12-10T09:00:00.000Z",
+    },
+  ],
+  messages: [],
+  notices: [],
+  reminders: [],
+  attendance: {},
+  salaryRecords: [],
+  tasks: [],
+  documents: [],
+  activity: [],
+};
+
+// Initial seed used ONLY once when Supabase table is completely empty
+export const DEFAULT_ADMIN_STATE = {
+  ...EMPTY_ADMIN_STATE,
+  settings: {
+    ...EMPTY_ADMIN_STATE.settings,
+    adminPassword: "SwlAdmin@2024",
+  },
+  employees: [
+    {
+      id: "emp_1",
+      empCode: "SWL/EMP/2024/001",
+      name: "Arjun Mehta",
+      email: "arjun@smartweblens.in",
+      loginId: "arjun.swl",
+      password: "Arjun@123",
+      phone: "9876543210",
+      designation: "Senior Web Developer",
+      department: "Engineering",
+      salary: 42000,
+      joinDate: "2024-03-10",
+      status: "Active",
+      bloodGroup: "B+",
+      permissions: ["overview", "blogs", "work", "chat", "notices", "reminders", "attendance", "leads"],
+    },
+    {
+      id: "emp_2",
+      empCode: "SWL/EMP/2024/002",
+      name: "Priya Sharma",
+      email: "priya@smartweblens.in",
+      loginId: "priya.swl",
+      password: "Priya@123",
+      phone: "9812345670",
+      designation: "HR & Operations Lead",
+      department: "HR & Ops",
+      salary: 35000,
+      joinDate: "2024-05-01",
+      status: "Active",
+      bloodGroup: "O+",
+      permissions: ["overview", "employees", "interns", "documents", "attendance", "salary", "notices", "reminders", "chat"],
+    },
+  ],
+  interns: [
+    {
+      id: "int_1",
+      internCode: "SWL/INT/2026/260",
+      name: "Sneha Gupta",
+      email: "sneha.intern@smartweblens.in",
+      loginId: "sneha.int",
+      password: "Sneha@123",
+      phone: "9123456789",
+      college: "Patna Women's College",
+      track: "Web Development",
+      mentor: "Arjun Mehta",
+      stipend: 6000,
+      startDate: "2026-10-01",
+      endDate: "2027-01-31",
+      progress: 78,
+      status: "Active",
+      bloodGroup: "AB+",
+      permissions: ["overview", "work", "chat", "notices", "reminders", "attendance"],
+    },
+  ],
+  groups: [
+    {
+      id: "grp_general",
+      name: "General Team",
+      description: "Company-wide announcements & daily sync",
+      members: ["Super Admin", "Arjun Mehta", "Priya Sharma", "Sneha Gupta"],
+      linkedLeadId: null,
+      createdAt: "2026-12-10T09:00:00.000Z",
+    },
+  ],
+  messages: [
+    {
+      id: "msg_1",
+      groupId: "grp_general",
+      sender: "Super Admin",
+      role: "Admin",
+      text: "Welcome to SmartWebLens internal team chat synced with Supabase!",
+      tag: "Update",
+      createdAt: "2026-12-21T06:00:00.000Z",
+    },
+  ],
+  notices: [
+    {
+      id: "not_1",
+      title: "Monthly Team Review — Saturday 4:00 PM",
+      category: "Event",
+      audience: "All",
+      pinned: true,
+      body: "All employees and interns should prepare a progress update.",
+      author: "Super Admin",
+      createdAt: "2026-12-21T04:00:00.000Z",
+    },
+  ],
+  activity: [
+    {
+      id: "act_1",
+      actor: "Super Admin",
+      type: "System",
+      message: "SmartWebLens Supabase database initialized.",
+      createdAt: "2026-12-21T06:00:00.000Z",
+    },
+  ],
+};
+
