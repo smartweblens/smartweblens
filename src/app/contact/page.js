@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Send, Phone, Mail, MapPin, Sparkles, CheckCircle2 } from "lucide-react";
+import { savePublicLead } from "@/lib/admin-store";
 import "../blog/blog.css";
 
 export default function ContactPage() {
@@ -17,6 +18,7 @@ export default function ContactPage() {
     const projectType = e.target.projectType.value;
     const message = e.target.message.value;
 
+    savePublicLead({ name, email, phone, service: projectType, message, source: "Contact Page" });
     const text = `Hi SmartWebLens, I'd like to start a project.\n\n*Name:* ${name}\n*Email:* ${email}\n*Phone:* ${phone}\n*Project:* ${projectType}\n*Details:* ${message}`;
     
     // Open WhatsApp

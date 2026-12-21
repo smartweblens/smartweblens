@@ -1,0 +1,829 @@
+/* ══════════════════════════════════════════════════════════
+   SMARTWEBLENS — HIDDEN ADMIN LOGIN PORTAL (/swladmin)
+   Scoped styles matching brand teal/navy palette
+══════════════════════════════════════════════════════════ */
+
+.swl-admin-root {
+  --adm-bg: radial-gradient(circle at 20% 20%, #0b2430 0%, #060f19 52%, #040910 100%);
+  --adm-text: #f1f5f9;
+  --adm-heading: #f8fafc;
+  --adm-muted: #94a3b8;
+  --adm-subtle: #64748b;
+  --adm-label: #cbd5e1;
+  --adm-grid-line: rgba(0, 184, 156, 0.06);
+  --adm-orb-1: rgba(0, 159, 145, 0.24);
+  --adm-orb-2: rgba(7, 91, 98, 0.34);
+  --adm-orb-3: rgba(0, 184, 156, 0.12);
+  --adm-dot: rgba(0, 184, 156, 0.55);
+  --adm-dot-glow: rgba(0, 184, 156, 0.8);
+  --adm-shell-bg: rgba(10, 22, 36, 0.72);
+  --adm-shell-border: rgba(148, 163, 184, 0.16);
+  --adm-shell-shadow: 0 32px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 184, 156, 0.08) inset;
+  --adm-brand-bg:
+    radial-gradient(circle at 18% 18%, rgba(0, 159, 145, 0.2), transparent 58%),
+    linear-gradient(155deg, rgba(7, 91, 98, 0.28) 0%, rgba(7, 17, 29, 0.78) 100%);
+  --adm-divider: rgba(148, 163, 184, 0.12);
+  --adm-form-bg: rgba(7, 15, 25, 0.56);
+  --adm-logo-bg: rgba(255, 255, 255, 0.96);
+  --adm-logo-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  --adm-status-text: #5eead4;
+  --adm-status-bg: rgba(0, 184, 156, 0.12);
+  --adm-status-border: rgba(94, 234, 212, 0.25);
+  --adm-eyebrow: #2dd4bf;
+  --adm-accent-grad: linear-gradient(90deg, #2dd4bf 0%, #5eead4 60%, #99f6e4 100%);
+  --adm-chip-bg: rgba(15, 23, 42, 0.65);
+  --adm-chip-border: rgba(148, 163, 184, 0.14);
+  --adm-chip-text: #cbd5e1;
+  --adm-chip-icon: #2dd4bf;
+  --adm-input-bg: rgba(15, 23, 42, 0.72);
+  --adm-input-bg-focus: rgba(15, 23, 42, 0.92);
+  --adm-input-border: rgba(148, 163, 184, 0.2);
+  --adm-input-text: #f8fafc;
+  --adm-placeholder: #64748b;
+  --adm-ring-inner: rgba(45, 212, 191, 0.35);
+  --adm-ring-outer: rgba(45, 212, 191, 0.16);
+  --adm-emblem-glow: rgba(0, 184, 156, 0.35);
+  --adm-hint-color: #5eead4;
+  --adm-hint-hover: #99f6e4;
+  --adm-code-text: #5eead4;
+  --adm-code-bg: rgba(0, 184, 156, 0.1);
+  --adm-alert-err-bg: rgba(239, 68, 68, 0.12);
+  --adm-alert-err-border: rgba(248, 113, 113, 0.35);
+  --adm-alert-err-text: #fca5a5;
+  --adm-alert-info-bg: rgba(0, 184, 156, 0.1);
+  --adm-alert-info-border: rgba(45, 212, 191, 0.3);
+  --adm-alert-info-text: #99f6e4;
+  --adm-secondary-bg: rgba(15, 23, 42, 0.7);
+  --adm-secondary-border: rgba(148, 163, 184, 0.25);
+  --adm-secondary-text: #e2e8f0;
+  --adm-toggle-bg: rgba(15, 23, 42, 0.72);
+  --adm-toggle-border: rgba(148, 163, 184, 0.22);
+  --adm-toggle-text: #e2e8f0;
+  --adm-toggle-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 20px 12px;
+  background: var(--adm-bg);
+  color: var(--adm-text);
+  font-family: var(--font-body);
+  overflow-x: hidden;
+  overflow-y: auto;
+  perspective: 1200px;
+  transition: background 0.45s ease, color 0.35s ease;
+}
+
+.swl-admin-bg-fx {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.swl-admin-root[data-theme="light"] {
+  --adm-bg: radial-gradient(circle at 18% 18%, #e2f5f2 0%, #f4fbfb 52%, #eaf3f7 100%);
+  --adm-text: #102033;
+  --adm-heading: #102033;
+  --adm-muted: #536174;
+  --adm-subtle: #64748b;
+  --adm-label: #1e293b;
+  --adm-grid-line: rgba(7, 91, 98, 0.065);
+  --adm-orb-1: rgba(0, 159, 145, 0.16);
+  --adm-orb-2: rgba(7, 91, 98, 0.12);
+  --adm-orb-3: rgba(0, 184, 156, 0.14);
+  --adm-dot: rgba(7, 91, 98, 0.42);
+  --adm-dot-glow: rgba(0, 159, 145, 0.45);
+  --adm-shell-bg: rgba(255, 255, 255, 0.86);
+  --adm-shell-border: rgba(7, 91, 98, 0.12);
+  --adm-shell-shadow: 0 28px 70px rgba(7, 91, 98, 0.14), 0 0 0 1px rgba(255, 255, 255, 0.9) inset;
+  --adm-brand-bg:
+    radial-gradient(circle at 16% 18%, rgba(0, 159, 145, 0.14), transparent 58%),
+    linear-gradient(155deg, #e7f7f5 0%, #f4fbfb 100%);
+  --adm-divider: rgba(7, 91, 98, 0.1);
+  --adm-form-bg: rgba(255, 255, 255, 0.72);
+  --adm-logo-bg: #ffffff;
+  --adm-logo-shadow: 0 4px 16px rgba(7, 91, 98, 0.1);
+  --adm-status-text: #075b62;
+  --adm-status-bg: rgba(0, 159, 145, 0.1);
+  --adm-status-border: rgba(0, 159, 145, 0.25);
+  --adm-eyebrow: #00897b;
+  --adm-accent-grad: linear-gradient(90deg, #075b62 0%, #009f91 100%);
+  --adm-chip-bg: rgba(255, 255, 255, 0.9);
+  --adm-chip-border: rgba(7, 91, 98, 0.14);
+  --adm-chip-text: #334155;
+  --adm-chip-icon: #009f91;
+  --adm-input-bg: #f8fbfc;
+  --adm-input-bg-focus: #ffffff;
+  --adm-input-border: #cbd5e1;
+  --adm-input-text: #102033;
+  --adm-placeholder: #94a3b8;
+  --adm-ring-inner: rgba(0, 159, 145, 0.28);
+  --adm-ring-outer: rgba(7, 91, 98, 0.18);
+  --adm-emblem-glow: rgba(0, 159, 145, 0.22);
+  --adm-hint-color: #075b62;
+  --adm-hint-hover: #009f91;
+  --adm-code-text: #075b62;
+  --adm-code-bg: rgba(0, 159, 145, 0.1);
+  --adm-alert-err-bg: rgba(239, 68, 68, 0.08);
+  --adm-alert-err-border: rgba(220, 38, 38, 0.26);
+  --adm-alert-err-text: #b91c1c;
+  --adm-alert-info-bg: rgba(0, 159, 145, 0.08);
+  --adm-alert-info-border: rgba(7, 91, 98, 0.2);
+  --adm-alert-info-text: #075b62;
+  --adm-secondary-bg: #f1f5f9;
+  --adm-secondary-border: #cbd5e1;
+  --adm-secondary-text: #102033;
+  --adm-toggle-bg: rgba(255, 255, 255, 0.9);
+  --adm-toggle-border: rgba(7, 91, 98, 0.16);
+  --adm-toggle-text: #075b62;
+  --adm-toggle-shadow: 0 8px 22px rgba(7, 91, 98, 0.12);
+}
+
+/* Floating Theme Toggle Button */
+.swl-admin-theme-toggle {
+  position: fixed;
+  top: 20px;
+  right: 22px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: 9999px;
+  border: 1px solid var(--adm-toggle-border);
+  background: var(--adm-toggle-bg);
+  color: var(--adm-toggle-text);
+  font-family: var(--font-head);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--adm-toggle-shadow);
+  transition: transform 0.2s ease, border-color 0.25s ease, background 0.35s ease, color 0.3s ease;
+}
+
+.swl-admin-theme-toggle:hover {
+  transform: translateY(-1px);
+  border-color: #009f91;
+}
+
+.swl-admin-theme-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Subtle architectural grid background */
+.swl-admin-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--adm-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--adm-grid-line) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 75% 70% at 50% 50%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 50%, #000 35%, transparent 100%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Ambient glow orbs */
+.swl-admin-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(90px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.swl-admin-orb-1 {
+  top: -120px;
+  left: -80px;
+  width: 440px;
+  height: 440px;
+  background: var(--adm-orb-1);
+}
+
+.swl-admin-orb-2 {
+  bottom: -140px;
+  right: -90px;
+  width: 480px;
+  height: 480px;
+  background: var(--adm-orb-2);
+}
+
+.swl-admin-orb-3 {
+  top: 42%;
+  right: 26%;
+  width: 240px;
+  height: 240px;
+  background: var(--adm-orb-3);
+}
+
+/* Floating micro nodes */
+.swl-admin-particles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.swl-admin-dot {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--adm-dot);
+  box-shadow: 0 0 12px var(--adm-dot-glow);
+}
+
+/* Main split glass card */
+.swl-admin-shell {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 980px;
+  margin-top: auto;
+  margin-bottom: auto;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  border-radius: 28px;
+  background: var(--adm-shell-bg);
+  border: 1px solid var(--adm-shell-border);
+  box-shadow: var(--adm-shell-shadow);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  overflow: hidden;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: background 0.4s ease, border-color 0.35s ease, box-shadow 0.4s ease;
+}
+
+.swl-admin-shell::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #00b89c, #075b62, transparent);
+  opacity: 0.9;
+  z-index: 4;
+}
+
+/* Left brand & security visual panel */
+.swl-admin-brand-panel {
+  position: relative;
+  padding: 46px 42px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--adm-brand-bg);
+  border-right: 1px solid var(--adm-divider);
+  transition: background 0.4s ease, border-color 0.35s ease;
+}
+
+.swl-admin-brand-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.swl-admin-logo-pill {
+  display: inline-flex;
+  align-items: center;
+  background: var(--adm-logo-bg);
+  padding: 7px 14px;
+  border-radius: 9999px;
+  box-shadow: var(--adm-logo-shadow);
+}
+
+.swl-admin-logo-pill img {
+  height: 30px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.swl-admin-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--adm-status-text);
+  background: var(--adm-status-bg);
+  border: 1px solid var(--adm-status-border);
+}
+
+.swl-admin-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2dd4bf;
+  box-shadow: 0 0 10px #2dd4bf;
+}
+
+/* Center animated SVG security emblem */
+.swl-admin-emblem-wrap {
+  position: relative;
+  width: 170px;
+  height: 170px;
+  margin: 26px auto 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.swl-admin-pulse-ring {
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--adm-ring-inner);
+  pointer-events: none;
+}
+
+.swl-admin-pulse-ring-outer {
+  inset: -6px;
+  border-color: var(--adm-ring-outer);
+  border-style: dashed;
+}
+
+.swl-admin-emblem-svg {
+  width: 120px;
+  height: 120px;
+  filter: drop-shadow(0 0 22px var(--adm-emblem-glow));
+}
+
+.swl-admin-brand-copy {
+  text-align: left;
+}
+
+.swl-admin-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--adm-eyebrow);
+  margin-bottom: 10px;
+}
+
+.swl-admin-headline {
+  font-family: var(--font-head);
+  font-size: clamp(24px, 2.8vw, 31px);
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--adm-heading);
+  margin-bottom: 12px;
+  letter-spacing: -0.02em;
+}
+
+.swl-admin-headline span {
+  background: var(--adm-accent-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.swl-admin-subcopy {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--adm-muted);
+  margin-bottom: 22px;
+}
+
+.swl-admin-feature-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.swl-admin-feature-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--adm-chip-text);
+  padding: 6px 11px;
+  border-radius: 10px;
+  background: var(--adm-chip-bg);
+  border: 1px solid var(--adm-chip-border);
+}
+
+.swl-admin-feature-chip svg {
+  color: var(--adm-chip-icon);
+  flex-shrink: 0;
+}
+
+/* Right form panel */
+.swl-admin-form-panel {
+  position: relative;
+  padding: 46px 42px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: var(--adm-form-bg);
+  transition: background 0.4s ease;
+}
+
+.swl-admin-form-header {
+  margin-bottom: 28px;
+}
+
+.swl-admin-form-title {
+  font-family: var(--font-head);
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--adm-heading);
+  letter-spacing: -0.02em;
+  margin-bottom: 6px;
+}
+
+.swl-admin-form-desc {
+  font-size: 13.5px;
+  color: var(--adm-muted);
+}
+
+.swl-admin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.swl-admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.swl-admin-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--adm-label);
+}
+
+.swl-admin-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.swl-admin-input-icon {
+  position: absolute;
+  left: 15px;
+  color: var(--adm-subtle);
+  pointer-events: none;
+  transition: color 0.2s ease;
+}
+
+.swl-admin-input {
+  width: 100%;
+  padding: 13.5px 44px 13.5px 44px;
+  border-radius: 13px;
+  border: 1px solid var(--adm-input-border);
+  background: var(--adm-input-bg);
+  color: var(--adm-input-text);
+  font-size: 14.5px;
+  font-family: var(--font-body);
+  outline: none;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease, color 0.25s ease;
+}
+
+.swl-admin-input::placeholder {
+  color: var(--adm-placeholder);
+}
+
+.swl-admin-input:focus {
+  border-color: #00b89c;
+  background: var(--adm-input-bg-focus);
+  box-shadow: 0 0 0 4px rgba(0, 184, 156, 0.14);
+}
+
+.swl-admin-input-wrap:focus-within .swl-admin-input-icon {
+  color: var(--adm-eyebrow);
+}
+
+.swl-admin-eye-btn {
+  position: absolute;
+  right: 12px;
+  background: none;
+  border: none;
+  color: var(--adm-subtle);
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.swl-admin-eye-btn:hover {
+  color: var(--adm-eyebrow);
+  background: rgba(0, 184, 156, 0.1);
+}
+
+.swl-admin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--adm-muted);
+  margin-top: -2px;
+}
+
+.swl-admin-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.swl-admin-checkbox {
+  width: 15px;
+  height: 15px;
+  accent-color: #009f91;
+  cursor: pointer;
+}
+
+.swl-admin-hint-btn {
+  background: none;
+  border: none;
+  color: var(--adm-hint-color);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.2s ease;
+}
+
+.swl-admin-hint-btn:hover {
+  color: var(--adm-hint-hover);
+  text-decoration: underline;
+}
+
+/* Error / Info alerts */
+.swl-admin-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.swl-admin-alert-error {
+  background: var(--adm-alert-err-bg);
+  border: 1px solid var(--adm-alert-err-border);
+  color: var(--adm-alert-err-text);
+}
+
+.swl-admin-alert-info {
+  background: var(--adm-alert-info-bg);
+  border: 1px solid var(--adm-alert-info-border);
+  color: var(--adm-alert-info-text);
+}
+
+/* Primary submit button with shine sweep */
+button.swl-admin-submit {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 6px;
+  padding: 14px 22px;
+  border: none;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #009f91 0%, #075b62 100%);
+  color: #ffffff;
+  font-family: var(--font-head);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  cursor: pointer;
+  opacity: 1;
+  visibility: visible;
+  z-index: 3;
+  box-shadow: 0 12px 30px rgba(0, 159, 145, 0.28);
+  transition: box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+button.swl-admin-submit::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 65%;
+  height: 100%;
+  background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.26), transparent);
+  transform: skewX(-20deg);
+  transition: left 0.65s ease;
+}
+
+button.swl-admin-submit:hover:not(:disabled)::before {
+  left: 150%;
+}
+
+button.swl-admin-submit:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 16px 36px rgba(0, 159, 145, 0.38);
+}
+
+button.swl-admin-submit:active:not(:disabled) {
+  filter: brightness(0.98);
+}
+
+button.swl-admin-submit:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.swl-admin-spinner {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 2.2px solid rgba(255, 255, 255, 0.32);
+  border-top-color: #ffffff;
+  animation: swlAdminSpin 0.7s linear infinite;
+}
+
+@keyframes swlAdminSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.swl-admin-note {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--adm-divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--adm-subtle);
+}
+
+.swl-admin-note code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--adm-code-text);
+  background: var(--adm-code-bg);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+/* Verified / Demo state view */
+.swl-admin-success-view {
+  text-align: center;
+  padding: 12px 0;
+}
+
+.swl-admin-check-wrap {
+  width: 78px;
+  height: 78px;
+  margin: 0 auto 20px;
+  border-radius: 50%;
+  background: var(--adm-status-bg);
+  border: 1px solid var(--adm-status-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.swl-admin-success-title {
+  font-family: var(--font-head);
+  font-size: 23px;
+  font-weight: 800;
+  color: var(--adm-heading);
+  margin-bottom: 10px;
+}
+
+.swl-admin-success-desc {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--adm-muted);
+  margin-bottom: 22px;
+}
+
+.swl-admin-success-email {
+  color: var(--adm-hint-color);
+  font-weight: 600;
+}
+
+.swl-admin-secondary-btn {
+  padding: 11px 22px;
+  border-radius: 12px;
+  border: 1px solid var(--adm-secondary-border);
+  background: var(--adm-secondary-bg);
+  color: var(--adm-secondary-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.swl-admin-secondary-btn:hover {
+  border-color: #009f91;
+  background: var(--adm-status-bg);
+}
+
+/* Bottom subtle copyright — override global footer styles */
+footer.swl-admin-footer {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  background: transparent;
+  border-top: none;
+  padding: 16px 0 0;
+  margin-top: 0;
+  font-size: 12px;
+  color: var(--adm-subtle);
+  letter-spacing: 0.02em;
+  text-align: center;
+}
+
+/* Responsive */
+@media (max-width: 860px) {
+  .swl-admin-theme-toggle {
+    top: 14px;
+    right: 14px;
+    padding: 8px 13px;
+    font-size: 12px;
+  }
+
+  .swl-admin-shell {
+    grid-template-columns: 1fr;
+    max-width: 480px;
+  }
+
+  .swl-admin-brand-panel {
+    padding: 28px 26px 24px;
+    border-right: none;
+    border-bottom: 1px solid var(--adm-divider);
+  }
+
+  .swl-admin-emblem-wrap {
+    width: 110px;
+    height: 110px;
+    margin: 18px auto 12px;
+  }
+
+  .swl-admin-emblem-svg {
+    width: 82px;
+    height: 82px;
+  }
+
+  .swl-admin-brand-copy {
+    text-align: center;
+  }
+
+  .swl-admin-feature-list {
+    justify-content: center;
+  }
+
+  .swl-admin-form-panel {
+    padding: 30px 26px 32px;
+  }
+}
+
+@media (max-width: 480px) {
+  .swl-admin-root {
+    padding: 16px 12px 10px;
+  }
+
+  .swl-admin-brand-panel,
+  .swl-admin-form-panel {
+    padding: 24px 20px;
+  }
+
+  .swl-admin-note {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+

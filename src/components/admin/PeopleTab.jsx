@@ -1,0 +1,649 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  Plus,
+  Search,
+  Edit3,
+  Trash2,
+  KeyRound,
+  Copy,
+  RefreshCw,
+  Award,
+  FileSignature,
+  IdCard,
+  X,
+  Eye,
+  EyeOff,
+  Shield,
+} from "lucide-react";
+import {
+  ADMIN_MODULES,
+  formatPersonCode,
+  generatePassword,
+  getInitials,
+  replaceCodeYear,
+  todayISO,
+  uid,
+  updateAdminDB,
+} from "@/lib/admin-store";
+
+export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
+  const isIntern = mode === "interns";
+  const key = isIntern ? "interns" : "employees";
+  const list = useMemo(() => db[key] || [], [db, key]);
+
+  const [search, setSearch] = useState("");
+  const [filterStatus, setFilterStatus] = useState("All");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [visiblePwd, setVisiblePwd] = useState({});
+
+  const defaultPermissions = isIntern
+    ? ["overview", "work", "chat", "notices", "reminders", "attendance"]
+    : ["overview", "leads", "chat", "notices", "reminders", "work", "attendance", "blogs"];
+
+  const getNextSeq = () => {
+    const base = isIntern ? 260 : 1;
+    const maxExisting = list.reduce((max, item) => {
+      const code = String((isIntern ? item.internCode : item.empCode) || "");
+      const m = code.match(/(\d+)$/);
+      const n = m ? Number(m[1]) : 0;
+      return n > max ? n : max;
+    }, base - 1);
+    return maxExisting + 1;
+  };
+
+  const makeEmpty = () => {
+    const defaultDate = todayISO();
+    const seq = getNextSeq();
+    return {
+      name: "",
+      email: "",
+      loginId: "",
+      password: generatePassword(10),
+      phone: "",
+      bloodGroup: "O+",
+      status: "Active",
+      permissions: defaultPermissions,
+      ...(isIntern
+        ? {
+            internCode: formatPersonCode("intern", defaultDate, seq),
+            college: "",
+            track: "Web Development",
+            mentor: db.employees?.[0]?.name || "Super Admin",
+            stipend: 5000,
+            startDate: defaultDate,
+            endDate: "",
+            progress: 25,
+          }
+        : {
+            empCode: formatPersonCode("employee", defaultDate, seq),
+            designation: "Web Developer",
+            department: "Engineering",
+            salary: 25000,
+            joinDate: defaultDate,
+          }),
+    };
+  };
+
+  const [form, setForm] = useState(makeEmpty);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return list.filter((p) => {
+      const matchStatus = filterStatus === "All" || p.status === filterStatus;
+      const matchQ =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        (p.email || "").toLowerCase().includes(q) ||
+        (p.loginId || "").toLowerCase().includes(q) ||
+        (p.empCode || p.internCode || "").toLowerCase().includes(q);
+      return matchStatus && matchQ;
+    });
+  }, [list, search, filterStatus]);
+
+  const openNew = () => {
+    setEditingId(null);
+    setForm(makeEmpty());
+    setModalOpen(true);
+  };
+
+  const openEdit = (item) => {
+    setEditingId(item.id);
+    setForm({ ...item, permissions: item.permissions || ["overview"] });
+    setModalOpen(true);
+  };
+
+  const togglePerm = (modId) => {
+    setForm((prev) => {
+      const has = prev.permissions.includes(modId);
+      return {
+        ...prev,
+        permissions: has
+          ? prev.permissions.filter((m) => m !== modId)
+          : [...prev.permissions, modId],
+      };
+    });
+  };
+
+  const handleSave = (e) => {
+    e.preventDefault();
+    if (!form.name.trim() || !form.loginId.trim() || !form.password.trim()) return;
+
+    if (editingId) {
+      updateAdminDB(
+        (prev) => ({
+          ...prev,
+          [key]: (prev[key] || []).map((p) =>
+            p.id === editingId ? { ...p, ...form } : p
+          ),
+        }),
+        {
+          actor: session?.name,
+          type: isIntern ? "Intern" : "Employee",
+          message: `Updated ${isIntern ? "intern" : "employee"} "${form.name}" & access rights.`,
+        }
+      );
+      notify(`${form.name} updated!`);
+    } else {
+      updateAdminDB(
+        (prev) => ({
+          ...prev,
+          [key]: [{ id: uid(isIntern ? "int" : "emp"), ...form }, ...(prev[key] || [])],
+        }),
+        {
+          actor: session?.name,
+          type: isIntern ? "Intern" : "Employee",
+          message: `Created ${isIntern ? "intern" : "employee"} login ID "${form.loginId}" for ${form.name}.`,
+        }
+      );
+      notify(`${form.name} added with login ID: ${form.loginId}`);
+    }
+    setModalOpen(false);
+  };
+
+  const handleDelete = (item) => {
+    updateAdminDB(
+      (prev) => ({
+        ...prev,
+        [key]: (prev[key] || []).filter((p) => p.id !== item.id),
+      }),
+      {
+        actor: session?.name,
+        type: isIntern ? "Intern" : "Employee",
+        message: `Removed ${isIntern ? "intern" : "employee"} "${item.name}".`,
+      }
+    );
+    notify(`${item.name} removed`);
+  };
+
+  const copyCreds = (item) => {
+    const text = `SmartWebLens Login Credentials\nName: ${item.name}\nPortal: ${window.location.origin}/login\nLogin ID: ${item.loginId}\nPassword: ${item.password}`;
+    navigator.clipboard?.writeText(text);
+    notify(`Copied login ID & password for ${item.name}!`);
+  };
+
+  return (
+    <div>
+      <div className="swld-card">
+        <div className="swld-card-head">
+          <div>
+            <div className="swld-card-title">
+              {isIntern ? "Intern Management & Access" : "Employee Management & Access"}
+            </div>
+            <div className="swld-card-sub">
+              Create login ID & password, control exact module permissions, and generate documents in 1 click.
+            </div>
+          </div>
+          <button type="button" className="swld-btn swld-btn-primary swld-btn-sm" onClick={openNew}>
+            <Plus size={15} /> {isIntern ? "Add Intern" : "Add Employee"}
+          </button>
+        </div>
+
+        <div className="swld-toolbar">
+          <div className="swld-search-wrap">
+            <Search size={15} />
+            <input
+              className="swld-input"
+              placeholder="Search name, ID, email..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="swld-tabs">
+            {(isIntern ? ["All", "Active", "Completed", "Dropped"] : ["All", "Active", "Inactive"]).map((st) => (
+              <button
+                key={st}
+                type="button"
+                className={`swld-tab ${filterStatus === st ? "active" : ""}`}
+                onClick={() => setFilterStatus(st)}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="swld-table-wrap">
+          <table className="swld-table">
+            <thead>
+              <tr>
+                <th>{isIntern ? "Intern" : "Employee"}</th>
+                <th>Login ID / Password</th>
+                <th>{isIntern ? "Track / College" : "Role / Dept"}</th>
+                <th>{isIntern ? "Stipend & Progress" : "Salary"}</th>
+                <th>Access Modules</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((item) => {
+                const showPwd = !!visiblePwd[item.id];
+                return (
+                  <tr key={item.id}>
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <span className="swld-avatar sm">{getInitials(item.name)}</span>
+                        <div>
+                          <div style={{ fontWeight: 700, color: "var(--d-heading)" }}>{item.name}</div>
+                          <div style={{ fontSize: 11, color: "var(--d-subtle)" }}>
+                            {isIntern ? item.internCode : item.empCode} · {item.email}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, color: "var(--d-teal-text)", fontWeight: 700 }}>
+                        {item.loginId}
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "var(--d-muted)" }}>
+                        <span style={{ fontFamily: "ui-monospace, monospace" }}>
+                          {showPwd ? item.password : "••••••••"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setVisiblePwd((p) => ({ ...p, [item.id]: !p[item.id] }))}
+                          style={{ background: "none", border: "none", color: "var(--d-subtle)", cursor: "pointer", padding: 2 }}
+                          title={showPwd ? "Hide password" : "Show password"}
+                        >
+                          {showPwd ? <EyeOff size={12} /> : <Eye size={12} />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => copyCreds(item)}
+                          style={{ background: "none", border: "none", color: "var(--d-teal)", cursor: "pointer", padding: 2 }}
+                          title="Copy credentials"
+                        >
+                          <Copy size={12} />
+                        </button>
+                      </div>
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{isIntern ? item.track : item.designation}</div>
+                      <div style={{ fontSize: 11.5, color: "var(--d-subtle)" }}>
+                        {isIntern ? item.college : item.department}
+                      </div>
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 700 }}>
+                        ₹{Number(isIntern ? item.stipend : item.salary).toLocaleString("en-IN")}/mo
+                      </div>
+                      {isIntern && (
+                        <div style={{ width: 96, marginTop: 4 }}>
+                          <div className="swld-progress">
+                            <span style={{ width: `${item.progress || 0}%` }} />
+                          </div>
+                          <div style={{ fontSize: 10.5, color: "var(--d-subtle)", marginTop: 2 }}>
+                            {item.progress || 0}% complete
+                          </div>
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <span className="swld-badge swld-badge-info">
+                        <Shield size={11} /> {(item.permissions || []).length} modules
+                      </span>
+                    </td>
+                    <td>
+                      <span
+                        className={`swld-badge ${
+                          item.status === "Active"
+                            ? "swld-badge-success"
+                            : item.status === "Completed"
+                            ? "swld-badge-teal"
+                            : "swld-badge-danger"
+                        }`}
+                      >
+                        {item.status}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="swld-row-actions">
+                        <button
+                          type="button"
+                          className="swld-btn swld-btn-ghost swld-btn-sm"
+                          onClick={() => onQuickDoc("certificate", item, isIntern ? "Intern" : "Employee")}
+                          title="Generate Certificate"
+                        >
+                          <Award size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="swld-btn swld-btn-ghost swld-btn-sm"
+                          onClick={() => onQuickDoc("offer", item, isIntern ? "Intern" : "Employee")}
+                          title="Generate Offer Letter"
+                        >
+                          <FileSignature size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="swld-btn swld-btn-ghost swld-btn-sm"
+                          onClick={() => onQuickDoc("idcard", item, isIntern ? "Intern" : "Employee")}
+                          title="Generate ID Card"
+                        >
+                          <IdCard size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="swld-btn swld-btn-ghost swld-btn-sm"
+                          onClick={() => openEdit(item)}
+                          title="Edit & Permissions"
+                        >
+                          <Edit3 size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="swld-btn swld-btn-danger swld-btn-sm"
+                          onClick={() => handleDelete(item)}
+                          title="Delete"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Add/Edit Modal with Login ID, Password & RBAC Permission Matrix */}
+      {modalOpen && (
+        <div className="swld-modal-backdrop" onClick={() => setModalOpen(false)}>
+          <div className="swld-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="swld-modal-head">
+              <div className="swld-modal-title">
+                {editingId ? "Edit" : "Add"} {isIntern ? "Intern" : "Employee"} & Access Permissions
+              </div>
+              <button type="button" className="swld-icon-btn" onClick={() => setModalOpen(false)}>
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSave}>
+              <div className="swld-form-grid">
+                <div className="swld-field">
+                  <label className="swld-label">Full Name *</label>
+                  <input
+                    className="swld-input"
+                    required
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  />
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">{isIntern ? "Intern Code" : "Employee Code"}</label>
+                  <input
+                    className="swld-input"
+                    value={isIntern ? form.internCode : form.empCode}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        [isIntern ? "internCode" : "empCode"]: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Email *</label>
+                  <input
+                    className="swld-input"
+                    type="email"
+                    required
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  />
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Phone</label>
+                  <input
+                    className="swld-input"
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  />
+                </div>
+
+                {/* Login credentials */}
+                <div className="swld-field">
+                  <label className="swld-label">
+                    <KeyRound size={11} style={{ display: "inline", marginRight: 4 }} />
+                    Login ID (for /login) *
+                  </label>
+                  <input
+                    className="swld-input"
+                    required
+                    placeholder={isIntern ? "name.int" : "name.swl"}
+                    value={form.loginId}
+                    onChange={(e) => setForm({ ...form, loginId: e.target.value })}
+                  />
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Password *</label>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <input
+                      className="swld-input"
+                      required
+                      value={form.password}
+                      onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="swld-btn swld-btn-ghost swld-btn-sm"
+                      onClick={() => setForm({ ...form, password: generatePassword(10) })}
+                      title="Generate random password"
+                    >
+                      <RefreshCw size={14} />
+                    </button>
+                  </div>
+                </div>
+
+                {isIntern ? (
+                  <>
+                    <div className="swld-field">
+                      <label className="swld-label">College / University</label>
+                      <input
+                        className="swld-input"
+                        value={form.college}
+                        onChange={(e) => setForm({ ...form, college: e.target.value })}
+                      />
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Track / Domain</label>
+                      <select
+                        className="swld-select"
+                        value={form.track}
+                        onChange={(e) => setForm({ ...form, track: e.target.value })}
+                      >
+                        <option>Web Development</option>
+                        <option>App Development</option>
+                        <option>UI/UX Design</option>
+                        <option>SEO & Marketing</option>
+                        <option>Data & Analytics</option>
+                      </select>
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Monthly Stipend (₹)</label>
+                      <input
+                        className="swld-input"
+                        type="number"
+                        value={form.stipend}
+                        onChange={(e) => setForm({ ...form, stipend: Number(e.target.value) })}
+                      />
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Progress (%)</label>
+                      <input
+                        className="swld-input"
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={form.progress}
+                        onChange={(e) => setForm({ ...form, progress: Number(e.target.value) })}
+                      />
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Start Date (updates code year)</label>
+                      <input
+                        className="swld-input"
+                        type="date"
+                        value={form.startDate}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            startDate: e.target.value,
+                            internCode: replaceCodeYear(form.internCode, e.target.value),
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">End Date</label>
+                      <input
+                        className="swld-input"
+                        type="date"
+                        value={form.endDate}
+                        onChange={(e) => setForm({ ...form, endDate: e.target.value })}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="swld-field">
+                      <label className="swld-label">Designation</label>
+                      <input
+                        className="swld-input"
+                        value={form.designation}
+                        onChange={(e) => setForm({ ...form, designation: e.target.value })}
+                      />
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Department</label>
+                      <select
+                        className="swld-select"
+                        value={form.department}
+                        onChange={(e) => setForm({ ...form, department: e.target.value })}
+                      >
+                        <option>Engineering</option>
+                        <option>Design & Content</option>
+                        <option>HR & Ops</option>
+                        <option>Sales & Marketing</option>
+                        <option>Management</option>
+                      </select>
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Base Salary (₹/mo)</label>
+                      <input
+                        className="swld-input"
+                        type="number"
+                        value={form.salary}
+                        onChange={(e) => setForm({ ...form, salary: Number(e.target.value) })}
+                      />
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Joining Date (updates code year)</label>
+                      <input
+                        className="swld-input"
+                        type="date"
+                        value={form.joinDate}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            joinDate: e.target.value,
+                            empCode: replaceCodeYear(form.empCode, e.target.value),
+                          })
+                        }
+                      />
+                    </div>
+                  </>
+                )}
+
+                <div className="swld-field">
+                  <label className="swld-label">Status</label>
+                  <select
+                    className="swld-select"
+                    value={form.status}
+                    onChange={(e) => setForm({ ...form, status: e.target.value })}
+                  >
+                    {isIntern ? (
+                      <>
+                        <option>Active</option>
+                        <option>Completed</option>
+                        <option>Dropped</option>
+                      </>
+                    ) : (
+                      <>
+                        <option>Active</option>
+                        <option>Inactive</option>
+                      </>
+                    )}
+                  </select>
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Blood Group (for ID Card)</label>
+                  <input
+                    className="swld-input"
+                    value={form.bloodGroup}
+                    onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}
+                  />
+                </div>
+
+                {/* Role-Based Module Access Checkboxes */}
+                <div className="swld-field swld-col-span-2" style={{ marginTop: 6 }}>
+                  <label className="swld-label">
+                    Module Access Permissions (ye ID login karne par kya-kya access kar sakta hai)
+                  </label>
+                  <div className="swld-perm-grid">
+                    {ADMIN_MODULES.map((m) => (
+                      <label key={m.id} className="swld-perm-chip">
+                        <input
+                          type="checkbox"
+                          checked={(form.permissions || []).includes(m.id)}
+                          onChange={() => togglePerm(m.id)}
+                        />
+                        <span>{m.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="swld-modal-foot">
+                <button type="button" className="swld-btn swld-btn-ghost" onClick={() => setModalOpen(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="swld-btn swld-btn-primary">
+                  {editingId ? "Save Changes" : "Create Account"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

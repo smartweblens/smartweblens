@@ -4,8 +4,10 @@ import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { Search, Calendar, Clock, ArrowRight, FilterX } from "lucide-react";
 import { blogPosts } from "../../data/blog-posts";
+import { useAdminDB } from "@/lib/admin-store";
 
 export default function BlogIndexPage() {
+  const adminDb = useAdminDB();
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [email, setEmail] = useState("");
@@ -21,9 +23,15 @@ export default function BlogIndexPage() {
     "Business Growth"
   ];
 
+  // Merge published admin blog posts with static posts
+  const allPosts = useMemo(() => {
+    const customPublished = (adminDb.blogs || []).filter((p) => p.status === "Published");
+    return [...customPublished, ...blogPosts];
+  }, [adminDb.blogs]);
+
   // Filter and search logic
   const filteredPosts = useMemo(() => {
-    return blogPosts.filter((post) => {
+    return allPosts.filter((post) => {
       const matchesCategory = selectedCategory === "All" || post.category === selectedCategory;
       const matchesSearch = 
         post.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -31,7 +39,7 @@ export default function BlogIndexPage() {
         post.category.toLowerCase().includes(searchQuery.toLowerCase());
       return matchesCategory && matchesSearch;
     });
-  }, [selectedCategory, searchQuery]);
+  }, [allPosts, selectedCategory, searchQuery]);
 
   const handleSubscribe = (e) => {
     e.preventDefault();

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { savePublicLead } from "@/lib/admin-store";
 
 export default function Home() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -31,6 +32,7 @@ export default function Home() {
     const service = e.target.service ? e.target.service.value : selectedService;
     const message = e.target.message ? e.target.message.value : "I need a website/app in 5 days.";
     const text = `Hi Smart Web Lens,\n\nI want to get started with: *${service}*\n*Name:* ${name}\n*Email:* ${email}\n*Phone:* ${phone}\n*Message:* ${message}`;
+    savePublicLead({ name, email, phone, service, message, source: "Home Page Modal" });
     window.open(`https://wa.me/917070174487?text=${encodeURIComponent(text)}`, "_blank");
     setIsModalOpen(false);
     e.target.reset();

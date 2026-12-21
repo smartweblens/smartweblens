@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { X, Send, Phone, Check } from "lucide-react";
+import { savePublicLead } from "@/lib/admin-store";
 
 export default function ContactModal({ isOpen, onClose, defaultService = "" }) {
   const [formData, setFormData] = useState({
@@ -17,6 +18,14 @@ export default function ContactModal({ isOpen, onClose, defaultService = "" }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    savePublicLead({
+      name: formData.name,
+      email: formData.email,
+      phone: formData.phone,
+      service: formData.service,
+      message: formData.message,
+      source: "Contact Modal",
+    });
     const text = `Hi Smart Web Lens,\n\nI want to get started with: *${formData.service}*\n*Name:* ${formData.name}\n*Email:* ${formData.email}\n*Phone:* ${formData.phone}\n*Message:* ${formData.message || "I want to get a website/app built in 5 days."}`;
     window.open(
       `https://wa.me/917070174487?text=${encodeURIComponent(text)}`,

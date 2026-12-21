@@ -1,0 +1,223 @@
+"use client";
+
+import React, { useState } from "react";
+import { Download, Upload, RotateCcw, Save, Trash2, ShieldAlert } from "lucide-react";
+import {
+  DEFAULT_ADMIN_STATE,
+  formatDate,
+  formatTime,
+  updateAdminDB,
+  writeAdminDB,
+} from "@/lib/admin-store";
+
+export function ActivityTab({ db, session, notify }) {
+  const [filter, setFilter] = useState("All");
+  const types = ["All", "Auth", "Lead", "Blog", "Employee", "Intern", "Document", "Chat", "Notice", "Reminder", "Payroll", "Work"];
+
+  const logs = (db.activity || []).filter(
+    (a) => filter === "All" || a.type === filter
+  );
+
+  const clearLogs = () => {
+    updateAdminDB((prev) => ({ ...prev, activity: [] }));
+    notify("Activity log cleared");
+  };
+
+  return (
+    <div className="swld-card">
+      <div className="swld-card-head">
+        <div>
+          <div className="swld-card-title">Audit Trail & Activity Log</div>
+          <div className="swld-card-sub">Every login, document issue, lead, blog post, and payroll action is recorded.</div>
+        </div>
+        {session?.userType === "admin" && (
+          <button type="button" className="swld-btn swld-btn-danger swld-btn-sm" onClick={clearLogs}>
+            <Trash2 size={13} /> Clear Log
+          </button>
+        )}
+      </div>
+
+      <div className="swld-toolbar">
+        <div className="swld-tabs">
+          {types.slice(0, 8).map((t) => (
+            <button key={t} type="button" className={`swld-tab ${filter === t ? "active" : ""}`} onClick={() => setFilter(t)}>
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="swld-table-wrap">
+        <table className="swld-table">
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Actor</th>
+              <th>Event</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {logs.length === 0 ? (
+              <tr>
+                <td colSpan={4} style={{ textAlign: "center", color: "var(--d-subtle)", padding: 24 }}>
+                  No activity entries found.
+                </td>
+              </tr>
+            ) : (
+              logs.map((a) => (
+                <tr key={a.id}>
+                  <td><span className="swld-badge swld-badge-teal">{a.type}</span></td>
+                  <td style={{ fontWeight: 700, color: "var(--d-heading)" }}>{a.actor}</td>
+                  <td>{a.message}</td>
+                  <td style={{ whiteSpace: "nowrap", fontSize: 12 }}>
+                    {formatDate(a.createdAt)} · {formatTime(a.createdAt)}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+export function SettingsTab({ db, session, notify }) {
+  const [form, setForm] = useState(db.settings || DEFAULT_ADMIN_STATE.settings);
+
+  const saveSettings = (e) => {
+    e.preventDefault();
+    updateAdminDB(
+      (prev) => ({ ...prev, settings: { ...prev.settings, ...form } }),
+      { actor: session?.name, type: "System", message: "Updated company branding & admin settings." }
+    );
+    notify("Settings saved! Certificates, offer letters & ID cards updated.");
+  };
+
+  const exportBackup = () => {
+    const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `smartweblens-admin-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify("Backup JSON downloaded!");
+  };
+
+  const importBackup = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        writeAdminDB({ ...DEFAULT_ADMIN_STATE, ...parsed });
+        notify("Backup restored successfully!");
+      } catch {
+        notify("Invalid JSON backup file");
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const resetDemo = () => {
+    writeAdminDB(DEFAULT_ADMIN_STATE);
+    setForm(DEFAULT_ADMIN_STATE.settings);
+    notify("Workspace reset to default demo data");
+  };
+
+  return (
+    <div className="swld-grid-split">
+      <div className="swld-card">
+        <div className="swld-card-head">
+          <div>
+            <div className="swld-card-title">Branding & Super Admin Credentials</div>
+            <div className="swld-card-sub">Automatically syncs across Certificates, Offer Letters, ID Cards, and Salary Slips.</div>
+          </div>
+        </div>
+        <form onSubmit={saveSettings}>
+          <div className="swld-form-grid">
+            <div className="swld-field">
+              <label className="swld-label">Company Name</label>
+              <input className="swld-input" value={form.companyName} onChange={(e) => setForm({ ...form, companyName: e.target.value })} />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Website</label>
+              <input className="swld-input" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Official Email</label>
+              <input className="swld-input" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Phone</label>
+              <input className="swld-input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            </div>
+            <div className="swld-field swld-col-span-2">
+              <label className="swld-label">Office Address</label>
+              <input className="swld-input" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Signatory Name</label>
+              <input className="swld-input" value={form.signatoryName} onChange={(e) => setForm({ ...form, signatoryName: e.target.value })} />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Signatory Title</label>
+              <input className="swld-input" value={form.signatoryTitle} onChange={(e) => setForm({ ...form, signatoryTitle: e.target.value })} />
+            </div>
+            {session?.userType === "admin" && (
+              <>
+                <div className="swld-field">
+                  <label className="swld-label">Super Admin Login Email</label>
+                  <input className="swld-input" value={form.adminEmail} onChange={(e) => setForm({ ...form, adminEmail: e.target.value })} />
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Super Admin Password</label>
+                  <input className="swld-input" value={form.adminPassword} onChange={(e) => setForm({ ...form, adminPassword: e.target.value })} />
+                </div>
+              </>
+            )}
+          </div>
+          <div style={{ marginTop: 18 }}>
+            <button type="submit" className="swld-btn swld-btn-primary">
+              <Save size={15} /> Save Settings
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <div className="swld-card">
+          <div className="swld-card-title" style={{ marginBottom: 6 }}>Backup & Data Export</div>
+          <p style={{ fontSize: 12.5, color: "var(--d-muted)", marginBottom: 14 }}>
+            Download a full JSON backup of employees, interns, blogs, leads, chats, attendance, salaries, and documents.
+          </p>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <button type="button" className="swld-btn swld-btn-primary swld-btn-sm" onClick={exportBackup}>
+              <Download size={14} /> Export JSON Backup
+            </button>
+            <label className="swld-btn swld-btn-ghost swld-btn-sm" style={{ cursor: "pointer" }}>
+              <Upload size={14} /> Import JSON
+              <input type="file" accept="application/json" onChange={importBackup} style={{ display: "none" }} />
+            </label>
+            <button type="button" className="swld-btn swld-btn-danger swld-btn-sm" onClick={resetDemo}>
+              <RotateCcw size={14} /> Reset Demo Data
+            </button>
+          </div>
+        </div>
+
+        <div className="swld-card" style={{ borderColor: "rgba(245, 158, 11, 0.35)", background: "var(--d-warn-soft)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--d-warn)", fontWeight: 800, marginBottom: 6 }}>
+            <ShieldAlert size={17} /> Production Sync Notice
+          </div>
+          <p style={{ fontSize: 12.5, lineHeight: 1.6, color: "var(--d-text)" }}>
+            Abhi ye dashboard browser <strong>localStorage</strong> mein saara data save karta hai (single device instant working mode). Multi-user live cloud sync aur server-side password hashing ke liye isse <strong>Supabase / MongoDB / PostgreSQL</strong> API se connect kar sakte ho.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+

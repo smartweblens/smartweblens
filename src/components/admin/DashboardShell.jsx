@@ -1,0 +1,421 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  LayoutDashboard,
+  Inbox,
+  MessageSquare,
+  Bell,
+  AlarmClock,
+  FileText,
+  Users,
+  GraduationCap,
+  Award,
+  CalendarCheck,
+  Wallet,
+  CheckSquare,
+  Activity,
+  Settings,
+  LogOut,
+  Search,
+  Sun,
+  Moon,
+  Menu,
+  X,
+  CheckCircle2,
+  Lock,
+} from "lucide-react";
+import { gsap, useGSAP } from "@/lib/gsap";
+import {
+  ADMIN_MODULES,
+  canAccess,
+  getInitials,
+  setAdminTheme,
+  useAdminDB,
+  useAdminSession,
+  useAdminTheme,
+  writeSession,
+} from "@/lib/admin-store";
+import OverviewTab from "@/components/admin/OverviewTab";
+import BlogTab from "@/components/admin/BlogTab";
+import PeopleTab from "@/components/admin/PeopleTab";
+import DocumentsTab from "@/components/admin/DocumentsTab";
+import { LeadsTab, ChatTab } from "@/components/admin/LeadsChatTab";
+import { NoticesTab, RemindersTab } from "@/components/admin/NoticesRemindersTab";
+import { AttendanceTab, SalaryTab } from "@/components/admin/AttendanceSalaryTab";
+import WorkTab from "@/components/admin/WorkTab";
+import { ActivityTab, SettingsTab } from "@/components/admin/ActivitySettingsTab";
+import CommandPalette from "@/components/admin/CommandPalette";
+
+const ICONS = {
+  overview: LayoutDashboard,
+  leads: Inbox,
+  chat: MessageSquare,
+  notices: Bell,
+  reminders: AlarmClock,
+  blogs: FileText,
+  employees: Users,
+  interns: GraduationCap,
+  documents: Award,
+  attendance: CalendarCheck,
+  salary: Wallet,
+  work: CheckSquare,
+  activity: Activity,
+  settings: Settings,
+};
+
+export default function DashboardShell({ portalMode = "admin" }) {
+  const router = useRouter();
+  const rootRef = useRef(null);
+  const db = useAdminDB();
+  const session = useAdminSession();
+  const theme = useAdminTheme();
+
+  const [mounted, setMounted] = useState(false);
+  const [activeTab, setActiveTab] = useState("overview");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [toast, setToast] = useState("");
+  const [activeGroupId, setActiveGroupId] = useState("grp_general");
+  const [quickDoc, setQuickDoc] = useState(null);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  // Redirect unauthenticated users or cross-portal URL access
+  useEffect(() => {
+    if (!mounted) return;
+    if (!session) {
+      router.replace(portalMode === "team" ? "/login" : "/swladmin");
+      return;
+    }
+    if (portalMode === "admin" && session.userType !== "admin") {
+      router.replace("/portal");
+    }
+  }, [mounted, session, router, portalMode]);
+
+  // Global Cmd+K / Ctrl+K shortcut for Command Palette
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((prev) => !prev);
+      } else if (e.key === "Escape") {
+        setCmdOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const notify = (msg) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((curr) => (curr === msg ? "" : curr));
+    }, 3000);
+  };
+
+  // GSAP smooth content switch animation
+  useGSAP(
+    () => {
+      if (!mounted || !session) return;
+      gsap.fromTo(
+        ".swld-panel-anim",
+        { opacity: 0, y: 12 },
+        { opacity: 1, y: 0, duration: 0.35, ease: "swlSnap", clearProps: "transform,opacity" }
+      );
+    },
+    { scope: rootRef, dependencies: [activeTab, mounted] }
+  );
+
+  // Build grouped visible sidebar modules based on RBAC permissions
+  const groupedModules = useMemo(() => {
+    const allowed = ADMIN_MODULES.filter((m) => canAccess(session, m.id));
+    const groups = [];
+    allowed.forEach((m) => {
+      let g = groups.find((x) => x.name === m.group);
+      if (!g) {
+        g = { name: m.group, items: [] };
+        groups.push(g);
+      }
+      g.items.push(m);
+    });
+    return groups;
+  }, [session]);
+
+  const effectiveTab = useMemo(() => {
+    if (canAccess(session, activeTab)) return activeTab;
+    return ADMIN_MODULES.find((m) => canAccess(session, m.id))?.id || "overview";
+  }, [session, activeTab]);
+
+  const badges = {
+    leads: (db.leads || []).filter((l) => l.status === "New").length,
+    reminders: (db.reminders || []).filter((r) => !r.done).length,
+    notices: (db.notices || []).length,
+    work: (db.tasks || []).filter((t) => t.status !== "Done").length,
+  };
+
+  const navigate = (tab) => {
+    setActiveTab(tab);
+    setSidebarOpen(false);
+    if (tab !== "documents") setQuickDoc(null);
+  };
+
+  const handleQuickDoc = (type, person, roleType) => {
+    setQuickDoc({ type, person, roleType, _ts: Date.now() });
+    setActiveTab("documents");
+  };
+
+  const handleOpenChatGroup = (groupId) => {
+    setActiveGroupId(groupId);
+    setActiveTab("chat");
+  };
+
+  const handleLogout = () => {
+    const target = session?.userType === "admin" ? "/swladmin" : "/login";
+    writeSession(null);
+    router.replace(target);
+  };
+
+  const toggleTheme = () => {
+    setAdminTheme(theme === "dark" ? "light" : "dark");
+  };
+
+  if (!mounted || !session) {
+    return (
+      <div
+        className="swld-app"
+        data-theme={theme}
+        style={{ alignItems: "center", justifyContent: "center" }}
+      >
+        <div style={{ textAlign: "center", color: "var(--d-muted)" }}>
+          <Lock size={28} style={{ color: "var(--d-teal)", margin: "0 auto 10px" }} />
+          <div style={{ fontSize: 13.5, fontWeight: 600 }}>Checking admin session...</div>
+        </div>
+      </div>
+    );
+  }
+
+  const activeMeta = ADMIN_MODULES.find((m) => m.id === effectiveTab);
+  const dueReminders = (db.reminders || []).filter((r) => !r.done).length;
+
+  return (
+    <div className="swld-app" data-theme={theme} ref={rootRef}>
+      <div
+        className={`swld-overlay ${sidebarOpen ? "open" : ""}`}
+        onClick={() => setSidebarOpen(false)}
+      />
+
+      {/* Sidebar */}
+      <aside className={`swld-sidebar ${sidebarOpen ? "open" : ""}`}>
+        <div className="swld-sidebar-brand">
+          <div className="swld-brand-pill">
+            <img src="/swl2.PNG?v=3" alt="SmartWebLens" />
+          </div>
+          <button
+            type="button"
+            className="swld-icon-btn swld-mobile-toggle"
+            style={{ width: 32, height: 32 }}
+            onClick={() => setSidebarOpen(false)}
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <nav className="swld-nav-scroll" aria-label="Admin Navigation">
+          {groupedModules.map((group) => (
+            <div key={group.name}>
+              <div className="swld-nav-group-label">{group.name}</div>
+              {group.items.map((item) => {
+                const Icon = ICONS[item.id] || LayoutDashboard;
+                const badgeCount = badges[item.id];
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`swld-nav-item ${effectiveTab === item.id ? "active" : ""}`}
+                    onClick={() => navigate(item.id)}
+                  >
+                    <span className="swld-nav-item-left">
+                      <Icon size={16} />
+                      <span>{item.label}</span>
+                    </span>
+                    {badgeCount > 0 && <span className="swld-nav-badge">{badgeCount}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+
+        <div className="swld-sidebar-footer">
+          <div className="swld-user-mini">
+            <span className="swld-avatar sm">{getInitials(session.name)}</span>
+            <div className="swld-user-meta">
+              <div className="swld-user-name">{session.name}</div>
+              <div className="swld-user-role">{session.role}</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="swld-btn swld-btn-danger"
+            style={{ width: "100%" }}
+            onClick={handleLogout}
+          >
+            <LogOut size={15} /> Logout
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="swld-main">
+        <header className="swld-topbar">
+          <div className="swld-topbar-left">
+            <button
+              type="button"
+              className="swld-icon-btn swld-mobile-toggle"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open menu"
+            >
+              <Menu size={18} />
+            </button>
+            <div>
+              <h1 className="swld-page-title">{activeMeta?.label || "Control Center"}</h1>
+            </div>
+          </div>
+
+          <div className="swld-topbar-right">
+            <button
+              type="button"
+              className="swld-cmd-btn"
+              onClick={() => setCmdOpen(true)}
+              title="Quick Search (Cmd/Ctrl + K)"
+            >
+              <Search size={14} />
+              <span>Quick Search...</span>
+              <kbd>⌘K</kbd>
+            </button>
+
+            {canAccess(session, "reminders") && (
+              <button
+                type="button"
+                className="swld-icon-btn"
+                onClick={() => navigate("reminders")}
+                title="Pending Reminders"
+              >
+                <Bell size={17} />
+                {dueReminders > 0 && <span className="swld-dot-ping" />}
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="swld-icon-btn"
+              onClick={toggleTheme}
+              title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            >
+              {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+          </div>
+        </header>
+
+        <main className="swld-content">
+          <div className="swld-panel-anim">
+            {effectiveTab === "overview" && (
+              <OverviewTab db={db} session={session} onNavigate={navigate} />
+            )}
+            {effectiveTab === "blogs" && (
+              <BlogTab db={db} session={session} notify={notify} />
+            )}
+            {effectiveTab === "employees" && (
+              <PeopleTab
+                key="employees"
+                mode="employees"
+                db={db}
+                session={session}
+                notify={notify}
+                onQuickDoc={handleQuickDoc}
+              />
+            )}
+            {effectiveTab === "interns" && (
+              <PeopleTab
+                key="interns"
+                mode="interns"
+                db={db}
+                session={session}
+                notify={notify}
+                onQuickDoc={handleQuickDoc}
+              />
+            )}
+            {effectiveTab === "documents" && (
+              <DocumentsTab
+                key={quickDoc?._ts || "docs"}
+                db={db}
+                session={session}
+                notify={notify}
+                initialDoc={quickDoc}
+              />
+            )}
+            {effectiveTab === "leads" && (
+              <LeadsTab
+                db={db}
+                session={session}
+                notify={notify}
+                onOpenChatGroup={handleOpenChatGroup}
+              />
+            )}
+            {effectiveTab === "chat" && (
+              <ChatTab
+                db={db}
+                session={session}
+                notify={notify}
+                activeGroupId={activeGroupId}
+                onSelectGroup={setActiveGroupId}
+              />
+            )}
+            {effectiveTab === "notices" && (
+              <NoticesTab db={db} session={session} notify={notify} />
+            )}
+            {effectiveTab === "reminders" && (
+              <RemindersTab db={db} session={session} notify={notify} />
+            )}
+            {effectiveTab === "attendance" && (
+              <AttendanceTab db={db} session={session} notify={notify} />
+            )}
+            {effectiveTab === "salary" && (
+              <SalaryTab db={db} session={session} notify={notify} />
+            )}
+            {effectiveTab === "work" && (
+              <WorkTab db={db} session={session} notify={notify} />
+            )}
+            {effectiveTab === "activity" && (
+              <ActivityTab db={db} session={session} notify={notify} />
+            )}
+            {effectiveTab === "settings" && (
+              <SettingsTab db={db} session={session} notify={notify} />
+            )}
+          </div>
+        </main>
+      </div>
+
+      <CommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        db={db}
+        session={session}
+        onNavigate={navigate}
+      />
+
+      {toast && (
+        <div className="swld-toast" role="status">
+          <CheckCircle2 size={16} />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
