@@ -40,7 +40,7 @@ export default function MobileAppDevelopmentPatna() {
     "image": "https://www.smartweblens.in/swl2.PNG",
     "@id": "https://www.smartweblens.in/mobile-app-development-company-patna/#localbusiness",
     "url": "https://www.smartweblens.in/mobile-app-development-company-patna",
-    "telephone": "+918228985946",
+    "telephone": "+917070174487",
     "priceRange": "INR",
     "address": {
       "@type": "PostalAddress",
@@ -149,8 +149,8 @@ export default function MobileAppDevelopmentPatna() {
           </p>
 
           <div style={{ marginTop: "25px" }}>
-            <a href="tel:+918228985946" style={{ display: "inline-block", backgroundColor: "#349ca9", color: "#ffffff", padding: "12px 30px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", marginRight: "15px" }}>
-              📞 Speak to a Developer: +91 82289 85946
+            <a href="tel:+917070174487" style={{ display: "inline-block", backgroundColor: "#349ca9", color: "#ffffff", padding: "12px 30px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", marginRight: "15px" }}>
+              📞 Speak to a Developer: +91 70701 74487
             </a>
             <a href="#contact" style={{ display: "inline-block", backgroundColor: "#f8fafc", color: "#349ca9", padding: "12px 30px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", border: "1px solid #349ca9" }}>
               Book Consultation ✉️
@@ -429,10 +429,10 @@ export default function MobileAppDevelopmentPatna() {
             In a highly competitive local market, a custom mobile app is your greatest asset to engage customers and bypass the noise. Partnering with a professional <strong>Mobile App Development Company in Patna</strong> like SmartWebLens ensures you secure a fast, responsive, and fully integrated platform designed to scale.
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: "20px", flexWrap: "wrap" }}>
-            <a href="tel:+918228985946" style={{ display: "inline-block", backgroundColor: "#f9ca24", color: "#1a202c", padding: "14px 36px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", fontSize: "1.1rem" }}>
-              📞 Speak to our App Experts: +91 82289 85946
+            <a href="tel:+917070174487" style={{ display: "inline-block", backgroundColor: "#f9ca24", color: "#1a202c", padding: "14px 36px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", fontSize: "1.1rem" }}>
+              📞 Speak to our App Experts: +91 70701 74487
             </a>
-            <a href="https://wa.me/918228985946" target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", backgroundColor: "#00c781", color: "#ffffff", padding: "14px 36px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", fontSize: "1.1rem" }}>
+            <a href="https://wa.me/917070174487" target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", backgroundColor: "#00c781", color: "#ffffff", padding: "14px 36px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", fontSize: "1.1rem" }}>
               💬 Chat on WhatsApp
             </a>
           </div>

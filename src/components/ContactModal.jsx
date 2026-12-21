@@ -19,7 +19,7 @@ export default function ContactModal({ isOpen, onClose, defaultService = "" }) {
     e.preventDefault();
     const text = `Hi Smart Web Lens,\n\nI want to get started with: *${formData.service}*\n*Name:* ${formData.name}\n*Email:* ${formData.email}\n*Phone:* ${formData.phone}\n*Message:* ${formData.message || "I want to get a website/app built in 5 days."}`;
     window.open(
-      `https://wa.me/918228985946?text=${encodeURIComponent(text)}`,
+      `https://wa.me/917070174487?text=${encodeURIComponent(text)}`,
       "_blank"
     );
     setSubmitted(true);
@@ -147,7 +147,7 @@ export default function ContactModal({ isOpen, onClose, defaultService = "" }) {
               </button>
 
               <a
-                href="tel:+918228985946"
+                href="tel:+917070174487"
                 className="px-5 py-3 rounded-full border border-slate-200 text-[#075B62] hover:bg-[#DDF7F3] font-semibold text-sm flex items-center justify-center gap-2 transition-all"
               >
                 <Phone className="w-4 h-4" />

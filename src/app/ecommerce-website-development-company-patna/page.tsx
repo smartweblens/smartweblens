@@ -40,7 +40,7 @@ export default function EcommerceDevelopmentPatna() {
     "image": "https://www.smartweblens.in/swl2.PNG",
     "@id": "https://www.smartweblens.in/ecommerce-website-development-company-patna/#localbusiness",
     "url": "https://www.smartweblens.in/ecommerce-website-development-company-patna",
-    "telephone": "+918228985946",
+    "telephone": "+917070174487",
     "priceRange": "INR",
     "address": {
       "@type": "PostalAddress",
@@ -149,8 +149,8 @@ export default function EcommerceDevelopmentPatna() {
           </p>
 
           <div style={{ marginTop: "25px" }}>
-            <a href="tel:+918228985946" style={{ display: "inline-block", backgroundColor: "#349ca9", color: "#ffffff", padding: "12px 30px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", marginRight: "15px" }}>
-              📞 Talk to our Retail Experts: +91 82289 85946
+            <a href="tel:+917070174487" style={{ display: "inline-block", backgroundColor: "#349ca9", color: "#ffffff", padding: "12px 30px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", marginRight: "15px" }}>
+              📞 Talk to our Retail Experts: +91 70701 74487
             </a>
             <a href="#contact" style={{ display: "inline-block", backgroundColor: "#f8fafc", color: "#349ca9", padding: "12px 30px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", border: "1px solid #349ca9" }}>
               Book Consultation ✉️
@@ -428,10 +428,10 @@ export default function EcommerceDevelopmentPatna() {
             A physical storefront is bound by operational limits, but an e-commerce store is limitless. Partnering with a professional <strong>Ecommerce Website Development Company in Patna</strong> like SmartWebLens guarantees you secure a fast, secure, and fully responsive online portal designed to grow.
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: "20px", flexWrap: "wrap" }}>
-            <a href="tel:+918228985946" style={{ display: "inline-block", backgroundColor: "#f9ca24", color: "#1a202c", padding: "14px 36px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", fontSize: "1.1rem" }}>
-              📞 Call our Ecommerce Experts: +91 82289 85946
+            <a href="tel:+917070174487" style={{ display: "inline-block", backgroundColor: "#f9ca24", color: "#1a202c", padding: "14px 36px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", fontSize: "1.1rem" }}>
+              📞 Call our Ecommerce Experts: +91 70701 74487
             </a>
-            <a href="https://wa.me/918228985946" target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", backgroundColor: "#00c781", color: "#ffffff", padding: "14px 36px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", fontSize: "1.1rem" }}>
+            <a href="https://wa.me/917070174487" target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", backgroundColor: "#00c781", color: "#ffffff", padding: "14px 36px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", fontSize: "1.1rem" }}>
               💬 Chat on WhatsApp
             </a>
           </div>

@@ -40,7 +40,7 @@ export default function WebDesignPatna() {
     "image": "https://www.smartweblens.in/swl2.PNG",
     "@id": "https://www.smartweblens.in/web-design-company-patna/#localbusiness",
     "url": "https://www.smartweblens.in/web-design-company-patna",
-    "telephone": "+918228985946",
+    "telephone": "+917070174487",
     "priceRange": "INR",
     "address": {
       "@type": "PostalAddress",
@@ -149,8 +149,8 @@ export default function WebDesignPatna() {
           </p>
 
           <div style={{ marginTop: "25px" }}>
-            <a href="tel:+918228985946" style={{ display: "inline-block", backgroundColor: "#349ca9", color: "#ffffff", padding: "12px 30px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", marginRight: "15px" }}>
-              📞 Talk to our Designers: +91 82289 85946
+            <a href="tel:+917070174487" style={{ display: "inline-block", backgroundColor: "#349ca9", color: "#ffffff", padding: "12px 30px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", marginRight: "15px" }}>
+              📞 Talk to our Designers: +91 70701 74487
             </a>
             <a href="#contact" style={{ display: "inline-block", backgroundColor: "#f8fafc", color: "#349ca9", padding: "12px 30px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", border: "1px solid #349ca9" }}>
               View Portfolio ✉️
@@ -429,10 +429,10 @@ export default function WebDesignPatna() {
             A slow or outdated web layout will only drive potential clients to your competitors. Partnering with a professional <strong>Web Design Company in Patna</strong> like SmartWebLens guarantees you secure a fast, responsive, and secure digital platform designed to grow.
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: "20px", flexWrap: "wrap" }}>
-            <a href="tel:+918228985946" style={{ display: "inline-block", backgroundColor: "#f9ca24", color: "#1a202c", padding: "14px 36px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", fontSize: "1.1rem" }}>
-              📞 Consult our Design Experts: +91 82289 85946
+            <a href="tel:+917070174487" style={{ display: "inline-block", backgroundColor: "#f9ca24", color: "#1a202c", padding: "14px 36px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", fontSize: "1.1rem" }}>
+              📞 Consult our Design Experts: +91 70701 74487
             </a>
-            <a href="https://wa.me/918228985946" target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", backgroundColor: "#00c781", color: "#ffffff", padding: "14px 36px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", fontSize: "1.1rem" }}>
+            <a href="https://wa.me/917070174487" target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", backgroundColor: "#00c781", color: "#ffffff", padding: "14px 36px", borderRadius: "50px", textDecoration: "none", fontWeight: "bold", fontSize: "1.1rem" }}>
               💬 Chat on WhatsApp
             </a>
           </div>

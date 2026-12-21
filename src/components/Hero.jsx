@@ -75,7 +75,7 @@ export default function Hero({ onContactClick }) {
             <div className="flex flex-wrap items-center gap-3.5 sm:gap-4 w-full sm:w-auto mb-8">
               {/* Call to Get Started */}
               <a
-                href="tel:+918228985946"
+                href="tel:+917070174487"
                 className="bg-[#075B62] hover:bg-[#009F91] text-white px-6 sm:px-7 py-3 sm:py-3.5 rounded-full font-semibold text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-md shadow-[#075B62]/20 hover:shadow-lg transition-all duration-200 active:scale-95"
               >
                 <img

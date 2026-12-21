@@ -130,10 +130,10 @@ export default function Navbar({ onContactClick }) {
           <div className="flex items-center gap-2.5 sm:gap-3">
             {/* Phone button */}
             <a
-              href="tel:+918228985946"
+              href="tel:+917070174487"
               className="w-10 h-10 rounded-full border border-slate-200 flex items-center justify-center text-[#075B62] hover:bg-[#DDF7F3] hover:border-[#009F91] transition-all shadow-sm"
               aria-label="Call Smart Web Lens"
-              title="Call us: +91 82289 85946"
+              title="Call us: +91 70701 74487"
             >
               <Phone className="w-4 h-4 fill-current" />
             </a>
@@ -199,11 +199,11 @@ export default function Navbar({ onContactClick }) {
           </Link>
           <div className="pt-2 border-t border-slate-100 flex flex-col gap-2">
             <a
-              href="tel:+918228985946"
+              href="tel:+917070174487"
               className="flex items-center justify-center gap-2 py-2.5 rounded-full border border-slate-200 text-[#075B62] font-semibold text-sm"
             >
               <Phone className="w-4 h-4" />
-              <span>+91 82289 85946</span>
+              <span>+91 70701 74487</span>
             </a>
             <button
               onClick={() => {
