@@ -140,11 +140,21 @@ export default function BlogIndexPage() {
                     {/* Footer Row */}
                     <div className="blog-card-footer">
                       <div className="blog-card-author">
-                        <img 
-                          src={post.authorImage || "/IMG_6840.jpg"} 
-                          alt={post.author} 
-                          className="blog-card-author-avatar" 
-                        />
+                        {post.authorImage ? (
+                          <img 
+                            src={post.authorImage} 
+                            alt={post.author} 
+                            className="blog-card-author-avatar" 
+                          />
+                        ) : (
+                          <span
+                            className="blog-card-author-avatar blog-card-author-initials"
+                            style={{ background: post.authorColor || "var(--teal)" }}
+                            aria-label={post.author}
+                          >
+                            {post.author.split(" ").filter(Boolean).slice(0, 2).map((n) => n[0].toUpperCase()).join("")}
+                          </span>
+                        )}
                         <span>{post.author}</span>
                       </div>
 

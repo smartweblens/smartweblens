@@ -41,8 +41,8 @@ export default function Home() {
     "@context": "https://schema.org",
     "@type": "Organization",
     "name": "SmartWebLens",
-    "url": "https://www.smartweblens.xyz/",
-    "logo": "https://www.smartweblens.xyz/swl2.PNG",
+    "url": "https://www.smartweblens.in/",
+    "logo": "https://www.smartweblens.in/swl2.PNG",
     "contactPoint": {
       "@type": "ContactPoint",
       "telephone": "+918228985946",
@@ -61,10 +61,10 @@ export default function Home() {
     "@context": "https://schema.org",
     "@type": "WebSite",
     "name": "SmartWebLens",
-    "url": "https://www.smartweblens.xyz/",
+    "url": "https://www.smartweblens.in/",
     "potentialAction": {
       "@type": "SearchAction",
-      "target": "https://www.smartweblens.xyz/blog?q={search_term_string}",
+      "target": "https://www.smartweblens.in/blog?q={search_term_string}",
       "query-input": "required name=search_term_string"
     }
   };
@@ -73,9 +73,9 @@ export default function Home() {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
     "name": "SmartWebLens",
-    "image": "https://www.smartweblens.xyz/swl2.PNG",
-    "@id": "https://www.smartweblens.xyz/#localbusiness",
-    "url": "https://www.smartweblens.xyz/",
+    "image": "https://www.smartweblens.in/swl2.PNG",
+    "@id": "https://www.smartweblens.in/#localbusiness",
+    "url": "https://www.smartweblens.in/",
     "telephone": "+918228985946",
     "priceRange": "INR",
     "address": {
@@ -941,7 +941,7 @@ export default function Home() {
                     <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
                     <polyline points="22,6 12,13 2,6" />
                   </svg>
-                  <a href="mailto:info@smartweblens.xyz">info@smartweblens.xyz</a>
+                  <a href="mailto:info@smartweblens.in">info@smartweblens.in</a>
                 </li>
                 <li>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -954,7 +954,7 @@ export default function Home() {
             </div>
           </div>
           <div className="footer-bottom">
-            <span>© 2026 Smart Web Lens. All rights reserved.</span>
+            <span>© 2024 Smart Web Lens. All rights reserved.</span>
             <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
               <a href="tel:+918228985946" style={{ color: "#009F91", textDecoration: "none", fontWeight: "600", fontSize: "14px" }}>+91 82289 85946</a>
               <span style={{ color: "rgba(255,255,255,0.3)" }}>•</span>

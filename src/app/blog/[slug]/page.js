@@ -108,7 +108,7 @@ export default function BlogPostPage() {
       "name": "SmartWebLens",
       "logo": {
         "@type": "ImageObject",
-        "url": "https://www.smartweblens.xyz/swl2.PNG"
+        "url": "https://www.smartweblens.in/swl2.PNG"
       }
     },
     "description": post.excerpt
@@ -126,7 +126,7 @@ export default function BlogPostPage() {
       <div className="reading-bar" style={{ width: `${scrollProgress}%` }} />
 
       {/* ARTICLE HEADER HERO */}
-      <header className="section" style={{ background: "var(--white)", padding: "56px 0 32px" }}>
+      <header className="section" style={{ background: "var(--white)", padding: "128px 0 32px" }}>
         <div className="container">
           
           {/* Back link */}
@@ -154,7 +154,17 @@ export default function BlogPostPage() {
           {/* Meta details */}
           <div style={{ display: "flex", flexWrap: "wrap", gap: "24px", paddingBottom: "24px", borderBottom: "1px solid var(--border)", fontSize: "13px", color: "var(--text-light)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: "750", color: "var(--text-dark)" }}>
-              <img src={post.authorImage || "/IMG_6840.jpg"} alt={post.author} style={{ width: "26px", height: "26px", borderRadius: "50%", border: "1.5px solid var(--teal)", objectFit: "cover" }} />
+              {post.authorImage ? (
+                <img src={post.authorImage} alt={post.author} style={{ width: "26px", height: "26px", borderRadius: "50%", border: "1.5px solid var(--teal)", objectFit: "cover" }} />
+              ) : (
+                <span
+                  className="blog-card-author-initials"
+                  style={{ width: "26px", height: "26px", borderRadius: "50%", background: post.authorColor || "var(--teal)", fontSize: "10px" }}
+                  aria-label={post.author}
+                >
+                  {post.author.split(" ").filter(Boolean).slice(0, 2).map((n) => n[0].toUpperCase()).join("")}
+                </span>
+              )}
               <span>{post.author}</span>
             </div>
 

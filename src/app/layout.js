@@ -4,12 +4,12 @@ export const metadata = {
   title: "Smart Web Lens | Website Ready in 5 Days That Grows Your Business",
   description: "We build fast, modern, and affordable websites and Android apps that give your business a premium digital presence and real growth — at an unbeatable price.",
   alternates: {
-    canonical: "https://www.smartweblens.xyz/",
+    canonical: "https://www.smartweblens.in/",
   },
   openGraph: {
     title: "Smart Web Lens | Website Ready in 5 Days That Grows Your Business",
     description: "We build fast, modern, and affordable websites and Android apps that give your business a premium digital presence and real growth — at an unbeatable price.",
-    url: "https://www.smartweblens.xyz/",
+    url: "https://www.smartweblens.in/",
     siteName: "Smart Web Lens",
     images: [
       {

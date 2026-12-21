@@ -9,101 +9,95 @@ export default function BlogLayout({ children }) {
 
   return (
     <>
-      {/* ═══════════ NAVBAR ═══════════ */}
-      <nav className="navbar">
-        <div className="container">
-          <Link href="/" className="nav-logo">
-            <img src="/swl2.PNG?v=3" alt="SmartWebLens Logo" />
+      {/* ═══════════ EXACT SWL FLOATING NAVBAR ═══════════ */}
+      <header className="swl-header-fixed">
+        <nav className="swl-nav-pill">
+          {/* Left: SWL Logo */}
+          <Link href="/" className="swl-logo-wrap">
+            <img src="/swl2.PNG?v=3" alt="Smart Web Lens" className="swl-logo-img" />
           </Link>
-          <ul className="nav-links">
+
+          {/* Center: Desktop Navigation Links */}
+          <ul className="swl-nav-links">
             <li>
-              <Link href="/">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-                  <polyline points="9 22 9 12 15 12 15 22" />
-                </svg>
-                Home
-              </Link>
+              <Link href="/" className="swl-nav-link">Home</Link>
             </li>
             <li>
-              <Link href="/#services">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <rect x="2" y="3" width="20" height="14" rx="2" />
-                  <line x1="8" y1="21" x2="16" y2="21" />
-                  <line x1="12" y1="17" x2="12" y2="21" />
-                </svg>
+              <Link href="/#services" className="swl-nav-link">
                 Services
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
               </Link>
             </li>
             <li>
-              <Link href="/#team">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
-                  <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                </svg>
-                Team
-              </Link>
+              <Link href="/#about" className="swl-nav-link">About</Link>
             </li>
             <li>
-              <Link href="/#pricing">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="12" y1="1" x2="12" y2="23" />
-                  <path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" />
-                </svg>
-                Pricing
-              </Link>
+              <Link href="/#pricing" className="swl-nav-link">Pricing</Link>
             </li>
             <li>
-              <Link href="/#faq">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3" />
-                  <line x1="12" y1="17" x2="12.01" y2="17" />
-                </svg>
-                FAQ
-              </Link>
-            </li>
-            <li>
-              <Link href="/blog" className="active">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-                  <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-                </svg>
-                Blog
-              </Link>
+              <Link href="/blog" className="swl-nav-link-active">Blog</Link>
             </li>
           </ul>
-          <div className="nav-cta-group">
-            <a href="tel:+918228985946" className="btn-call-nav" aria-label="Call us">📞</a>
-            <Link href="/contact" className="btn-contact-nav">Contact Us</Link>
-            <button 
-              className={`hamburger ${isMobileNavOpen ? "open" : ""}`} 
-              onClick={() => setIsMobileNavOpen(!isMobileNavOpen)} 
-              aria-label="Menu"
+
+          {/* Right: Actions */}
+          <div className="swl-nav-actions">
+            {/* Circular phone icon button */}
+            <a href="tel:+918228985946" className="swl-btn-phone" aria-label="Call us" title="Call +91 82289 85946">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+              </svg>
+            </a>
+
+            {/* Dark teal Contact Us button */}
+            <Link href="/contact" className="swl-btn-contact-nav" style={{ textDecoration: "none" }}>
+              <span>Contact Us</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <line x1="5" y1="12" x2="19" y2="12" />
+                <polyline points="12 5 19 12 12 19" />
+              </svg>
+            </Link>
+
+            {/* Hamburger button */}
+            <button
+              className="swl-hamburger"
+              onClick={() => setIsMobileNavOpen(!isMobileNavOpen)}
+              aria-label="Toggle Menu"
             >
-              <span></span><span></span><span></span>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
             </button>
           </div>
+        </nav>
+
+        {/* Mobile Nav Drawer */}
+        <div className={`mobile-nav ${isMobileNavOpen ? "open" : ""}`} id="mobileNav" style={{ pointerEvents: "auto" }}>
+          <Link href="/" onClick={() => setIsMobileNavOpen(false)}>Home</Link>
+          <Link href="/#services" onClick={() => setIsMobileNavOpen(false)}>Services</Link>
+          <Link href="/#about" onClick={() => setIsMobileNavOpen(false)}>About Us</Link>
+          <Link href="/#pricing" onClick={() => setIsMobileNavOpen(false)}>Pricing</Link>
+          <Link href="/blog" onClick={() => setIsMobileNavOpen(false)}>Blog</Link>
+          <a href="tel:+918228985946" onClick={() => setIsMobileNavOpen(false)}>📞 Call: +91 82289 85946</a>
+          <Link
+            href="/contact"
+            className="swl-btn-contact-drawer"
+            style={{ textDecoration: "none", marginTop: "12px" }}
+            onClick={() => setIsMobileNavOpen(false)}
+          >
+            <span>Contact Us</span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <line x1="5" y1="12" x2="19" y2="12" />
+              <polyline points="12 5 19 12 12 19" />
+            </svg>
+          </Link>
         </div>
-      </nav>
+      </header>
 
-      {/* Mobile Nav */}
-      <div className={`mobile-nav ${isMobileNavOpen ? "open" : ""}`} id="mobileNav">
-        <Link href="/" onClick={() => setIsMobileNavOpen(false)}>Home</Link>
-        <Link href="/#services" onClick={() => setIsMobileNavOpen(false)}>Services</Link>
-        <Link href="/#team" onClick={() => setIsMobileNavOpen(false)}>Team</Link>
-        <Link href="/#pricing" onClick={() => setIsMobileNavOpen(false)}>Pricing</Link>
-        <Link href="/#faq" onClick={() => setIsMobileNavOpen(false)}>FAQ</Link>
-        <Link href="/blog" onClick={() => setIsMobileNavOpen(false)}>Blog</Link>
-        <a href="tel:+918228985946" onClick={() => setIsMobileNavOpen(false)}>📞 Call: +91 82289 85946</a>
-      </div>
-
-      {/* Spacing wrapper so content sits cleanly below sticky navigation */}
-      <div style={{ paddingTop: "68px" }}>
-        {children}
-      </div>
+      {children}
 
       {/* ═══════════ FOOTER ═══════════ */}
       <footer>
@@ -148,7 +142,7 @@ export default function BlogLayout({ children }) {
                     <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
                     <polyline points="22,6 12,13 2,6" />
                   </svg>
-                  <a href="mailto:info@smartweblens.xyz">info@smartweblens.xyz</a>
+                  <a href="mailto:info@smartweblens.in">info@smartweblens.in</a>
                 </li>
                 <li>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -161,7 +155,7 @@ export default function BlogLayout({ children }) {
             </div>
           </div>
           <div className="footer-bottom">
-            <span>© 2026 SmartWebLens. All rights reserved.</span>
+            <span>© 2024 SmartWebLens. All rights reserved.</span>
             <div className="social-links">
               {/* WhatsApp */}
               <a href="https://wa.me/918228985946" className="social-link" aria-label="WhatsApp">

@@ -7,7 +7,7 @@
 /* Hero Blog spacing */
 .blog-hero {
     background: linear-gradient(135deg, var(--teal-dark) 0%, var(--teal) 100%);
-    padding: 88px 0;
+    padding: 136px 0 88px;
     text-align: center;
     color: var(--white);
     position: relative;
@@ -225,6 +225,18 @@
     object-fit: cover;
 }
 
+.blog-card-author-initials {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--white);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    border-color: rgba(255, 255, 255, 0.8);
+    flex-shrink: 0;
+}
+
 .blog-card-link {
     font-size: 12px;
     font-weight: 700;
@@ -298,11 +310,11 @@
 /* Reading Progress Bar top-edge */
 .reading-bar {
     position: fixed;
-    top: 68px;
+    top: 0;
     left: 0;
     height: 3px;
     background: var(--teal);
-    z-index: 1000;
+    z-index: 1001;
     transition: width 0.08s ease;
 }
 

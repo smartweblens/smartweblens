@@ -167,8 +167,8 @@ export default function ContactPage() {
                     </div>
                     <div>
                       <div style={{ fontSize: "10px", fontWeight: "800", color: "var(--text-light)", textTransform: "uppercase", letterSpacing: "1px" }}>Email</div>
-                      <a href="mailto:info@smartweblens.xyz" style={{ fontSize: "15px", fontWeight: "750", color: "var(--text-dark)", textDecoration: "none" }}>
-                        info@smartweblens.xyz
+                      <a href="mailto:info@smartweblens.in" style={{ fontSize: "15px", fontWeight: "750", color: "var(--text-dark)", textDecoration: "none" }}>
+                        info@smartweblens.in
                       </a>
                     </div>
                   </div>
@@ -306,7 +306,7 @@ export default function ContactPage() {
                     <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
                     <polyline points="22,6 12,13 2,6" />
                   </svg>
-                  <a href="mailto:info@smartweblens.xyz">info@smartweblens.xyz</a>
+                  <a href="mailto:info@smartweblens.in">info@smartweblens.in</a>
                 </li>
                 <li>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -319,7 +319,7 @@ export default function ContactPage() {
             </div>
           </div>
           <div className="footer-bottom">
-            <span>© 2026 SmartWebLens. All rights reserved.</span>
+            <span>© 2024 SmartWebLens. All rights reserved.</span>
             <div className="social-links">
               {/* WhatsApp */}
               <a href="https://wa.me/918228985946" className="social-link" aria-label="WhatsApp">

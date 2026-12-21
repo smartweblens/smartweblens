@@ -7,8 +7,8 @@ export const blogPosts = [
     publishDate: "May 28, 2026",
     excerpt: "Discover the exact step-by-step breakdown of our express 5-day website launch workflow, showing how speed and quality co-exist to propel local businesses.",
     image: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80",
-    author: "Vivek Kumar",
-    authorImage: "/IMG_6840.jpg",
+    author: "Arjun Mehta",
+    authorColor: "#0f766e",
     content: `
       <h2>The Myths of Web Development Timelines</h2>
       <p>Many business owners believe that getting a high-quality, professional website built has to take three months and cost a small fortune. They envision endless rounds of revisions, massive technical delays, and non-responsive developers. At <strong>SmartWebLens</strong>, we have proven that this is simply not true. You can build a state-of-the-art corporate web system in just 5 working days.</p>
@@ -47,8 +47,8 @@ export const blogPosts = [
     publishDate: "May 25, 2026",
     excerpt: "With mobile traffic dominating the digital ecosystem, discover the 5 crucial indicators that show your business needs a native Android or iOS application.",
     image: "https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?auto=format&fit=crop&w=800&q=80",
-    author: "Ayush Kumar",
-    authorImage: "/ayush.jpg",
+    author: "Priya Sharma",
+    authorColor: "#075B62",
     content: `
       <h2>The Shift to Mobile-First Business Operations</h2>
       <p>In 2026, more than 75% of internet transactions and inquiries in India happen on mobile phones. While a responsive website is mandatory, a native mobile app takes your customer retention to an entirely different tier. Let's look at 5 clear signals that it is time to invest in a dedicated mobile app for your brand.</p>
@@ -84,8 +84,8 @@ export const blogPosts = [
     publishDate: "May 22, 2026",
     excerpt: "Examine the premium aesthetic features and micro-animations driving high conversions and visual excellence on top modern websites in 2026.",
     image: "https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?auto=format&fit=crop&w=800&q=80",
-    author: "Rahul Gop",
-    authorImage: "/rahulgop.jpg?v=3",
+    author: "Karan Patel",
+    authorColor: "#4f46e5",
     content: `
       <h2>The Evolution of Modern Visual Excellence</h2>
       <p>Web design in 2026 is no longer about static grid columns and basic stock imagery. Today's users expect rich, responsive layouts that feel alive, interactive, and premium. To stand out from generic layouts, small businesses must adopt state-of-the-art design aesthetics.</p>
@@ -118,8 +118,8 @@ export const blogPosts = [
     publishDate: "May 19, 2026",
     excerpt: "Understand why Google ranks fast websites higher and learn how to optimize your Core Web Vitals to lock in top search results.",
     image: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&q=80",
-    author: "Vivek Kumar",
-    authorImage: "/IMG_6840.jpg",
+    author: "Ananya Verma",
+    authorColor: "#7c3aed",
     content: `
       <h2>The Absolute Cost of Slow Loading Times</h2>
       <p>If your website takes more than 3 seconds to load, over **53% of mobile visitors** will bounce back to search results. In Google's ranking systems, website loading speed is not a minor preference; it is a critical ranking factor known as Core Web Vitals.</p>
@@ -151,8 +151,8 @@ export const blogPosts = [
     publishDate: "May 15, 2026",
     excerpt: "Take an insider look at our robust app engineering lifecycle, detailing how we craft secure, feature-rich Android apps ready for the Play Store.",
     image: "https://images.unsplash.com/photo-1551650975-87deedd944c3?auto=format&fit=crop&w=800&q=80",
-    author: "Ayush Kumar",
-    authorImage: "/ayush.jpg",
+    author: "Siddharth Roy",
+    authorColor: "#b45309",
     content: `
       <h2>The Blueprint of a Successful Mobile App</h2>
       <p>Launching a mobile application represents a major technological step for any business. Whether you want to develop an online booking tool, a student dashboard, or a complex dynamic billing application, having a clear, structured development pipeline is essential to prevent delays and ensure robust security.</p>
@@ -185,8 +185,8 @@ export const blogPosts = [
     publishDate: "May 10, 2026",
     excerpt: "Learn how smart call-to-actions, unified UPI options, and frictionless mobile layouts can skyrocket your incoming business inquiries.",
     image: "https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=800&q=80",
-    author: "Rahul Gop",
-    authorImage: "/rahulgop.jpg?v=3",
+    author: "Sneha Gupta",
+    authorColor: "#db2777",
     content: `
       <h2>Websites Should Generate Revenue, Not Just Look Good</h2>
       <p>Too many small business owners treat their websites like static brochure panels. They pay a design agency, throw up basic text and pictures, and wait for calls to roll in. But a website must act as an automated, high-speed sales channel that captures and converts interest. Let's see how a modern web interface can multiply your incoming leads.</p>
@@ -219,11 +219,11 @@ export const blogPosts = [
     publishDate: "June 13, 2026",
     excerpt: "Discover SmartWebLens — Patna's #1 website & Android app development company. 5-day delivery, ₹9,999 starting price, modern Next.js tech. Free domain + hosting + SSL.",
     image: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80",
-    author: "Vivek Kumar",
-    authorImage: "/IMG_6840.jpg",
+    author: "Rohan Singh",
+    authorColor: "#2563eb",
     content: `
       <h2>Who We Are: The SmartWebLens Story</h2>
-      <p>Founded with a vision to democratize technology for every Patna business, <strong>SmartWebLens</strong> (smartweblens.xyz) is not just another web development agency. We are a team of passionate engineers, designers, and digital strategists who believe that <strong>every business deserves a world-class digital presence</strong> — without waiting months or spending lakhs.</p>
+      <p>Founded with a vision to democratize technology for every Patna business, <strong>SmartWebLens</strong> (www.smartweblens.in) is not just another web development agency. We are a team of passionate engineers, designers, and digital strategists who believe that <strong>every business deserves a world-class digital presence</strong> — without waiting months or spending lakhs.</p>
       
       <h3>Our Mission</h3>
       <p>To make professional web and app development <strong>accessible, affordable, and lightning-fast</strong> for businesses across Patna, Bihar, and Eastern India.</p>
@@ -348,8 +348,8 @@ export const blogPosts = [
     publishDate: "June 13, 2026",
     excerpt: "Complete 2026 pricing guide for website development in Patna. SmartWebLens packages from ₹9,999. Compare features, understand costs, and choose the right plan for your business.",
     image: "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&w=800&q=80",
-    author: "Rahul Gop",
-    authorImage: "/rahulgop.jpg?v=3",
+    author: "Neha Kumari",
+    authorColor: "#0d9488",
     content: `
       <h2>The Patna Website Pricing Landscape (2026)</h2>
       <p>After analyzing 50+ web development quotes from across Patna, Bihar, here's what we found:</p>
@@ -398,8 +398,8 @@ export const blogPosts = [
     publishDate: "June 13, 2026",
     excerpt: "Discover the exact process SmartWebLens uses to design, develop, and launch professional websites in just 5 days. Battle-tested system, modern tech, zero shortcuts.",
     image: "https://images.unsplash.com/photo-1531403009284-440f080d1e12?auto=format&fit=crop&w=800&q=80",
-    author: "Ayush Kumar",
-    authorImage: "/ayush.jpg",
+    author: "Aman Raj",
+    authorColor: "#d97706",
     content: `
       <h2>The Secret Behind 5-Day Delivery: A Proven System</h2>
       <p>"How can you build a professional website in 5 days?" We hear this question every day. The answer: <strong>it's not magic — it's a system.</strong> By utilizing reusable React/Next.js components, pre-configured database blueprints, and a specialized team, we eliminate the traditional delays that slow down legacy agencies.</p>
