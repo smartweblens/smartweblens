@@ -909,7 +909,7 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
               <label className="swld-label">Recipient Full Name *</label>
               <input
                 className="swld-input"
-                placeholder="e.g. Aman Raj"
+                placeholder="e.g. Vivek"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />

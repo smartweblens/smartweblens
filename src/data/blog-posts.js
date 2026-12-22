@@ -398,7 +398,7 @@ export const blogPosts = [
     publishDate: "June 13, 2026",
     excerpt: "Discover the exact process SmartWebLens uses to design, develop, and launch professional websites in just 5 days. Battle-tested system, modern tech, zero shortcuts.",
     image: "https://images.unsplash.com/photo-1531403009284-440f080d1e12?auto=format&fit=crop&w=800&q=80",
-    author: "Aman Raj",
+    author: "Vivek",
     authorColor: "#d97706",
     content: `
       <h2>The Secret Behind 5-Day Delivery: A Proven System</h2>
