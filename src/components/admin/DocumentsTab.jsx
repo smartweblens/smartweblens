@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { Award, Download, Eye, FileSignature, IdCard, Printer, Save, Trash2, X } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import {
   formatDate,
   formatDocRef,
@@ -13,40 +14,40 @@ import {
   updateAdminDB,
 } from "@/lib/admin-store";
 
-// Deterministic decorative QR-style matrix based on code string
-function MiniQr({ code }) {
-  const seed = (code || "SWL").split("").reduce((a, c) => a + c.charCodeAt(0), 0);
-  const cells = [];
-  for (let i = 0; i < 49; i++) {
-    const isCorner =
-      (i < 3 || (i >= 7 && i < 10) || (i >= 14 && i < 17)) && i % 7 < 3;
-    const filled = isCorner || ((seed * (i + 3) + i * 17) % 5 < 2);
-    cells.push(
-      <span
-        key={i}
-        style={{
-          background: filled ? "#075b62" : "transparent",
-          borderRadius: 1,
-        }}
-      />
-    );
-  }
+// Real scannable QR code with embedded SmartWebLens logo (vector SVG for crisp PDF/print)
+function MiniQr({ value, size = 90 }) {
+  const logoWidth = Math.round(size * 0.36);
+  const logoHeight = Math.round(logoWidth * 0.62);
   return (
     <div
       style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(7, 1fr)",
-        gap: 2,
-        width: 56,
-        height: 56,
-        padding: 4,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 6,
         border: "1px solid #cbd5e1",
-        borderRadius: 6,
+        borderRadius: 10,
         background: "#ffffff",
+        boxShadow: "0 2px 8px rgba(7, 91, 98, 0.08)",
       }}
-      title={code}
+      title="Scan to verify"
     >
-      {cells}
+      <QRCodeSVG
+        value={value || "https://www.smartweblens.in"}
+        size={size}
+        level="H"
+        bgColor="#ffffff"
+        fgColor="#075b62"
+        includeMargin={false}
+        imageSettings={{
+          src: "/swl-assets/logo.png",
+          x: undefined,
+          y: undefined,
+          height: logoHeight,
+          width: logoWidth,
+          excavate: true,
+        }}
+      />
     </div>
   );
 }
@@ -81,7 +82,20 @@ function DocumentPreviewSheet({ docType, form, settings }) {
         )}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: 32, paddingTop: 18, borderTop: "1px dashed #cbd5e1", textAlign: "left" }}>
           <div>
-            <MiniQr code={displayRef} />
+            <MiniQr
+              size={92}
+              value={[
+                `${s.companyName || "SmartWebLens"} Verified Certificate`,
+                `Ref: ${displayRef}`,
+                `Name: ${form.name || "Recipient"}`,
+                form.empCode ? `ID: ${form.empCode}` : null,
+                `Role: ${form.designation || ""}`,
+                `Issued: ${formatDate(form.issueDate)}`,
+                `https://${String(s.website || "www.smartweblens.in").replace(/^https?:\/\//, "")}`,
+              ]
+                .filter(Boolean)
+                .join("\n")}
+            />
             <div style={{ fontSize: 10.5, color: "#475569", marginTop: 5, fontFamily: "ui-monospace, monospace", fontWeight: 700 }}>
               Ref: {displayRef}
             </div>
@@ -243,7 +257,21 @@ function DocumentPreviewSheet({ docType, form, settings }) {
           </div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
-          <MiniQr code={displayRef} />
+          <MiniQr
+            size={88}
+            value={[
+              `${s.companyName || "SmartWebLens"} Verified ID Card`,
+              `ID: ${form.empCode || ""}`,
+              `Name: ${form.name || "Full Name"}`,
+              `Role: ${form.designation || ""}`,
+              `Dept: ${form.department || ""}`,
+              `Blood: ${form.bloodGroup || ""}`,
+              `Ref: ${displayRef}`,
+              `https://${String(s.website || "www.smartweblens.in").replace(/^https?:\/\//, "")}`,
+            ]
+              .filter(Boolean)
+              .join("\n")}
+          />
           <div style={{ fontSize: 10, fontFamily: "ui-monospace, monospace", color: "#475569", fontWeight: 700 }}>
             Ref: {displayRef}
           </div>
