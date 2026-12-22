@@ -43,7 +43,7 @@ import {
 import OverviewTab from "@/components/admin/OverviewTab";
 import BlogTab from "@/components/admin/BlogTab";
 import PeopleTab from "@/components/admin/PeopleTab";
-import DocumentsTab from "@/components/admin/DocumentsTab";
+import DocumentsTab, { MyDocumentsView } from "@/components/admin/DocumentsTab";
 import { LeadsTab, ChatTab } from "@/components/admin/LeadsChatTab";
 import { NoticesTab, RemindersTab } from "@/components/admin/NoticesRemindersTab";
 import { AttendanceTab, SalaryTab } from "@/components/admin/AttendanceSalaryTab";
@@ -61,6 +61,7 @@ const ICONS = {
   employees: Users,
   interns: GraduationCap,
   documents: Award,
+  my_documents: Award,
   attendance: CalendarCheck,
   salary: Wallet,
   work: CheckSquare,
@@ -152,10 +153,26 @@ export default function DashboardShell({ portalMode = "admin" }) {
       }
       g.items.push(m);
     });
+    // Always provide personal "My Documents" tab for Employees & Interns
+    if (session && session.userType !== "admin") {
+      let peopleGroup = groups.find((x) => x.name === "People");
+      if (!peopleGroup) {
+        peopleGroup = { name: "People", items: [] };
+        groups.push(peopleGroup);
+      }
+      peopleGroup.items.unshift({
+        id: "my_documents",
+        label: "My Documents",
+        group: "People",
+      });
+    }
     return groups;
   }, [session]);
 
   const effectiveTab = useMemo(() => {
+    if (activeTab === "my_documents" && session && session.userType !== "admin") {
+      return "my_documents";
+    }
     if (canAccess(session, activeTab)) return activeTab;
     return ADMIN_MODULES.find((m) => canAccess(session, m.id))?.id || "overview";
   }, [session, activeTab]);
@@ -208,7 +225,10 @@ export default function DashboardShell({ portalMode = "admin" }) {
     );
   }
 
-  const activeMeta = ADMIN_MODULES.find((m) => m.id === effectiveTab);
+  const activeMeta =
+    effectiveTab === "my_documents"
+      ? { id: "my_documents", label: "My Documents" }
+      : ADMIN_MODULES.find((m) => m.id === effectiveTab);
   const dueReminders = (db.reminders || []).filter((r) => !r.done).length;
 
   return (
@@ -379,13 +399,20 @@ export default function DashboardShell({ portalMode = "admin" }) {
               />
             )}
             {effectiveTab === "documents" && (
-              <DocumentsTab
-                key={quickDoc?._ts || "docs"}
-                db={db}
-                session={session}
-                notify={notify}
-                initialDoc={quickDoc}
-              />
+              canAccess(session, "documents") ? (
+                <DocumentsTab
+                  key={quickDoc?._ts || "docs"}
+                  db={db}
+                  session={session}
+                  notify={notify}
+                  initialDoc={quickDoc}
+                />
+              ) : (
+                <MyDocumentsView db={db} session={session} />
+              )
+            )}
+            {effectiveTab === "my_documents" && (
+              <MyDocumentsView db={db} session={session} />
             )}
             {effectiveTab === "leads" && (
               <LeadsTab

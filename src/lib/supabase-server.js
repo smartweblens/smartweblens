@@ -1,6 +1,10 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
-import { DEFAULT_ADMIN_STATE, formatPersonCode } from "@/lib/admin-defaults";
+import {
+  DEFAULT_ADMIN_STATE,
+  formatPersonCode,
+  normalizeDocRef,
+} from "@/lib/admin-defaults";
 
 export const SESSION_COOKIE_NAME = "swl_session";
 
@@ -129,11 +133,29 @@ export const clearServerSessionCookie = async () => {
 // ── Supabase PostgREST Helpers ──
 const supabaseHeaders = () => {
   const { serviceKey } = getSupabaseConfig();
-  return {
+  const headers = {
     "Content-Type": "application/json",
     apikey: serviceKey,
-    Authorization: `Bearer ${serviceKey}`,
   };
+  // Legacy JWT service_role keys use Authorization: Bearer; new sb_secret_ keys only need apikey
+  if (serviceKey && serviceKey.startsWith("eyJ")) {
+    headers.Authorization = `Bearer ${serviceKey}`;
+  }
+  return headers;
+};
+
+const isPublishableKey = (key) => {
+  if (!key) return false;
+  if (key.startsWith("sb_publishable_")) return true;
+  if (key.startsWith("eyJ")) {
+    try {
+      const payload = JSON.parse(Buffer.from(key.split(".")[1], "base64url").toString("utf8"));
+      return payload?.role === "anon";
+    } catch {
+      return false;
+    }
+  }
+  return false;
 };
 
 const normalizeState = (rawMap) => {
@@ -155,13 +177,22 @@ const normalizeState = (rawMap) => {
     }
     return i;
   });
+  merged.documents = (merged.documents || []).map((d) => ({
+    ...d,
+    refId: normalizeDocRef(d.refId, d.type, d.issueDate || d.createdAt),
+  }));
   return merged;
 };
 
 export const fetchSupabaseState = async () => {
-  const { url, configured } = getSupabaseConfig();
+  const { url, serviceKey, configured } = getSupabaseConfig();
   if (!configured) {
     throw new Error("SUPABASE_NOT_CONFIGURED");
+  }
+  if (isPublishableKey(serviceKey)) {
+    throw new Error(
+      "Wrong key in SUPABASE_SERVICE_ROLE_KEY: you used an anon/publishable key. Replace it with the service_role / sb_secret_... secret key from Supabase Settings -> API Keys."
+    );
   }
 
   const res = await fetch(`${url}/rest/v1/swl_store?select=key,value`, {
@@ -265,6 +296,7 @@ export const prepareStatePasswordsForSave = (incoming, existing) => {
 // Strip sensitive fields before sending state to the browser
 export const sanitizeStateForSession = (state, session) => {
   const isAdmin = session?.userType === "admin";
+  const canManageDocs = isAdmin || (Array.isArray(session?.permissions) && session.permissions.includes("documents"));
   const maskedSettings = {
     ...(state.settings || {}),
     adminPassword: "",
@@ -286,6 +318,25 @@ export const sanitizeStateForSession = (state, session) => {
     attendance = ownOnly;
   }
 
+  // Filter generated documents strictly to own docs unless Admin or granted "documents" permission
+  let documents = state.documents || [];
+  if (!canManageDocs) {
+    const ownRecord =
+      (state.employees || []).find((e) => e.id === session?.id) ||
+      (state.interns || []).find((i) => i.id === session?.id);
+    const ownCode = String(ownRecord?.empCode || ownRecord?.internCode || "").toLowerCase();
+    const ownEmail = String(session?.email || "").toLowerCase();
+    const ownName = String(session?.name || "").toLowerCase();
+
+    documents = documents.filter((d) => {
+      if (d.recipientId && d.recipientId === session?.id) return true;
+      if (ownCode && String(d.empCode || "").toLowerCase() === ownCode) return true;
+      if (ownEmail && String(d.email || "").toLowerCase() === ownEmail) return true;
+      if (ownName && String(d.name || "").toLowerCase() === ownName) return true;
+      return false;
+    });
+  }
+
   return {
     ...state,
     settings: maskedSettings,
@@ -300,5 +351,6 @@ export const sanitizeStateForSession = (state, session) => {
       hasPassword: Boolean(i.password),
     })),
     attendance,
+    documents,
   };
 };

@@ -43,6 +43,10 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
     ? ["overview", "work", "chat", "notices", "reminders", "attendance"]
     : ["overview", "leads", "chat", "notices", "reminders", "work", "attendance", "blogs"];
 
+  const canGenerateDocs =
+    session?.userType === "admin" ||
+    (Array.isArray(session?.permissions) && session.permissions.includes("documents"));
+
   const getNextSeq = () => {
     const base = isIntern ? 260 : 1;
     const maxExisting = list.reduce((max, item) => {
@@ -327,30 +331,34 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                     </td>
                     <td>
                       <div className="swld-row-actions">
-                        <button
-                          type="button"
-                          className="swld-btn swld-btn-ghost swld-btn-sm"
-                          onClick={() => onQuickDoc("certificate", item, isIntern ? "Intern" : "Employee")}
-                          title="Generate Certificate"
-                        >
-                          <Award size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          className="swld-btn swld-btn-ghost swld-btn-sm"
-                          onClick={() => onQuickDoc("offer", item, isIntern ? "Intern" : "Employee")}
-                          title="Generate Offer Letter"
-                        >
-                          <FileSignature size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          className="swld-btn swld-btn-ghost swld-btn-sm"
-                          onClick={() => onQuickDoc("idcard", item, isIntern ? "Intern" : "Employee")}
-                          title="Generate ID Card"
-                        >
-                          <IdCard size={13} />
-                        </button>
+                        {canGenerateDocs && (
+                          <>
+                            <button
+                              type="button"
+                              className="swld-btn swld-btn-ghost swld-btn-sm"
+                              onClick={() => onQuickDoc("certificate", item, isIntern ? "Intern" : "Employee")}
+                              title="Generate Certificate"
+                            >
+                              <Award size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="swld-btn swld-btn-ghost swld-btn-sm"
+                              onClick={() => onQuickDoc("offer", item, isIntern ? "Intern" : "Employee")}
+                              title="Generate Offer Letter"
+                            >
+                              <FileSignature size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="swld-btn swld-btn-ghost swld-btn-sm"
+                              onClick={() => onQuickDoc("idcard", item, isIntern ? "Intern" : "Employee")}
+                              title="Generate ID Card"
+                            >
+                              <IdCard size={13} />
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           className="swld-btn swld-btn-ghost swld-btn-sm"

@@ -7,7 +7,7 @@ export const ADMIN_MODULES = [
   { id: "blogs", label: "Blog Manager", group: "Content" },
   { id: "employees", label: "Employees", group: "People" },
   { id: "interns", label: "Interns", group: "People" },
-  { id: "documents", label: "Certificates / Docs", group: "People" },
+  { id: "documents", label: "Generate Docs (Cert/OFR/ID)", group: "People" },
   { id: "attendance", label: "Attendance", group: "HR & Ops" },
   { id: "salary", label: "Salary / Payroll", group: "HR & Ops" },
   { id: "work", label: "Work & Tasks", group: "HR & Ops" },
@@ -57,6 +57,42 @@ export const replaceCodeYear = (code, dateStr) => {
     return String(code).replace(/^SWL\/(INT|EMP)\/\d{4}\//, `SWL/$1/${year}/`);
   }
   return code;
+};
+
+// Unified document reference format matching employee/intern codes:
+// Certificate:  SWL/CERT/2026/001
+// Offer Letter: SWL/OFR/2026/001
+// ID Card:      SWL/ID/2026/001
+export const docTypeTag = (docType) => {
+  if (docType === "offer") return "OFR";
+  if (docType === "idcard") return "ID";
+  return "CERT";
+};
+
+export const formatDocRef = (docType, dateStr, seqNum = 1) => {
+  const tag = docTypeTag(docType);
+  const year = extractYear(dateStr);
+  return `SWL/${tag}/${year}/${String(seqNum).padStart(3, "0")}`;
+};
+
+export const replaceDocRefYear = (refId, dateStr) => {
+  const year = extractYear(dateStr);
+  if (/^SWL\/(CERT|OFR|ID)\/\d{4}\//.test(String(refId || ""))) {
+    return String(refId).replace(/^SWL\/(CERT|OFR|ID)\/\d{4}\//, `SWL/$1/${year}/`);
+  }
+  return refId;
+};
+
+export const normalizeDocRef = (refId, docType, dateStr) => {
+  const s = String(refId || "").trim();
+  if (/^SWL\/(CERT|OFR|ID)\/\d{4}\/\d+$/i.test(s)) {
+    return s.toUpperCase();
+  }
+  const legacy = s.match(/^SWL[-/](?:CERT|OFFE|OFR|IDCA|ID)[-/](\d+)$/i);
+  if (legacy) {
+    return formatDocRef(docType, dateStr, Number(legacy[1]));
+  }
+  return s || formatDocRef(docType, dateStr, 1);
 };
 
 export const EMPTY_ADMIN_STATE = {
