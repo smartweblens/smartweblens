@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { Download, Upload, RotateCcw, Save, Trash2, ShieldAlert } from "lucide-react";
+import { Download, Upload, RotateCcw, Save, Trash2, ShieldAlert, PenTool } from "lucide-react";
 import {
   DEFAULT_ADMIN_STATE,
+  compressImageToDataUrl,
   formatDate,
   formatTime,
   updateAdminDB,
@@ -166,6 +167,80 @@ export function SettingsTab({ db, session, notify }) {
             <div className="swld-field">
               <label className="swld-label">Signatory Title</label>
               <input className="swld-input" value={form.signatoryTitle} onChange={(e) => setForm({ ...form, signatoryTitle: e.target.value })} />
+            </div>
+            <div className="swld-field swld-col-span-2">
+              <label className="swld-label">
+                <PenTool size={12} style={{ display: "inline", marginRight: 5 }} />
+                Director Signature Image (appears automatically on Certificate, Offer Letter, ID Card &amp; Salary Slip)
+              </label>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 14,
+                  flexWrap: "wrap",
+                  padding: "12px 14px",
+                  borderRadius: 12,
+                  border: "1px dashed var(--d-border-strong)",
+                  background: "var(--d-soft)",
+                }}
+              >
+                {form.signatorySignature ? (
+                  <div
+                    style={{
+                      background: "#ffffff",
+                      padding: "6px 12px",
+                      borderRadius: 8,
+                      border: "1px solid #cbd5e1",
+                    }}
+                  >
+                    <img
+                      src={form.signatorySignature}
+                      alt="Director Signature"
+                      className="swld-sig-img"
+                    />
+                  </div>
+                ) : (
+                  <span style={{ fontSize: 12.5, color: "var(--d-subtle)" }}>
+                    No signature uploaded yet (PNG transparent recommended)
+                  </span>
+                )}
+                <div style={{ display: "flex", gap: 8, marginLeft: "auto" }}>
+                  <label className="swld-btn swld-btn-ghost swld-btn-sm" style={{ cursor: "pointer" }}>
+                    <Upload size={13} /> {form.signatorySignature ? "Change" : "Upload Signature"}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      style={{ display: "none" }}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const dataUrl = await compressImageToDataUrl(file, {
+                            maxW: 420,
+                            maxH: 140,
+                            mime: "image/png",
+                          });
+                          setForm((prev) => ({ ...prev, signatorySignature: dataUrl }));
+                          notify("Signature ready — click Save Settings to apply everywhere!");
+                        } catch (err) {
+                          notify(err?.message || "Failed to load signature");
+                        }
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  {form.signatorySignature && (
+                    <button
+                      type="button"
+                      className="swld-btn swld-btn-danger swld-btn-sm"
+                      onClick={() => setForm((prev) => ({ ...prev, signatorySignature: "" }))}
+                    >
+                      <Trash2 size={13} /> Remove
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
             {session?.userType === "admin" && (
               <>

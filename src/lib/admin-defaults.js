@@ -105,6 +105,7 @@ export const EMPTY_ADMIN_STATE = {
     address: "Fraser Road Area, Patna, Bihar 800001, India",
     signatoryName: "Director, SmartWebLens",
     signatoryTitle: "Authorized Signatory",
+    signatorySignature: "",
     adminEmail: "admin@smartweblens.in",
     adminPassword: "",
     adminName: "Super Admin",

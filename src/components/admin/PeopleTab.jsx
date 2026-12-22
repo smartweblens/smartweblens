@@ -16,9 +16,11 @@ import {
   Eye,
   EyeOff,
   Shield,
+  Upload,
 } from "lucide-react";
 import {
   ADMIN_MODULES,
+  compressImageToDataUrl,
   formatPersonCode,
   generatePassword,
   getInitials,
@@ -67,6 +69,7 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
       loginId: "",
       password: generatePassword(10),
       phone: "",
+      photo: "",
       bloodGroup: "O+",
       status: "Active",
       permissions: defaultPermissions,
@@ -255,7 +258,13 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                   <tr key={item.id}>
                     <td>
                       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <span className="swld-avatar sm">{getInitials(item.name)}</span>
+                        <span className="swld-avatar sm">
+                          {item.photo ? (
+                            <img src={item.photo} alt={item.name} />
+                          ) : (
+                            getInitials(item.name)
+                          )}
+                        </span>
                         <div>
                           <div style={{ fontWeight: 700, color: "var(--d-heading)" }}>{item.name}</div>
                           <div style={{ fontSize: 11, color: "var(--d-subtle)" }}>
@@ -626,6 +635,47 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                     value={form.bloodGroup}
                     onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}
                   />
+                </div>
+                <div className="swld-field swld-col-span-2">
+                  <label className="swld-label">Profile Photo (auto-fills ID Card)</label>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    <span className="swld-avatar lg">
+                      {form.photo ? <img src={form.photo} alt={form.name || "Photo"} /> : getInitials(form.name || "SW")}
+                    </span>
+                    <label className="swld-btn swld-btn-ghost swld-btn-sm" style={{ cursor: "pointer" }}>
+                      <Upload size={13} /> {form.photo ? "Change Photo" : "Upload Photo"}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        style={{ display: "none" }}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          try {
+                            const dataUrl = await compressImageToDataUrl(file, {
+                              maxW: 320,
+                              maxH: 320,
+                              mime: "image/jpeg",
+                              quality: 0.82,
+                            });
+                            setForm((prev) => ({ ...prev, photo: dataUrl }));
+                          } catch (err) {
+                            notify(err?.message || "Failed to load photo");
+                          }
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    {form.photo && (
+                      <button
+                        type="button"
+                        className="swld-btn swld-btn-danger swld-btn-sm"
+                        onClick={() => setForm((prev) => ({ ...prev, photo: "" }))}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Role-Based Module Access Checkboxes */}

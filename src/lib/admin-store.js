@@ -92,6 +92,42 @@ export const getInitials = (name = "") =>
     .map((p) => p[0].toUpperCase())
     .join("") || "SW";
 
+// Resize & compress uploaded image (photo / signature) into a compact base64 Data URL
+export const compressImageToDataUrl = (
+  file,
+  { maxW = 320, maxH = 320, mime = "image/jpeg", quality = 0.82 } = {}
+) =>
+  new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith("image/")) {
+      reject(new Error("Please choose a valid image file (PNG, JPG, or WebP)."));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read image file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Could not load image."));
+      img.onload = () => {
+        let { width, height } = img;
+        const scale = Math.min(1, maxW / width, maxH / height);
+        width = Math.max(1, Math.round(width * scale));
+        height = Math.max(1, Math.round(height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (mime === "image/jpeg") {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, width, height);
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL(mime, quality));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+
 export const exportToCSV = (filename, rows) => {
   if (!rows || !rows.length || typeof window === "undefined") return;
   const headers = Object.keys(rows[0]);

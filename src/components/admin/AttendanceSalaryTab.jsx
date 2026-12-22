@@ -737,9 +737,21 @@ export function SalaryTab({ db, session, notify }) {
                   </tr>
                 </tbody>
               </table>
-              <div style={{ marginTop: 28, display: "flex", justifyContent: "space-between", fontSize: 11.5, color: "#64748b" }}>
+              <div style={{ marginTop: 28, display: "flex", justifyContent: "space-between", alignItems: "flex-end", fontSize: 11.5, color: "#64748b" }}>
                 <span>Computer-generated salary slip</span>
-                <span>{db.settings?.signatoryName}</span>
+                <div style={{ textAlign: "right" }}>
+                  {db.settings?.signatorySignature && (
+                    <img
+                      src={db.settings.signatorySignature}
+                      alt={db.settings?.signatoryName || "Signature"}
+                      className="swld-sig-img"
+                      style={{ marginLeft: "auto", marginBottom: 4 }}
+                    />
+                  )}
+                  <div style={{ borderTop: "1px solid #94a3b8", paddingTop: 4, fontWeight: 700, color: "#075b62" }}>
+                    {db.settings?.signatoryName}
+                  </div>
+                </div>
               </div>
             </div>
           </div>

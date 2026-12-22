@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Award, Download, Eye, FileSignature, IdCard, Printer, Save, Trash2, X } from "lucide-react";
+import { Award, Download, Eye, FileSignature, IdCard, Printer, RefreshCw, Save, Trash2, Upload, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import {
+  compressImageToDataUrl,
   formatDate,
   formatDocRef,
   getInitials,
@@ -51,6 +52,38 @@ function MiniQr({ value, size = 90 }) {
     </div>
   );
 }
+
+// Render date as ordinal e.g. "18th November, 2026"
+function OrdinalDate({ iso }) {
+  if (!iso) return "";
+  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  const day = d.getDate();
+  const suffix =
+    day % 10 === 1 && day !== 11
+      ? "st"
+      : day % 10 === 2 && day !== 12
+      ? "nd"
+      : day % 10 === 3 && day !== 13
+      ? "rd"
+      : "th";
+  const month = d.toLocaleDateString("en-IN", { month: "long" });
+  const year = d.getFullYear();
+  return (
+    <>
+      {day}
+      <sup style={{ fontSize: "0.7em" }}>{suffix}</sup> {month}, {year}
+    </>
+  );
+}
+
+const DEFAULT_OFFER_TASKS = [
+  "Developing and maintaining cross-platform applications using modern frameworks.",
+  "Building responsive UI components and integrating REST APIs and third-party packages.",
+  "Collaborating with senior developers to debug, test, and optimize performance.",
+  "Participating in code reviews and following best practices for clean, maintainable code.",
+  "Working with local storage and cloud databases (such as Supabase/Firebase) to manage application data.",
+].join("\n");
 
 // Reusable branded document preview (Certificate / Offer Letter / ID Card)
 function DocumentPreviewSheet({ docType, form, settings }) {
@@ -107,9 +140,18 @@ function DocumentPreviewSheet({ docType, form, settings }) {
             </div>
           </div>
           <div style={{ textAlign: "right" }}>
-            <div style={{ fontFamily: "Georgia, serif", fontStyle: "italic", fontSize: 17, color: "#075b62", fontWeight: 700 }}>
-              {s.companyName}
-            </div>
+            {s.signatorySignature ? (
+              <img
+                src={s.signatorySignature}
+                alt={s.signatoryName || "Director Signature"}
+                className="swld-sig-img"
+                style={{ marginLeft: "auto", marginBottom: 4 }}
+              />
+            ) : (
+              <div style={{ fontFamily: "Georgia, serif", fontStyle: "italic", fontSize: 17, color: "#075b62", fontWeight: 700 }}>
+                {s.companyName}
+              </div>
+            )}
             <div style={{ fontSize: 11, color: "#64748b", borderTop: "1px solid #94a3b8", paddingTop: 4, marginTop: 4 }}>
               {s.signatoryName}
             </div>
@@ -120,78 +162,257 @@ function DocumentPreviewSheet({ docType, form, settings }) {
   }
 
   if (docType === "offer") {
+    const isIntern = form.roleType === "Intern";
+    const companyUpper = (s.companyName || "SMART WEB LENS").toUpperCase();
+    const taskLines = String(form.offerTasks || DEFAULT_OFFER_TASKS)
+      .split("\n")
+      .map((l) => l.replace(/^[-•*]\s*/, "").trim())
+      .filter(Boolean);
+    const hoursText = form.hoursPerWeek || "30 hours per week";
+    const durationText = form.duration || "3 months";
+    const noticeText = form.noticePeriod || "6-day";
+    const skillText = form.skillArea || form.department || "software development";
+    const refShown = displayRef;
+
     return (
-      <div className="swld-letter-sheet">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "3px solid #075b62", paddingBottom: 14, marginBottom: 22 }}>
-          <div>
-            <img src="/swl2.PNG?v=3" alt={s.companyName} style={{ height: 36, marginBottom: 6 }} />
-            <div style={{ fontSize: 11.5, color: "#536174" }}>{s.address}</div>
-          </div>
-          <div style={{ textAlign: "right", fontSize: 11.5, color: "#536174" }}>
-            <div>{s.email}</div>
-            <div>{s.phone}</div>
-            <div>{s.website}</div>
-          </div>
-        </div>
-
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 18 }}>
-          <span style={{ fontFamily: "ui-monospace, monospace" }}>
-            <strong>Ref:</strong> {displayRef}
-          </span>
-          <span><strong>Date:</strong> {formatDate(form.issueDate)}</span>
-        </div>
-
-        <h3 style={{ fontSize: 17, fontWeight: 800, color: "#075b62", textAlign: "center", textDecoration: "underline", marginBottom: 18 }}>
-          {form.roleType === "Intern" ? "INTERNSHIP OFFER LETTER" : "EMPLOYMENT OFFER LETTER"}
-        </h3>
-
-        <p style={{ marginBottom: 12 }}>Dear <strong>{form.name || "Candidate Name"}</strong>,</p>
-        <p style={{ marginBottom: 12 }}>
-          We are pleased to extend this offer to join <strong>{s.companyName}</strong> as{" "}
-          <strong>{form.designation}</strong> in our <strong>{form.department}</strong> team.
-          Your tentative joining date is <strong>{formatDate(form.joinDate)}</strong> ({form.workMode}).
-        </p>
-
-        <table style={{ width: "100%", borderCollapse: "collapse", margin: "16px 0", fontSize: 12.5 }}>
-          <tbody>
-            <tr>
-              <td style={{ padding: "8px 12px", border: "1px solid #cbd5e1", background: "#f0f9f8", fontWeight: 700, width: "40%" }}>Employee / Intern ID</td>
-              <td style={{ padding: "8px 12px", border: "1px solid #cbd5e1", fontFamily: "ui-monospace, monospace" }}>{form.empCode}</td>
-            </tr>
-            <tr>
-              <td style={{ padding: "8px 12px", border: "1px solid #cbd5e1", background: "#f0f9f8", fontWeight: 700 }}>Position</td>
-              <td style={{ padding: "8px 12px", border: "1px solid #cbd5e1" }}>{form.designation}</td>
-            </tr>
-            <tr>
-              <td style={{ padding: "8px 12px", border: "1px solid #cbd5e1", background: "#f0f9f8", fontWeight: 700 }}>Compensation / Stipend</td>
-              <td style={{ padding: "8px 12px", border: "1px solid #cbd5e1" }}>{form.compensation}</td>
-            </tr>
-            <tr>
-              <td style={{ padding: "8px 12px", border: "1px solid #cbd5e1", background: "#f0f9f8", fontWeight: 700 }}>Start Date</td>
-              <td style={{ padding: "8px 12px", border: "1px solid #cbd5e1" }}>{formatDate(form.joinDate)}</td>
-            </tr>
-            <tr>
-              <td style={{ padding: "8px 12px", border: "1px solid #cbd5e1", background: "#f0f9f8", fontWeight: 700 }}>Work Location</td>
-              <td style={{ padding: "8px 12px", border: "1px solid #cbd5e1" }}>{form.workMode}</td>
-            </tr>
-          </tbody>
-        </table>
-
-        <p style={{ marginBottom: 18 }}>{form.summary}</p>
-        <p style={{ marginBottom: 24 }}>
-          We look forward to welcoming you to the SmartWebLens team. Please sign and confirm your acceptance.
-        </p>
-
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: 28 }}>
-          <div>
-            <div style={{ fontWeight: 800, color: "#075b62" }}>{s.signatoryName}</div>
-            <div style={{ fontSize: 11.5, color: "#64748b" }}>{s.signatoryTitle}, {s.companyName}</div>
-          </div>
-          <div style={{ textAlign: "right" }}>
-            <div style={{ borderTop: "1px solid #64748b", paddingTop: 4, width: 160, fontSize: 11.5, color: "#64748b" }}>
-              Candidate Signature
+      <div
+        className="swld-letter-sheet"
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          minHeight: 740,
+          padding: "30px 36px 20px",
+          background: "#ffffff",
+          color: "#1e293b",
+          fontFamily: "var(--font-body), Arial, sans-serif",
+          fontSize: 12.8,
+          lineHeight: 1.68,
+        }}
+      >
+        {/* Top Letterhead */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 16,
+            borderBottom: "2.5px solid #0b3d5c",
+            paddingBottom: 14,
+            marginBottom: 16,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <img
+              src="/swl-assets/logo.png"
+              alt={s.companyName || "Smart Web Lens"}
+              style={{ height: 46, width: "auto", objectFit: "contain", display: "block" }}
+            />
+            <div>
+              <div
+                style={{
+                  fontFamily: "var(--font-head)",
+                  fontSize: 19,
+                  fontWeight: 900,
+                  letterSpacing: "0.03em",
+                  color: "#0b3d5c",
+                  lineHeight: 1.15,
+                }}
+              >
+                {companyUpper}
+              </div>
+              <div
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 800,
+                  letterSpacing: "0.08em",
+                  color: "#00897b",
+                  marginTop: 2,
+                }}
+              >
+                DIGITAL SOLUTIONS
+              </div>
+              <div style={{ fontSize: 10, color: "#475569", marginTop: 2 }}>
+                Web Development | App Development | SEO
+              </div>
             </div>
           </div>
+
+          <div style={{ textAlign: "right", fontSize: 10.5, color: "#334155", lineHeight: 1.55 }}>
+            <div style={{ fontWeight: 800, color: "#0b3d5c", letterSpacing: "0.04em" }}>CONTACT</div>
+            <div>Phone: {s.phone || "+91 7070174487"}</div>
+            <div>Email: {s.email || "info@smartweblens.in"}</div>
+            <div>Website: {s.website || "www.smartweblens.in"}</div>
+          </div>
+        </div>
+
+        {/* Ref & Date Row */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            fontSize: 12,
+            marginBottom: 18,
+            color: "#1e293b",
+          }}
+        >
+          <span>
+            <strong>Ref. No.:</strong>{" "}
+            <span style={{ fontFamily: "ui-monospace, monospace" }}>{refShown}</span>
+          </span>
+          <span>
+            <strong>Date:</strong> <OrdinalDate iso={form.issueDate} />
+          </span>
+        </div>
+
+        {/* Subject */}
+        <div
+          style={{
+            fontSize: 14,
+            fontWeight: 800,
+            color: "#075b62",
+            textDecoration: "underline",
+            textUnderlineOffset: "3px",
+            marginBottom: 16,
+          }}
+        >
+          Subject: {isIntern ? "Internship Offer Letter" : "Employment Offer Letter"}
+        </div>
+
+        {/* Body Content */}
+        <div style={{ flex: 1 }}>
+          <p style={{ marginBottom: 12 }}>
+            Dear <strong>{form.name || "Candidate Name"}</strong>,
+          </p>
+
+          <p style={{ marginBottom: 12 }}>
+            We are pleased to offer you the position of{" "}
+            <strong>{form.designation || (isIntern ? "Developer Intern" : "Developer")}</strong> at{" "}
+            <strong>{s.companyName || "Smart Web Lens"}</strong> with a start date of{" "}
+            <strong>
+              <OrdinalDate iso={form.joinDate} />
+            </strong>
+            . We believe your skills in {skillText} are an excellent match for our company.
+          </p>
+
+          <p style={{ marginBottom: 12 }}>
+            This position requires you to work for at least <strong>{hoursText}</strong>, either
+            remotely or via in-office visits on certain days that will be pre-communicated to you.
+            You will be required to have a computer system appropriately configured with an
+            internet connection and required software to work.
+          </p>
+
+          <p style={{ marginBottom: 8 }}>
+            The tasks for this {form.designation || "position"} position include, though are not
+            limited to:
+          </p>
+
+          <ul
+            style={{
+              margin: "0 0 14px 20px",
+              padding: 0,
+              listStyleType: "disc",
+              display: "flex",
+              flexDirection: "column",
+              gap: 5,
+            }}
+          >
+            {taskLines.map((line, i) => (
+              <li key={i} style={{ paddingLeft: 2 }}>
+                {line}
+              </li>
+            ))}
+          </ul>
+
+          <p style={{ marginBottom: 12 }}>
+            We look forward to bringing you on board and hope you will use this opportunity to make
+            a positive impact on our business while enhancing your skills. The{" "}
+            {isIntern ? "internship" : "employment"} will be for a total duration of{" "}
+            <strong>{durationText}</strong>. Any changes to the terms of engagement will be at the
+            sole discretion of the Director. If you wish to discontinue the{" "}
+            {isIntern ? "internship" : "employment"}, a <strong>{noticeText} prior notice</strong>{" "}
+            is expected as a matter of professional courtesy.
+          </p>
+
+          <p style={{ marginBottom: 12 }}>
+            Please confirm your acceptance of this offer by signing and returning this letter.
+          </p>
+
+          <p style={{ marginBottom: 22 }}>
+            We are excited to have you join our team! If you have any questions, please feel free to
+            reach out at any time.
+          </p>
+        </div>
+
+        {/* Dual Signature Section */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: 40,
+            alignItems: "start",
+            marginTop: 18,
+            paddingBottom: 22,
+          }}
+        >
+          {/* Left: Director */}
+          <div>
+            <div style={{ marginBottom: 8 }}>Sincerely,</div>
+            <div style={{ fontWeight: 800, color: "#0b3d5c", fontSize: 13 }}>
+              {s.signatoryName || "Director"}
+            </div>
+            <div style={{ fontSize: 12, color: "#334155" }}>
+              {s.signatoryTitle || "Director"}
+            </div>
+            <div style={{ fontSize: 12, color: "#334155", marginBottom: 10 }}>
+              {s.companyName || "Smart Web Lens"}
+            </div>
+            <div style={{ minHeight: 40, display: "flex", alignItems: "flex-end" }}>
+              {s.signatorySignature && (
+                <img
+                  src={s.signatorySignature}
+                  alt={s.signatoryName || "Director Signature"}
+                  className="swld-sig-img"
+                  style={{ maxHeight: 40 }}
+                />
+              )}
+            </div>
+            <div style={{ borderTop: "1.5px solid #0f172a", width: 170, marginTop: 4 }} />
+          </div>
+
+          {/* Right: Acknowledgement */}
+          <div>
+            <div style={{ fontWeight: 800, color: "#0b3d5c", marginBottom: 18 }}>
+              Acknowledgement by {isIntern ? "Intern" : "Employee"}:
+            </div>
+            <div style={{ fontSize: 12, color: "#334155", marginBottom: 26 }}>
+              <div>Signature:</div>
+              <div style={{ borderBottom: "1px solid #334155", height: 22, width: "100%" }} />
+            </div>
+            <div style={{ fontSize: 12, color: "#334155" }}>
+              <div>Date:</div>
+              <div style={{ borderBottom: "1px solid #334155", height: 22, width: "100%" }} />
+            </div>
+          </div>
+        </div>
+
+        {/* Footer Bar */}
+        <div
+          style={{
+            borderTop: "1px solid #cbd5e1",
+            paddingTop: 10,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            fontSize: 10.5,
+            color: "#475569",
+          }}
+        >
+          <span>
+            <strong>{companyUpper}</strong> | {s.website || "www.smartweblens.in"} |{" "}
+            {s.email || "info@smartweblens.in"}
+          </span>
+          <span>Page 1 of 1</span>
         </div>
       </div>
     );
@@ -209,7 +430,13 @@ function DocumentPreviewSheet({ docType, form, settings }) {
             {form.roleType === "Intern" ? "Intern Identity Card" : "Employee Identity Card"}
           </div>
         </div>
-        <div className="swld-id-avatar-lg">{getInitials(form.name || "SWL")}</div>
+        <div className="swld-id-avatar-lg">
+          {form.photo ? (
+            <img src={form.photo} alt={form.name || "Photo"} />
+          ) : (
+            getInitials(form.name || "SWL")
+          )}
+        </div>
         <div style={{ textAlign: "center", padding: "0 16px 16px", flex: 1 }}>
           <div style={{ fontSize: 18, fontWeight: 800, color: "#102033" }}>
             {form.name || "Full Name"}
@@ -275,7 +502,15 @@ function DocumentPreviewSheet({ docType, form, settings }) {
           <div style={{ fontSize: 10, fontFamily: "ui-monospace, monospace", color: "#475569", fontWeight: 700 }}>
             Ref: {displayRef}
           </div>
-          <div style={{ marginTop: 8, fontSize: 11, color: "#075b62", fontWeight: 700, borderTop: "1px solid #cbd5e1", width: "100%", paddingTop: 6 }}>
+          {s.signatorySignature && (
+            <img
+              src={s.signatorySignature}
+              alt={s.signatoryName || "Director Signature"}
+              className="swld-sig-img"
+              style={{ maxHeight: 30, margin: "4px auto 0" }}
+            />
+          )}
+          <div style={{ marginTop: 4, fontSize: 11, color: "#075b62", fontWeight: 700, borderTop: "1px solid #cbd5e1", width: "100%", paddingTop: 6 }}>
             {s.signatoryName}
           </div>
         </div>
@@ -473,6 +708,7 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
 
   const [form, setForm] = useState(() => ({
     recipientId: initialPerson?.id || "",
+    photo: initialPerson?.photo || "",
     refId: getNextDocRef(db.documents, initialDoc?.type || "certificate", initialDate),
     name: initialPerson?.name || "",
     email: initialPerson?.email || "",
@@ -494,6 +730,10 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
     issueDate: initialDate,
     validThru: "Dec 2027",
     workMode: "Onsite · Patna, Bihar",
+    hoursPerWeek: "30 hours per week",
+    noticePeriod: "6-day",
+    skillArea: initialPerson?.track || initialPerson?.department || "web & mobile app development",
+    offerTasks: DEFAULT_OFFER_TASKS,
     bloodGroup: initialPerson?.bloodGroup || "O+",
     empCode: initialPerson?.internCode || initialPerson?.empCode || "SWL/INT/2026/260",
     summary:
@@ -516,6 +756,7 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
     setForm((prev) => ({
       ...prev,
       recipientId: p.id,
+      photo: p.photo || "",
       name: p.name,
       email: p.email || "",
       phone: p.phone || "",
@@ -548,28 +789,45 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
       return;
     }
     const cleanRef = normalizeDocRef(form.refId, docType, form.issueDate);
+    const newDoc = {
+      id: uid("doc"),
+      type: docType,
+      ...form,
+      refId: cleanRef,
+      issuedBy: session?.name || "Super Admin",
+      createdAt: new Date().toISOString(),
+    };
+    const nextDocsList = [newDoc, ...(db.documents || [])];
+
     updateAdminDB(
-      (prev) => ({
-        ...prev,
-        documents: [
-          {
-            id: uid("doc"),
-            type: docType,
-            ...form,
-            refId: cleanRef,
-            issuedBy: session?.name || "Super Admin",
-            createdAt: new Date().toISOString(),
-          },
-          ...(prev.documents || []),
-        ],
-      }),
+      (prev) => {
+        const nextState = {
+          ...prev,
+          documents: [newDoc, ...(prev.documents || [])],
+        };
+        // Sync uploaded ID card photo back onto the linked employee/intern profile
+        if (docType === "idcard" && form.recipientId && form.photo) {
+          nextState.employees = (prev.employees || []).map((e) =>
+            e.id === form.recipientId ? { ...e, photo: form.photo } : e
+          );
+          nextState.interns = (prev.interns || []).map((i) =>
+            i.id === form.recipientId ? { ...i, photo: form.photo } : i
+          );
+        }
+        return nextState;
+      },
       {
         actor: session?.name,
         type: "Document",
         message: `Generated ${docType} (${cleanRef}) for ${form.name}.`,
       }
     );
-    notify(`${docType.toUpperCase()} (${cleanRef}) saved & visible to recipient!`);
+    // Auto-advance Reference No for next generated document
+    setForm((prev) => ({
+      ...prev,
+      refId: getNextDocRef(nextDocsList, docType, prev.issueDate),
+    }));
+    notify(`${docType === "idcard" ? "ID Card" : docType === "offer" ? "Offer Letter" : "Certificate"} (${cleanRef}) saved & visible to recipient!`);
   };
 
   const handlePrint = () => {
@@ -658,12 +916,27 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
             </div>
             <div className="swld-field">
               <label className="swld-label">Reference No (SWL/TYPE/YEAR/NO)</label>
-              <input
-                className="swld-input"
-                value={form.refId}
-                onChange={(e) => setForm({ ...form, refId: e.target.value })}
-                style={{ fontFamily: "ui-monospace, monospace" }}
-              />
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  className="swld-input"
+                  value={form.refId}
+                  onChange={(e) => setForm({ ...form, refId: e.target.value })}
+                  style={{ fontFamily: "ui-monospace, monospace" }}
+                />
+                <button
+                  type="button"
+                  className="swld-btn swld-btn-ghost swld-btn-sm"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      refId: getNextDocRef(db.documents, docType, prev.issueDate),
+                    }))
+                  }
+                  title="Generate next reference number"
+                >
+                  <RefreshCw size={14} />
+                </button>
+              </div>
             </div>
             <div className="swld-field">
               <label className="swld-label">Role / Track / Designation</label>
@@ -734,15 +1007,33 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
             {docType === "offer" && (
               <>
                 <div className="swld-field">
-                  <label className="swld-label">Compensation / Stipend</label>
+                  <label className="swld-label">Offer Type</label>
+                  <select
+                    className="swld-select"
+                    value={form.roleType}
+                    onChange={(e) => setForm({ ...form, roleType: e.target.value })}
+                  >
+                    <option value="Intern">Internship Offer Letter</option>
+                    <option value="Employee">Employment Offer Letter</option>
+                  </select>
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Letter Issue Date (updates ref year)</label>
                   <input
                     className="swld-input"
-                    value={form.compensation}
-                    onChange={(e) => setForm({ ...form, compensation: e.target.value })}
+                    type="date"
+                    value={form.issueDate}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        issueDate: e.target.value,
+                        refId: replaceDocRefYear(form.refId, e.target.value),
+                      })
+                    }
                   />
                 </div>
                 <div className="swld-field">
-                  <label className="swld-label">Joining Date</label>
+                  <label className="swld-label">Start / Joining Date</label>
                   <input
                     className="swld-input"
                     type="date"
@@ -751,11 +1042,39 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
                   />
                 </div>
                 <div className="swld-field">
-                  <label className="swld-label">Work Mode &amp; Location</label>
+                  <label className="swld-label">Total Duration</label>
                   <input
                     className="swld-input"
-                    value={form.workMode}
-                    onChange={(e) => setForm({ ...form, workMode: e.target.value })}
+                    placeholder="e.g. 3 months"
+                    value={form.duration}
+                    onChange={(e) => setForm({ ...form, duration: e.target.value })}
+                  />
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Hours per Week</label>
+                  <input
+                    className="swld-input"
+                    placeholder="e.g. 30 hours per week"
+                    value={form.hoursPerWeek}
+                    onChange={(e) => setForm({ ...form, hoursPerWeek: e.target.value })}
+                  />
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Prior Notice Period</label>
+                  <input
+                    className="swld-input"
+                    placeholder="e.g. 6-day"
+                    value={form.noticePeriod}
+                    onChange={(e) => setForm({ ...form, noticePeriod: e.target.value })}
+                  />
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Skill Area (in intro paragraph)</label>
+                  <input
+                    className="swld-input"
+                    placeholder="e.g. mobile app development and Flutter"
+                    value={form.skillArea}
+                    onChange={(e) => setForm({ ...form, skillArea: e.target.value })}
                   />
                 </div>
                 <div className="swld-field">
@@ -767,11 +1086,12 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
                   />
                 </div>
                 <div className="swld-field swld-col-span-2">
-                  <label className="swld-label">Offer Remarks / Key Terms</label>
+                  <label className="swld-label">Tasks / Responsibilities (one bullet per line)</label>
                   <textarea
                     className="swld-textarea"
-                    value={form.summary}
-                    onChange={(e) => setForm({ ...form, summary: e.target.value })}
+                    style={{ minHeight: 130 }}
+                    value={form.offerTasks}
+                    onChange={(e) => setForm({ ...form, offerTasks: e.target.value })}
                   />
                 </div>
               </>
@@ -779,6 +1099,91 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
 
             {docType === "idcard" && (
               <>
+                <div className="swld-field swld-col-span-2">
+                  <label className="swld-label">ID Card Photo (PNG / JPG / WebP)</label>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 12,
+                      flexWrap: "wrap",
+                      padding: "10px 12px",
+                      borderRadius: 12,
+                      border: "1px dashed var(--d-border-strong)",
+                      background: "var(--d-soft)",
+                    }}
+                  >
+                    <span className="swld-avatar lg">
+                      {form.photo ? (
+                        <img src={form.photo} alt={form.name || "ID Photo"} />
+                      ) : (
+                        getInitials(form.name || "SWL")
+                      )}
+                    </span>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <label className="swld-btn swld-btn-primary swld-btn-sm" style={{ cursor: "pointer" }}>
+                        <Upload size={13} /> {form.photo ? "Change Photo" : "Upload Photo"}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          style={{ display: "none" }}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            try {
+                              const dataUrl = await compressImageToDataUrl(file, {
+                                maxW: 320,
+                                maxH: 320,
+                                mime: "image/jpeg",
+                                quality: 0.82,
+                              });
+                              setForm((prev) => ({ ...prev, photo: dataUrl }));
+                              notify("Photo uploaded to ID card!");
+                            } catch (err) {
+                              notify(err?.message || "Failed to load photo");
+                            }
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                      {form.photo && (
+                        <button
+                          type="button"
+                          className="swld-btn swld-btn-danger swld-btn-sm"
+                          onClick={() => setForm((prev) => ({ ...prev, photo: "" }))}
+                        >
+                          <Trash2 size={13} /> Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Card Type</label>
+                  <select
+                    className="swld-select"
+                    value={form.roleType}
+                    onChange={(e) => setForm({ ...form, roleType: e.target.value })}
+                  >
+                    <option value="Employee">Employee Identity Card</option>
+                    <option value="Intern">Intern Identity Card</option>
+                  </select>
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Issue Date (updates ref year)</label>
+                  <input
+                    className="swld-input"
+                    type="date"
+                    value={form.issueDate}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        issueDate: e.target.value,
+                        refId: replaceDocRefYear(form.refId, e.target.value),
+                      })
+                    }
+                  />
+                </div>
                 <div className="swld-field">
                   <label className="swld-label">Employee / Intern ID Code</label>
                   <input
@@ -814,6 +1219,14 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
                 </div>
               </>
             )}
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--d-border)" }}>
+            <button type="button" className="swld-btn swld-btn-primary" onClick={handleSave}>
+              <Save size={14} /> Save &amp; Issue {docType === "idcard" ? "ID Card" : docType === "offer" ? "Offer Letter" : "Certificate"}
+            </button>
+            <button type="button" className="swld-btn swld-btn-ghost" onClick={handlePrint}>
+              <Printer size={14} /> Print / PDF
+            </button>
           </div>
         </div>
 
