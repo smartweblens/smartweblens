@@ -28,7 +28,7 @@ export default function Navbar({ onContactClick }) {
           {/* Left: Logo */}
           <Link href="/" className="flex items-center gap-2 group">
             <img
-              src="/swl-assets/logo.png"
+              src="/swl2.PNG?v=3"
               alt="Smart Web Lens"
               className="h-9 sm:h-10 w-auto object-contain transition-transform group-hover:scale-105"
             />

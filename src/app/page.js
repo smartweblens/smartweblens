@@ -9,11 +9,13 @@ export default function Home() {
   const [selectedService, setSelectedService] = useState("Website Development");
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [activeFaqIndex, setActiveFaqIndex] = useState(null);
+  const [formStatus, setFormStatus] = useState({ submitting: false, error: "", success: false });
 
   const openContactModal = (service = "Website Development") => {
     if (service && typeof service === "string") {
       setSelectedService(service);
     }
+    setFormStatus({ submitting: false, error: "", success: false });
     setIsModalOpen(true);
   };
 
@@ -24,18 +26,40 @@ export default function Home() {
     window.closeModal = () => setIsModalOpen(false);
   }, []);
 
-  const handleFormSubmit = (e) => {
+  const handleFormSubmit = async (e) => {
     e.preventDefault();
-    const name = e.target.name ? e.target.name.value : "";
-    const phone = e.target.phone ? e.target.phone.value : "";
-    const email = e.target.email ? e.target.email.value : "";
-    const service = e.target.service ? e.target.service.value : selectedService;
-    const message = e.target.message ? e.target.message.value : "I need a website/app in 5 days.";
-    const text = `Hi Smart Web Lens,\n\nI want to get started with: *${service}*\n*Name:* ${name}\n*Email:* ${email}\n*Phone:* ${phone}\n*Message:* ${message}`;
-    savePublicLead({ name, email, phone, service, message, source: "Home Page Modal" });
-    window.open(`https://wa.me/917070174487?text=${encodeURIComponent(text)}`, "_blank");
-    setIsModalOpen(false);
-    e.target.reset();
+    const formEl = e.target;
+    const name = formEl.name ? formEl.name.value.trim() : "";
+    const phone = formEl.phone ? formEl.phone.value.trim() : "";
+    const email = formEl.email ? formEl.email.value.trim() : "";
+    const service = formEl.service ? formEl.service.value : selectedService;
+    const message = formEl.message ? formEl.message.value.trim() : "I need a website/app in 5 days.";
+
+    setFormStatus({ submitting: true, error: "", success: false });
+    const result = await savePublicLead({
+      name,
+      email,
+      phone,
+      service,
+      message,
+      source: "Home Page Modal",
+    });
+
+    if (!result.ok) {
+      setFormStatus({
+        submitting: false,
+        error: result.error || "Could not submit your inquiry. Please try again.",
+        success: false,
+      });
+      return;
+    }
+
+    formEl.reset();
+    setFormStatus({ submitting: false, error: "", success: true });
+    setTimeout(() => {
+      setIsModalOpen(false);
+      setFormStatus({ submitting: false, error: "", success: false });
+    }, 1600);
   };
 
   // Structured Schema Injections for Brand Authority
@@ -1241,9 +1265,22 @@ export default function Home() {
               />
             </div>
 
+            {formStatus.error && (
+              <div style={{ color: "#b91c1c", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "10px", padding: "9px 12px", fontSize: "12.5px" }}>
+                {formStatus.error}
+              </div>
+            )}
+
+            {formStatus.success && (
+              <div style={{ color: "#075B62", background: "#DDF7F3", border: "1px solid #99f6e4", borderRadius: "10px", padding: "9px 12px", fontSize: "12.5px", fontWeight: 600 }}>
+                Thank you! Your inquiry has been received by our team.
+              </div>
+            )}
+
             <div style={{ paddingTop: "6px", display: "flex", gap: "12px" }}>
               <button
                 type="submit"
+                disabled={formStatus.submitting}
                 style={{
                   flex: 1,
                   background: "#075B62",
@@ -1257,14 +1294,15 @@ export default function Home() {
                   justifyContent: "center",
                   gap: "8px",
                   border: "none",
-                  cursor: "pointer",
+                  cursor: formStatus.submitting ? "not-allowed" : "pointer",
+                  opacity: formStatus.submitting ? 0.7 : 1,
                   boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1)",
                   transition: "all 0.2s",
                 }}
                 onMouseOver={(e) => (e.currentTarget.style.background = "#009F91")}
                 onMouseOut={(e) => (e.currentTarget.style.background = "#075B62")}
               >
-                <span>Send via WhatsApp</span>
+                <span>{formStatus.submitting ? "Submitting..." : "Submit Inquiry"}</span>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <line x1="22" y1="2" x2="11" y2="13" />
                   <polygon points="22 2 15 22 11 13 2 9 22 2" />

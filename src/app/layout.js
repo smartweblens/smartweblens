@@ -13,7 +13,7 @@ export const metadata = {
     siteName: "Smart Web Lens",
     images: [
       {
-        url: "/swl-assets/logo.png",
+        url: "/swl2.PNG",
         width: 1200,
         height: 630,
         alt: "Smart Web Lens Logo",
@@ -26,10 +26,10 @@ export const metadata = {
     card: "summary_large_image",
     title: "Smart Web Lens | Website Ready in 5 Days That Grows Your Business",
     description: "We build fast, modern, and affordable websites and Android apps that give your business a premium digital presence and real growth — at an unbeatable price.",
-    images: ["/swl-assets/logo.png"],
+    images: ["/swl2.PNG"],
   },
   icons: {
-    icon: "/swl-assets/logo.png",
+    icon: "/swl2.PNG",
   },
 };
 

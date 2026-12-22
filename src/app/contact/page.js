@@ -9,22 +9,37 @@ import "../blog/blog.css";
 export default function ContactPage() {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const name = e.target.name.value;
-    const email = e.target.email.value;
-    const phone = e.target.phone.value;
-    const projectType = e.target.projectType.value;
-    const message = e.target.message.value;
+    const formEl = e.target;
+    const name = formEl.name.value.trim();
+    const email = formEl.email.value.trim();
+    const phone = formEl.phone.value.trim();
+    const projectType = formEl.projectType.value;
+    const message = formEl.message.value.trim();
 
-    savePublicLead({ name, email, phone, service: projectType, message, source: "Contact Page" });
-    const text = `Hi SmartWebLens, I'd like to start a project.\n\n*Name:* ${name}\n*Email:* ${email}\n*Phone:* ${phone}\n*Project:* ${projectType}\n*Details:* ${message}`;
-    
-    // Open WhatsApp
-    window.open(`https://wa.me/917070174487?text=${encodeURIComponent(text)}`, "_blank");
+    setSubmitting(true);
+    setSubmitError("");
+    const result = await savePublicLead({
+      name,
+      email,
+      phone,
+      service: projectType,
+      message,
+      source: "Contact Page",
+    });
+    setSubmitting(false);
+
+    if (!result.ok) {
+      setSubmitError(result.error || "Failed to submit inquiry. Please try again.");
+      return;
+    }
+
     setSubmitted(true);
-    e.target.reset();
+    formEl.reset();
   };
 
   return (
@@ -195,10 +210,10 @@ export default function ContactPage() {
                       <CheckCircle2 style={{ width: "32px", height: "32px" }} />
                     </div>
                     <h3 style={{ fontFamily: "var(--font-head)", fontSize: "20px", fontWeight: "700", color: "var(--text-dark)", marginBottom: "8px" }}>
-                      Inquiry Forwarded!
+                      Inquiry Submitted!
                     </h3>
                     <p style={{ fontSize: "14px", color: "var(--text-mid)", lineHeight: "1.6", marginBottom: "24px" }}>
-                      Thanks for submitting your request. We&apos;ve forwarded your project parameters to our team via WhatsApp. We will reach back in under 15 minutes!
+                      Thank you! Your request has been saved directly with our team. We will get back to you shortly.
                     </p>
                     <button 
                       onClick={() => setSubmitted(false)}
@@ -250,10 +265,16 @@ export default function ContactPage() {
                       <textarea id="message" name="message" rows="4" placeholder="Briefly describe what you'd like to build, any page count preferences, or target launch timeline..." required></textarea>
                     </div>
 
+                    {submitError && (
+                      <div className="form-group span2" style={{ color: "#b91c1c", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "10px", padding: "10px 14px", fontSize: "13px" }}>
+                        {submitError}
+                      </div>
+                    )}
+
                     {/* Submit */}
                     <div className="form-group span2" style={{ marginTop: "12px" }}>
-                      <button type="submit" className="btn-cta-call" style={{ width: "100%", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}>
-                        Send via WhatsApp
+                      <button type="submit" disabled={submitting} className="btn-cta-call" style={{ width: "100%", border: "none", cursor: submitting ? "not-allowed" : "pointer", opacity: submitting ? 0.7 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}>
+                        {submitting ? "Submitting..." : "Submit Inquiry"}
                         <Send style={{ width: "18px", height: "18px" }} />
                       </button>
                     </div>

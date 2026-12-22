@@ -369,15 +369,28 @@ export const savePublicLead = async ({
   message,
   source = "Website Form",
 }) => {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined") {
+    return { ok: false, error: "Client environment required." };
+  }
   try {
-    await fetch("/api/public/lead", {
+    const res = await fetch("/api/public/lead", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, email, phone, service, message, source }),
     });
-  } catch {
-    // Keep public form UX smooth even if offline
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      return {
+        ok: false,
+        error: data.error || "Could not submit your inquiry. Please try again.",
+      };
+    }
+    return { ok: true, lead: data.lead };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err?.message || "Network error. Please try again.",
+    };
   }
 };
 

@@ -13,12 +13,16 @@ export default function ContactModal({ isOpen, onClose, defaultService = "" }) {
     message: "",
   });
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    savePublicLead({
+    setSubmitting(true);
+    setSubmitError("");
+    const result = await savePublicLead({
       name: formData.name,
       email: formData.email,
       phone: formData.phone,
@@ -26,12 +30,21 @@ export default function ContactModal({ isOpen, onClose, defaultService = "" }) {
       message: formData.message,
       source: "Contact Modal",
     });
-    const text = `Hi Smart Web Lens,\n\nI want to get started with: *${formData.service}*\n*Name:* ${formData.name}\n*Email:* ${formData.email}\n*Phone:* ${formData.phone}\n*Message:* ${formData.message || "I want to get a website/app built in 5 days."}`;
-    window.open(
-      `https://wa.me/917070174487?text=${encodeURIComponent(text)}`,
-      "_blank"
-    );
+    setSubmitting(false);
+
+    if (!result.ok) {
+      setSubmitError(result.error || "Could not submit your inquiry. Please try again.");
+      return;
+    }
+
     setSubmitted(true);
+    setFormData({
+      name: "",
+      email: "",
+      phone: "",
+      service: defaultService || "Website Development",
+      message: "",
+    });
     setTimeout(() => {
       setSubmitted(false);
       onClose();
@@ -146,12 +159,19 @@ export default function ContactModal({ isOpen, onClose, defaultService = "" }) {
               ></textarea>
             </div>
 
+            {submitError && (
+              <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                {submitError}
+              </div>
+            )}
+
             <div className="pt-2 flex flex-col sm:flex-row gap-3">
               <button
                 type="submit"
-                className="flex-1 bg-[#075B62] hover:bg-[#009F91] text-white py-3 rounded-full font-semibold text-sm flex items-center justify-center gap-2 shadow-md transition-all active:scale-95"
+                disabled={submitting}
+                className="flex-1 bg-[#075B62] hover:bg-[#009F91] disabled:opacity-60 text-white py-3 rounded-full font-semibold text-sm flex items-center justify-center gap-2 shadow-md transition-all active:scale-95"
               >
-                <span>Send via WhatsApp</span>
+                <span>{submitting ? "Submitting..." : "Submit Inquiry"}</span>
                 <Send className="w-4 h-4" />
               </button>
 

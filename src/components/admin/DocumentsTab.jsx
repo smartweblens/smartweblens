@@ -17,8 +17,8 @@ import {
 
 // Real scannable QR code with embedded SmartWebLens logo (vector SVG for crisp PDF/print)
 function MiniQr({ value, size = 90 }) {
-  const logoWidth = Math.round(size * 0.36);
-  const logoHeight = Math.round(logoWidth * 0.62);
+  const logoWidth = Math.round(size * 0.4);
+  const logoHeight = Math.round(logoWidth * 0.44);
   return (
     <div
       style={{
@@ -41,7 +41,7 @@ function MiniQr({ value, size = 90 }) {
         fgColor="#075b62"
         includeMargin={false}
         imageSettings={{
-          src: "/swl-assets/logo.png",
+          src: "/swl2.PNG?v=3",
           x: undefined,
           y: undefined,
           height: logoHeight,
@@ -203,9 +203,9 @@ function DocumentPreviewSheet({ docType, form, settings }) {
         >
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <img
-              src="/swl-assets/logo.png"
+              src="/swl2.PNG?v=3"
               alt={s.companyName || "Smart Web Lens"}
-              style={{ height: 46, width: "auto", objectFit: "contain", display: "block" }}
+              style={{ height: 48, width: "auto", objectFit: "contain", display: "block" }}
             />
             <div>
               <div
