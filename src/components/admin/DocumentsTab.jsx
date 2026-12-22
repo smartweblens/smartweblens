@@ -93,23 +93,37 @@ function DocumentPreviewSheet({ docType, form, settings }) {
   if (docType === "certificate") {
     return (
       <div className="swld-cert-sheet">
-        <img src="/swl2.PNG?v=3" alt={s.companyName} style={{ height: 42, margin: "0 auto 12px" }} />
-        <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.2em", textTransform: "uppercase", color: "#009f91" }}>
+        {/* Top-left Ref No (same side as QR) */}
+        <div
+          style={{
+            position: "absolute",
+            top: 16,
+            left: 20,
+            fontSize: 12,
+            color: "#334155",
+            fontFamily: "ui-monospace, monospace",
+            fontWeight: 700,
+          }}
+        >
+          Ref No: {displayRef}
+        </div>
+        <img src="/swl2.PNG?v=3" alt={s.companyName} style={{ height: 50, margin: "18px auto 12px" }} />
+        <div style={{ fontSize: 12.5, fontWeight: 800, letterSpacing: "0.2em", textTransform: "uppercase", color: "#009f91" }}>
           {s.companyName} · {s.website}
         </div>
-        <h2 style={{ fontFamily: "var(--font-head)", fontSize: 28, fontWeight: 800, color: "#075b62", margin: "12px 0 8px" }}>
+        <h2 style={{ fontFamily: "var(--font-head)", fontSize: 32, fontWeight: 800, color: "#075b62", margin: "14px 0 10px" }}>
           {form.certKind}
         </h2>
-        <p style={{ fontSize: 13, color: "#536174", marginBottom: 14 }}>This is proudly presented to</p>
-        <div style={{ fontSize: 30, fontWeight: 800, color: "#102033", borderBottom: "2px solid #009f91", display: "inline-block", padding: "0 24px 6px", marginBottom: 16 }}>
+        <p style={{ fontSize: 15, color: "#536174", marginBottom: 14 }}>This is proudly presented to</p>
+        <div style={{ fontSize: 34, fontWeight: 800, color: "#102033", borderBottom: "2.5px solid #009f91", display: "inline-block", padding: "0 28px 6px", marginBottom: 18 }}>
           {form.name || "Recipient Name"}
         </div>
-        <p style={{ fontSize: 13.5, color: "#334155", maxWidth: 520, margin: "0 auto 12px", lineHeight: 1.7 }}>
+        <p style={{ fontSize: 15.5, color: "#334155", maxWidth: 580, margin: "0 auto 14px", lineHeight: 1.75 }}>
           for successfully completing <strong>{form.designation}</strong> ({form.department}) over{" "}
           <strong>{form.duration}</strong>. {form.summary}
         </p>
         {form.empCode && (
-          <div style={{ fontSize: 12, color: "#475569", marginTop: 6, fontFamily: "ui-monospace, monospace" }}>
+          <div style={{ fontSize: 13.5, color: "#475569", marginTop: 8, fontFamily: "ui-monospace, monospace" }}>
             ID Code: <strong>{form.empCode}</strong>
           </div>
         )}
@@ -129,13 +143,10 @@ function DocumentPreviewSheet({ docType, form, settings }) {
                 .filter(Boolean)
                 .join("\n")}
             />
-            <div style={{ fontSize: 10.5, color: "#475569", marginTop: 5, fontFamily: "ui-monospace, monospace", fontWeight: 700 }}>
-              Ref: {displayRef}
-            </div>
           </div>
           <div style={{ textAlign: "center" }}>
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: "#102033" }}>{formatDate(form.issueDate)}</div>
-            <div style={{ fontSize: 11, color: "#64748b", borderTop: "1px solid #94a3b8", paddingTop: 4, marginTop: 4 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "#102033" }}>{formatDate(form.issueDate)}</div>
+            <div style={{ fontSize: 12.5, color: "#64748b", borderTop: "1px solid #94a3b8", paddingTop: 4, marginTop: 4 }}>
               Date of Issue
             </div>
           </div>
@@ -148,11 +159,11 @@ function DocumentPreviewSheet({ docType, form, settings }) {
                 style={{ marginLeft: "auto", marginBottom: 4 }}
               />
             ) : (
-              <div style={{ fontFamily: "Georgia, serif", fontStyle: "italic", fontSize: 17, color: "#075b62", fontWeight: 700 }}>
+              <div style={{ fontFamily: "Georgia, serif", fontStyle: "italic", fontSize: 19, color: "#075b62", fontWeight: 700 }}>
                 {s.companyName}
               </div>
             )}
-            <div style={{ fontSize: 11, color: "#64748b", borderTop: "1px solid #94a3b8", paddingTop: 4, marginTop: 4 }}>
+            <div style={{ fontSize: 12.5, color: "#64748b", borderTop: "1px solid #94a3b8", paddingTop: 4, marginTop: 4 }}>
               {s.signatoryName}
             </div>
           </div>
@@ -268,11 +279,12 @@ function DocumentPreviewSheet({ docType, form, settings }) {
         {/* Subject */}
         <div
           style={{
-            fontSize: 14,
+            fontSize: 14.5,
             fontWeight: 800,
             color: "#075b62",
             textDecoration: "underline",
             textUnderlineOffset: "3px",
+            textAlign: "center",
             marginBottom: 16,
           }}
         >
