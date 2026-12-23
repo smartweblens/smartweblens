@@ -906,13 +906,19 @@
 }
 
 .swld-cert-sheet {
-  padding: 36px 40px;
+  width: 100%;
+  min-height: 540px;
+  padding: 42px 54px 34px;
   text-align: center;
-  border: 10px double #075b62;
-  margin: 14px;
-  border-radius: 8px;
+  border: 12px double #075b62;
+  margin: 0;
+  border-radius: 6px;
   position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   background: radial-gradient(circle at top right, #e6f7f5 0%, #ffffff 55%, #f0f9f8 100%);
+  box-sizing: border-box;
 }
 
 .swld-letter-sheet {

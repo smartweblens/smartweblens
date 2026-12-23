@@ -98,9 +98,9 @@ function DocumentPreviewSheet({ docType, form, settings }) {
         <div
           style={{
             position: "absolute",
-            top: 16,
-            left: 20,
-            fontSize: 12,
+            top: 18,
+            left: 24,
+            fontSize: 12.5,
             color: "#334155",
             fontFamily: "ui-monospace, monospace",
             fontWeight: 700,
@@ -108,30 +108,50 @@ function DocumentPreviewSheet({ docType, form, settings }) {
         >
           Ref No: {displayRef}
         </div>
-        <img src="/swl2.PNG?v=3" alt={s.companyName} style={{ height: 50, margin: "18px auto 12px" }} />
-        <div style={{ fontSize: 12.5, fontWeight: 800, letterSpacing: "0.2em", textTransform: "uppercase", color: "#009f91" }}>
-          {s.companyName} · {s.website}
-        </div>
-        <h2 style={{ fontFamily: "var(--font-head)", fontSize: 32, fontWeight: 800, color: "#075b62", margin: "14px 0 10px" }}>
-          {form.certKind}
-        </h2>
-        <p style={{ fontSize: 15, color: "#536174", marginBottom: 14 }}>This is proudly presented to</p>
-        <div style={{ fontSize: 34, fontWeight: 800, color: "#102033", borderBottom: "2.5px solid #009f91", display: "inline-block", padding: "0 28px 6px", marginBottom: 18 }}>
-          {form.name || "Recipient Name"}
-        </div>
-        <p style={{ fontSize: 15.5, color: "#334155", maxWidth: 580, margin: "0 auto 14px", lineHeight: 1.75 }}>
-          for successfully completing <strong>{form.designation}</strong> ({form.department}) over{" "}
-          <strong>{form.duration}</strong>. {form.summary}
-        </p>
-        {form.empCode && (
-          <div style={{ fontSize: 13.5, color: "#475569", marginTop: 8, fontFamily: "ui-monospace, monospace" }}>
-            ID Code: <strong>{form.empCode}</strong>
+
+        {/* Center Main Body */}
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", paddingTop: 18 }}>
+          <img
+            src="/swl2.PNG?v=3"
+            alt={s.companyName}
+            style={{ height: 78, width: "auto", objectFit: "contain", margin: "6px auto 14px", display: "block" }}
+          />
+          <div style={{ fontSize: 13, fontWeight: 800, letterSpacing: "0.22em", textTransform: "uppercase", color: "#009f91" }}>
+            {s.companyName} · {s.website}
           </div>
-        )}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: 32, paddingTop: 18, borderTop: "1px dashed #cbd5e1", textAlign: "left" }}>
-          <div>
+          <h2 style={{ fontFamily: "var(--font-head)", fontSize: 34, fontWeight: 800, color: "#075b62", margin: "16px 0 10px" }}>
+            {form.certKind}
+          </h2>
+          <p style={{ fontSize: 15.5, color: "#536174", marginBottom: 14 }}>This is proudly presented to</p>
+          <div style={{ fontSize: 38, fontWeight: 800, color: "#102033", borderBottom: "2.5px solid #009f91", display: "inline-block", padding: "0 32px 6px", marginBottom: 20 }}>
+            {form.name || "Recipient Name"}
+          </div>
+          <p style={{ fontSize: 16, color: "#334155", maxWidth: 620, margin: "0 auto 14px", lineHeight: 1.78 }}>
+            for successfully completing <strong>{form.designation}</strong> ({form.department}) over{" "}
+            <strong>{form.duration}</strong>. {form.summary}
+          </p>
+          {form.empCode && (
+            <div style={{ fontSize: 14, color: "#475569", marginTop: 6, fontFamily: "ui-monospace, monospace" }}>
+              ID Code: <strong>{form.empCode}</strong>
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Footer Row: QR | Date of Issue | Centered Director Signature */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-end",
+            gap: 20,
+            marginTop: 28,
+            paddingTop: 20,
+            borderTop: "1px dashed #cbd5e1",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "flex-start" }}>
             <MiniQr
-              size={92}
+              size={94}
               value={[
                 `${s.companyName || "SmartWebLens"} Verified Certificate`,
                 `Ref: ${displayRef}`,
@@ -145,27 +165,66 @@ function DocumentPreviewSheet({ docType, form, settings }) {
                 .join("\n")}
             />
           </div>
-          <div style={{ textAlign: "center" }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: "#102033" }}>{formatDate(form.issueDate)}</div>
-            <div style={{ fontSize: 12.5, color: "#64748b", borderTop: "1px solid #94a3b8", paddingTop: 4, marginTop: 4 }}>
+
+          <div style={{ textAlign: "center", minWidth: 160 }}>
+            <div style={{ fontSize: 14.5, fontWeight: 700, color: "#102033", marginBottom: 4 }}>
+              {formatDate(form.issueDate)}
+            </div>
+            <div style={{ fontSize: 12.5, color: "#64748b", borderTop: "1.5px solid #94a3b8", paddingTop: 5 }}>
               Date of Issue
             </div>
           </div>
-          <div style={{ textAlign: "right" }}>
-            {s.signatorySignature ? (
-              <img
-                src={s.signatorySignature}
-                alt={s.signatoryName || "Director Signature"}
-                className="swld-sig-img"
-                style={{ marginLeft: "auto", marginBottom: 4 }}
-              />
-            ) : (
-              <div style={{ fontFamily: "Georgia, serif", fontStyle: "italic", fontSize: 19, color: "#075b62", fontWeight: 700 }}>
-                {s.companyName}
-              </div>
-            )}
-            <div style={{ fontSize: 12.5, color: "#64748b", borderTop: "1px solid #94a3b8", paddingTop: 4, marginTop: 4 }}>
-              {s.signatoryName}
+
+          {/* Strictly Centered Signature Above Line */}
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "flex-end",
+              textAlign: "center",
+              width: 210,
+            }}
+          >
+            <div
+              style={{
+                width: "100%",
+                minHeight: 56,
+                display: "flex",
+                alignItems: "flex-end",
+                justifyContent: "center",
+                marginBottom: 4,
+              }}
+            >
+              {s.signatorySignature ? (
+                <img
+                  src={s.signatorySignature}
+                  alt={s.signatoryName || "Director Signature"}
+                  className="swld-sig-img"
+                  style={{
+                    maxHeight: 56,
+                    maxWidth: 185,
+                    margin: "0 auto",
+                    display: "block",
+                    objectFit: "contain",
+                    objectPosition: "center bottom",
+                    mixBlendMode: "multiply",
+                  }}
+                />
+              ) : (
+                <div style={{ fontFamily: "Georgia, serif", fontStyle: "italic", fontSize: 22, color: "#0b245b", fontWeight: 700, lineHeight: 1.1 }}>
+                  {s.signatoryName || s.companyName}
+                </div>
+              )}
+            </div>
+            <div style={{ width: "100%", borderTop: "1.5px solid #64748b", margin: "0 0 7px" }} />
+            <div style={{ fontSize: 14, fontWeight: 800, color: "#0f172a", letterSpacing: "0.04em", textTransform: "uppercase", lineHeight: 1.25 }}>
+              {s.signatoryName || "DIRECTOR"}
+            </div>
+            <div style={{ fontSize: 12.5, color: "#475569", marginTop: 2, lineHeight: 1.3 }}>
+              {String(s.signatoryTitle || "Director").toLowerCase().includes(String(s.companyName || "SmartWebLens").toLowerCase())
+                ? s.signatoryTitle
+                : `${s.signatoryTitle || "Director"}, ${s.companyName || "SmartWebLens"}`}
             </div>
           </div>
         </div>
@@ -581,7 +640,7 @@ export function MyDocumentsView({ db, session }) {
       await downloadElementAsPdf(myPreviewRef.current, {
         filename: `SmartWebLens-${kind}-${cleanRef}.pdf`,
         orientation,
-        marginMm: doc.type === "offer" ? 4 : 8,
+        marginMm: doc.type === "idcard" ? 8 : 4,
       });
     } finally {
       setDownloading(false);
@@ -891,7 +950,7 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
       const savedName = await downloadElementAsPdf(previewRef.current, {
         filename: `SmartWebLens-${kind}-${cleanRef}.pdf`,
         orientation,
-        marginMm: docType === "offer" ? 4 : 8,
+        marginMm: docType === "idcard" ? 8 : 4,
       });
       notify(`Downloaded ${savedName}`);
     } catch (err) {
