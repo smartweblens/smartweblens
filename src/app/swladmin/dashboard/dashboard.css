@@ -909,17 +909,18 @@
   width: 100%;
   min-height: 410px;
   aspect-ratio: 297 / 210;
-  padding: 34px 52px 28px;
+  padding: 40px 56px 32px;
   text-align: center;
-  border: 12px double #075b62;
+  border: 9px solid #0d4a4c;
   margin: 0;
-  border-radius: 6px;
+  border-radius: 2px;
   position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  background: radial-gradient(circle at top right, #e6f7f5 0%, #ffffff 55%, #f0f9f8 100%);
+  background: radial-gradient(circle at 50% 42%, #fffef9 0%, #faf6ea 62%, #f4edda 100%);
   box-sizing: border-box;
+  overflow: hidden;
 }
 
 .swld-letter-sheet {

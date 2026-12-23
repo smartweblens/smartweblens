@@ -86,6 +86,62 @@ const DEFAULT_OFFER_TASKS = [
   "Working with local storage and cloud databases (such as Supabase/Firebase) to manage application data.",
 ].join("\n");
 
+// Ornate royal gold & deep-teal "VERIFIED OFFICIAL" vector seal with ribbons
+function VerifiedSeal() {
+  return (
+    <svg
+      width="86"
+      height="108"
+      viewBox="0 0 110 138"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="Verified Official Seal"
+      style={{ filter: "drop-shadow(0 4px 8px rgba(13, 74, 76, 0.22))" }}
+    >
+      <defs>
+        <linearGradient id="swlGoldGrad" x1="0" y1="0" x2="110" y2="110" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#f7e4a3" />
+          <stop offset="45%" stopColor="#d4a74a" />
+          <stop offset="100%" stopColor="#8f671e" />
+        </linearGradient>
+        <linearGradient id="swlTealGrad" x1="20" y1="20" x2="90" y2="90" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#146365" />
+          <stop offset="100%" stopColor="#093638" />
+        </linearGradient>
+      </defs>
+      {/* Left & Right Ribbons */}
+      <path d="M36 78L20 126L37 116L48 130L56 84Z" fill="url(#swlTealGrad)" stroke="#d4a74a" strokeWidth="2.2" />
+      <path d="M74 78L90 126L73 116L62 130L54 84Z" fill="url(#swlTealGrad)" stroke="#d4a74a" strokeWidth="2.2" />
+      {/* Scalloped Outer Gold Rosette */}
+      <path
+        d="M55 6 L61 11 L69 9 L73 16 L81 17 L83 25 L91 28 L91 36 L98 42 L95 50 L100 57 L95 64 L98 72 L91 77 L91 85 L83 88 L81 96 L73 97 L69 104 L61 102 L55 107 L49 102 L41 104 L37 97 L29 96 L27 88 L19 85 L19 77 L12 72 L15 64 L10 57 L15 50 L12 42 L19 36 L19 28 L27 25 L29 17 L37 16 L41 9 L49 11 Z"
+        fill="url(#swlGoldGrad)"
+        stroke="#8f671e"
+        strokeWidth="1.2"
+      />
+      {/* Inner Gold Bevel Ring */}
+      <circle cx="55" cy="56.5" r="35" fill="#fff7da" stroke="#a67c2e" strokeWidth="1.2" />
+      <circle cx="55" cy="56.5" r="31.5" fill="url(#swlTealGrad)" stroke="url(#swlGoldGrad)" strokeWidth="2.2" />
+      <circle cx="55" cy="56.5" r="27" fill="none" stroke="rgba(247, 228, 163, 0.55)" strokeWidth="0.9" strokeDasharray="2 2" />
+      {/* Top 3 Gold Stars */}
+      <text x="55" y="42" textAnchor="middle" fill="#f7e4a3" fontSize="9.5" fontFamily="Georgia, serif" letterSpacing="2">
+        ★★★
+      </text>
+      {/* Center Verified Text */}
+      <text x="55" y="55" textAnchor="middle" fill="#ffffff" fontSize="9.5" fontWeight="800" fontFamily="Plus Jakarta Sans, Arial, sans-serif" letterSpacing="0.8">
+        VERIFIED
+      </text>
+      <text x="55" y="66.5" textAnchor="middle" fill="#f7e4a3" fontSize="9.5" fontWeight="800" fontFamily="Plus Jakarta Sans, Arial, sans-serif" letterSpacing="0.8">
+        OFFICIAL
+      </text>
+      {/* Bottom 2 Gold Stars */}
+      <text x="55" y="79" textAnchor="middle" fill="#f7e4a3" fontSize="8.5" fontFamily="Georgia, serif" letterSpacing="3">
+        ★★
+      </text>
+    </svg>
+  );
+}
+
 // Reusable branded document preview (Certificate / Offer Letter / ID Card)
 function DocumentPreviewSheet({ docType, form, settings }) {
   const s = settings || {};
@@ -94,44 +150,195 @@ function DocumentPreviewSheet({ docType, form, settings }) {
   if (docType === "certificate") {
     return (
       <div className="swld-cert-sheet">
-        {/* Top-left Ref No (same side as QR) */}
+        {/* Double Gold Geometric Inner Frame + Corner Flourishes */}
+        <svg
+          preserveAspectRatio="none"
+          viewBox="0 0 1000 700"
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            inset: 10,
+            width: "calc(100% - 20px)",
+            height: "calc(100% - 20px)",
+            pointerEvents: "none",
+            zIndex: 0,
+          }}
+        >
+          {/* Outer thin gold border */}
+          <rect x="2" y="2" width="996" height="696" fill="none" stroke="#c89b3c" strokeWidth="2.5" />
+          {/* Inner hairline gold border */}
+          <rect x="10" y="10" width="980" height="680" fill="none" stroke="#c89b3c" strokeWidth="1" opacity="0.75" />
+          {/* Corner geometric square motifs */}
+          <g fill="#faf6ea" stroke="#c89b3c" strokeWidth="2">
+            <rect x="2" y="2" width="18" height="18" />
+            <rect x="980" y="2" width="18" height="18" />
+            <rect x="2" y="680" width="18" height="18" />
+            <rect x="980" y="680" width="18" height="18" />
+          </g>
+          <g fill="none" stroke="#b88c3a" strokeWidth="1.2">
+            <rect x="6" y="6" width="10" height="10" />
+            <rect x="984" y="6" width="10" height="10" />
+            <rect x="6" y="684" width="10" height="10" />
+            <rect x="984" y="684" width="10" height="10" />
+          </g>
+        </svg>
+
+        {/* Centered Subtle SWL Watermark */}
+        <img
+          src="/swl2.PNG?v=3"
+          alt=""
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            top: "52%",
+            left: "50%",
+            transform: "translate(-50%, -50%)",
+            width: "54%",
+            maxWidth: 500,
+            opacity: 0.075,
+            pointerEvents: "none",
+            userSelect: "none",
+            zIndex: 0,
+            mixBlendMode: "multiply",
+          }}
+        />
+
+        {/* Top-left Ref No */}
         <div
           style={{
             position: "absolute",
-            top: 18,
-            left: 24,
+            top: 28,
+            left: 34,
             fontSize: 12.5,
-            color: "#334155",
+            color: "#1e293b",
             fontFamily: "ui-monospace, monospace",
             fontWeight: 700,
+            zIndex: 2,
           }}
         >
           Ref No: {displayRef}
         </div>
 
+        {/* Top-right Verified Official Gold Seal */}
+        <div
+          style={{
+            position: "absolute",
+            top: 24,
+            right: 32,
+            zIndex: 2,
+          }}
+        >
+          <VerifiedSeal />
+        </div>
+
         {/* Center Main Body */}
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", paddingTop: 18 }}>
+        <div
+          style={{
+            position: "relative",
+            zIndex: 1,
+            flex: 1,
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "center",
+            alignItems: "center",
+            paddingTop: 10,
+          }}
+        >
           <img
             src="/swl2.PNG?v=3"
             alt={s.companyName}
-            style={{ height: 78, width: "auto", objectFit: "contain", margin: "6px auto 14px", display: "block" }}
+            style={{
+              height: 82,
+              width: "auto",
+              objectFit: "contain",
+              margin: "4px auto 10px",
+              display: "block",
+              mixBlendMode: "multiply",
+            }}
           />
-          <div style={{ fontSize: 13, fontWeight: 800, letterSpacing: "0.22em", textTransform: "uppercase", color: "#009f91" }}>
+          <div
+            style={{
+              fontSize: 12.5,
+              fontWeight: 800,
+              letterSpacing: "0.24em",
+              textTransform: "uppercase",
+              color: "#0d5257",
+            }}
+          >
             {s.companyName} · {s.website}
           </div>
-          <h2 style={{ fontFamily: "var(--font-head)", fontSize: 34, fontWeight: 800, color: "#075b62", margin: "16px 0 10px" }}>
+
+          <h2
+            style={{
+              fontFamily: "'Playfair Display', Georgia, 'Times New Roman', serif",
+              fontSize: 38,
+              fontWeight: 700,
+              color: "#083b3e",
+              margin: "12px 0 8px",
+              letterSpacing: "0.01em",
+              lineHeight: 1.15,
+            }}
+          >
             {form.certKind}
           </h2>
-          <p style={{ fontSize: 15.5, color: "#536174", marginBottom: 14 }}>This is proudly presented to</p>
-          <div style={{ fontSize: 38, fontWeight: 800, color: "#102033", borderBottom: "2.5px solid #009f91", display: "inline-block", padding: "0 32px 6px", marginBottom: 20 }}>
+
+          {/* Ornate Gold Diamond Divider */}
+          <svg width="340" height="18" viewBox="0 0 340 18" aria-hidden="true" style={{ marginBottom: 14 }}>
+            <line x1="0" y1="9" x2="148" y2="9" stroke="#c89b3c" strokeWidth="1.2" />
+            <line x1="192" y1="9" x2="340" y2="9" stroke="#c89b3c" strokeWidth="1.2" />
+            <polygon points="170,2 179,9 170,16 161,9" fill="none" stroke="#b88c3a" strokeWidth="1.4" />
+            <polygon points="154,5.5 160,9 154,12.5 148,9" fill="none" stroke="#c89b3c" strokeWidth="1.1" />
+            <polygon points="186,5.5 192,9 186,12.5 180,9" fill="none" stroke="#c89b3c" strokeWidth="1.1" />
+            <circle cx="170" cy="9" r="2" fill="#c89b3c" />
+          </svg>
+
+          <p
+            style={{
+              fontSize: 15.5,
+              fontStyle: "italic",
+              color: "#334155",
+              marginBottom: 8,
+              fontFamily: "Georgia, serif",
+            }}
+          >
+            This is proudly presented to
+          </p>
+
+          <div
+            style={{
+              fontSize: 38,
+              fontWeight: 800,
+              color: "#0f172a",
+              padding: "0 28px 4px",
+              letterSpacing: "-0.01em",
+              lineHeight: 1.15,
+            }}
+          >
             {form.name || "Recipient Name"}
           </div>
-          <p style={{ fontSize: 16, color: "#334155", maxWidth: 760, margin: "0 auto 14px", lineHeight: 1.78 }}>
+
+          {/* Teal Ornamental Diamond Underline */}
+          <svg width="260" height="12" viewBox="0 0 260 12" aria-hidden="true" style={{ marginBottom: 16 }}>
+            <line x1="12" y1="6" x2="248" y2="6" stroke="#0d5257" strokeWidth="1.4" />
+            <polygon points="7,2.5 13,6 7,9.5 1,6" fill="none" stroke="#0d5257" strokeWidth="1.2" />
+            <polygon points="253,2.5 259,6 253,9.5 247,6" fill="none" stroke="#0d5257" strokeWidth="1.2" />
+          </svg>
+
+          <p
+            style={{
+              fontSize: 15.5,
+              color: "#1e293b",
+              maxWidth: 740,
+              margin: "0 auto 12px",
+              lineHeight: 1.72,
+            }}
+          >
             for successfully completing <strong>{form.designation}</strong> ({form.department}) over{" "}
             <strong>{form.duration}</strong>. {form.summary}
           </p>
+
           {form.empCode && (
-            <div style={{ fontSize: 14, color: "#475569", marginTop: 6, fontFamily: "ui-monospace, monospace" }}>
+            <div style={{ fontSize: 13.5, color: "#334155", marginTop: 4, fontFamily: "ui-monospace, monospace" }}>
               ID Code: <strong>{form.empCode}</strong>
             </div>
           )}
@@ -140,18 +347,20 @@ function DocumentPreviewSheet({ docType, form, settings }) {
         {/* Bottom Footer Row: QR | Date of Issue | Centered Director Signature */}
         <div
           style={{
+            position: "relative",
+            zIndex: 1,
             display: "flex",
             justifyContent: "space-between",
             alignItems: "flex-end",
             gap: 20,
-            marginTop: 28,
-            paddingTop: 20,
-            borderTop: "1px dashed #cbd5e1",
+            marginTop: 18,
+            paddingTop: 18,
+            borderTop: "1px dashed #d6cfc0",
           }}
         >
           <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "flex-start" }}>
             <MiniQr
-              size={94}
+              size={88}
               value={[
                 `${s.companyName || "SmartWebLens"} Verified Certificate`,
                 `Ref: ${displayRef}`,
@@ -179,7 +388,7 @@ function DocumentPreviewSheet({ docType, form, settings }) {
             <div
               style={{
                 width: "100%",
-                minHeight: 56,
+                minHeight: 54,
                 display: "flex",
                 alignItems: "flex-end",
                 justifyContent: "center",
@@ -190,9 +399,9 @@ function DocumentPreviewSheet({ docType, form, settings }) {
                 {formatDate(form.issueDate)}
               </div>
             </div>
-            <div style={{ width: "100%", borderTop: "1.5px solid #64748b", margin: "0 0 7px" }} />
+            <div style={{ width: "100%", borderTop: "1.5px solid #475569", margin: "0 0 7px" }} />
             <div style={{ minHeight: 38, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start" }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: "#475569", letterSpacing: "0.02em", lineHeight: 1.25 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: "#334155", letterSpacing: "0.02em", lineHeight: 1.25 }}>
                 Date of Issue
               </div>
             </div>
@@ -206,13 +415,13 @@ function DocumentPreviewSheet({ docType, form, settings }) {
               alignItems: "center",
               justifyContent: "flex-end",
               textAlign: "center",
-              width: 210,
+              width: 220,
             }}
           >
             <div
               style={{
                 width: "100%",
-                minHeight: 56,
+                minHeight: 54,
                 display: "flex",
                 alignItems: "flex-end",
                 justifyContent: "center",
@@ -225,7 +434,7 @@ function DocumentPreviewSheet({ docType, form, settings }) {
                   alt={s.signatoryName || "Director Signature"}
                   className="swld-sig-img"
                   style={{
-                    maxHeight: 56,
+                    maxHeight: 54,
                     maxWidth: 185,
                     margin: "0 auto",
                     display: "block",
@@ -240,12 +449,12 @@ function DocumentPreviewSheet({ docType, form, settings }) {
                 </div>
               )}
             </div>
-            <div style={{ width: "100%", borderTop: "1.5px solid #64748b", margin: "0 0 7px" }} />
+            <div style={{ width: "100%", borderTop: "1.5px solid #475569", margin: "0 0 7px" }} />
             <div style={{ minHeight: 38, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start" }}>
-              <div style={{ fontSize: 14, fontWeight: 800, color: "#0f172a", letterSpacing: "0.04em", textTransform: "uppercase", lineHeight: 1.25 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 800, color: "#0f172a", letterSpacing: "0.04em", textTransform: "uppercase", lineHeight: 1.25 }}>
                 {s.signatoryName || "DIRECTOR"}
               </div>
-              <div style={{ fontSize: 12.5, color: "#475569", marginTop: 2, lineHeight: 1.3 }}>
+              <div style={{ fontSize: 12, color: "#475569", marginTop: 2, lineHeight: 1.3 }}>
                 {String(s.signatoryTitle || "Director").toLowerCase().includes(String(s.companyName || "SmartWebLens").toLowerCase())
                   ? s.signatoryTitle
                   : `${s.signatoryTitle || "Director"}, ${s.companyName || "SmartWebLens"}`}
