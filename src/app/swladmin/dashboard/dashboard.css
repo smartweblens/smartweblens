@@ -909,7 +909,7 @@
   width: 100%;
   min-height: 410px;
   aspect-ratio: 297 / 210;
-  padding: 46px 60px 36px;
+  padding: 50px 64px 40px;
   text-align: center;
   border: none;
   margin: 0;
@@ -922,46 +922,6 @@
   box-sizing: border-box;
   overflow: hidden;
 }
-
-/* Uniform crisp double gold frame with fixed-ratio geometric corner squares */
-.swld-gold-frame {
-  position: absolute;
-  inset: 14px;
-  border: 2.5px solid #c89b3c;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.swld-gold-frame-inner {
-  position: absolute;
-  inset: 6px;
-  border: 1px solid rgba(184, 140, 58, 0.8);
-  pointer-events: none;
-}
-
-.swld-gold-corner {
-  position: absolute;
-  width: 22px;
-  height: 22px;
-  background: #f5fbfa;
-  border: 2.2px solid #c89b3c;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.swld-gold-corner::after {
-  content: "";
-  width: 9px;
-  height: 9px;
-  border: 1.4px solid #b88c3a;
-}
-
-.swld-gold-corner.tl { top: -2px; left: -2px; }
-.swld-gold-corner.tr { top: -2px; right: -2px; }
-.swld-gold-corner.bl { bottom: -2px; left: -2px; }
-.swld-gold-corner.br { bottom: -2px; right: -2px; }
 
 .swld-letter-sheet {
   padding: 34px 38px;

@@ -86,62 +86,6 @@ const DEFAULT_OFFER_TASKS = [
   "Working with local storage and cloud databases (such as Supabase/Firebase) to manage application data.",
 ].join("\n");
 
-// Ornate royal gold & deep-teal "VERIFIED OFFICIAL" vector seal with ribbons
-function VerifiedSeal() {
-  return (
-    <svg
-      width="104"
-      height="128"
-      viewBox="0 0 120 148"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-label="Verified Official Seal"
-      style={{ filter: "drop-shadow(0 4px 10px rgba(13, 74, 76, 0.2))" }}
-    >
-      <defs>
-        <linearGradient id="swlGoldGrad" x1="8" y1="6" x2="112" y2="112" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#f8e8ae" />
-          <stop offset="48%" stopColor="#cfa140" />
-          <stop offset="100%" stopColor="#8d651d" />
-        </linearGradient>
-        <linearGradient id="swlTealGrad" x1="20" y1="20" x2="100" y2="100" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#16696b" />
-          <stop offset="100%" stopColor="#09383a" />
-        </linearGradient>
-      </defs>
-      {/* Left & Right Ribbons */}
-      <path d="M40 88 L22 140 L40 128 L52 143 L60 94 Z" fill="url(#swlTealGrad)" stroke="#d4a74a" strokeWidth="2.4" strokeLinejoin="round" />
-      <path d="M80 88 L98 140 L80 128 L68 143 L60 94 Z" fill="url(#swlTealGrad)" stroke="#d4a74a" strokeWidth="2.4" strokeLinejoin="round" />
-      {/* Scalloped Outer Gold Rosette */}
-      <path
-        d="M60 6 L66.5 11.5 L75 9.5 L79.5 17 L88 18 L90.5 26.5 L99 30 L99 38.5 L106.5 45 L103 53.5 L109 61 L103 68.5 L106.5 77 L99 83.5 L99 92 L90.5 95.5 L88 104 L79.5 105 L75 112.5 L66.5 110.5 L60 116 L53.5 110.5 L45 112.5 L40.5 105 L32 104 L29.5 95.5 L21 92 L21 83.5 L13.5 77 L17 68.5 L11 61 L17 53.5 L13.5 45 L21 38.5 L21 30 L29.5 26.5 L32 18 L40.5 17 L45 9.5 L53.5 11.5 Z"
-        fill="url(#swlGoldGrad)"
-        stroke="#8d651d"
-        strokeWidth="1.2"
-      />
-      {/* Spacious Inner Medallion */}
-      <circle cx="60" cy="61" r="40" fill="#fff6d6" stroke="#a67c2e" strokeWidth="1.3" />
-      <circle cx="60" cy="61" r="36.5" fill="url(#swlTealGrad)" stroke="url(#swlGoldGrad)" strokeWidth="2.4" />
-      <circle cx="60" cy="61" r="32" fill="none" stroke="rgba(248, 232, 174, 0.52)" strokeWidth="0.9" strokeDasharray="2.5 2.5" />
-      {/* Top 3 Stars */}
-      <text x="60" y="45" textAnchor="middle" fill="#f8e8ae" fontSize="9" fontFamily="Georgia, serif" letterSpacing="3">
-        ★★★
-      </text>
-      {/* Crisp Spacious Center Text */}
-      <text x="60" y="59.5" textAnchor="middle" fill="#ffffff" fontSize="9.8" fontWeight="800" fontFamily="Plus Jakarta Sans, Arial, sans-serif" letterSpacing="1.2">
-        VERIFIED
-      </text>
-      <text x="60" y="72.5" textAnchor="middle" fill="#f8e8ae" fontSize="9.8" fontWeight="800" fontFamily="Plus Jakarta Sans, Arial, sans-serif" letterSpacing="1.2">
-        OFFICIAL
-      </text>
-      {/* Bottom 2 Stars */}
-      <text x="60" y="86.5" textAnchor="middle" fill="#f8e8ae" fontSize="8.5" fontFamily="Georgia, serif" letterSpacing="4">
-        ★★
-      </text>
-    </svg>
-  );
-}
-
 // Reusable branded document preview (Certificate / Offer Letter / ID Card)
 function DocumentPreviewSheet({ docType, form, settings }) {
   const s = settings || {};
@@ -150,14 +94,23 @@ function DocumentPreviewSheet({ docType, form, settings }) {
   if (docType === "certificate") {
     return (
       <div className="swld-cert-sheet">
-        {/* Crisp non-stretched Double Gold Frame + Geometric Corner Squares */}
-        <div className="swld-gold-frame" aria-hidden="true">
-          <div className="swld-gold-frame-inner" />
-          <span className="swld-gold-corner tl" />
-          <span className="swld-gold-corner tr" />
-          <span className="swld-gold-corner bl" />
-          <span className="swld-gold-corner br" />
-        </div>
+        {/* Official Uploaded Gold Border Image */}
+        <img
+          src="/cert-border.png"
+          alt=""
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "fill",
+            pointerEvents: "none",
+            userSelect: "none",
+            zIndex: 0,
+            mixBlendMode: "multiply",
+          }}
+        />
 
         {/* Centered Subtle SWL Watermark */}
         <img
@@ -183,8 +136,8 @@ function DocumentPreviewSheet({ docType, form, settings }) {
         <div
           style={{
             position: "absolute",
-            top: 38,
-            left: 48,
+            top: 40,
+            left: 52,
             fontSize: 12.5,
             color: "#1e293b",
             fontFamily: "ui-monospace, monospace",
@@ -193,18 +146,6 @@ function DocumentPreviewSheet({ docType, form, settings }) {
           }}
         >
           Ref No: {displayRef}
-        </div>
-
-        {/* Top-right Verified Official Gold Seal */}
-        <div
-          style={{
-            position: "absolute",
-            top: 32,
-            right: 46,
-            zIndex: 2,
-          }}
-        >
-          <VerifiedSeal />
         </div>
 
         {/* Center Main Body */}
