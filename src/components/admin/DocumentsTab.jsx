@@ -90,52 +90,52 @@ const DEFAULT_OFFER_TASKS = [
 function VerifiedSeal() {
   return (
     <svg
-      width="86"
-      height="108"
-      viewBox="0 0 110 138"
+      width="104"
+      height="128"
+      viewBox="0 0 120 148"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-label="Verified Official Seal"
-      style={{ filter: "drop-shadow(0 4px 8px rgba(13, 74, 76, 0.22))" }}
+      style={{ filter: "drop-shadow(0 4px 10px rgba(13, 74, 76, 0.2))" }}
     >
       <defs>
-        <linearGradient id="swlGoldGrad" x1="0" y1="0" x2="110" y2="110" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#f7e4a3" />
-          <stop offset="45%" stopColor="#d4a74a" />
-          <stop offset="100%" stopColor="#8f671e" />
+        <linearGradient id="swlGoldGrad" x1="8" y1="6" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#f8e8ae" />
+          <stop offset="48%" stopColor="#cfa140" />
+          <stop offset="100%" stopColor="#8d651d" />
         </linearGradient>
-        <linearGradient id="swlTealGrad" x1="20" y1="20" x2="90" y2="90" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#146365" />
-          <stop offset="100%" stopColor="#093638" />
+        <linearGradient id="swlTealGrad" x1="20" y1="20" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#16696b" />
+          <stop offset="100%" stopColor="#09383a" />
         </linearGradient>
       </defs>
       {/* Left & Right Ribbons */}
-      <path d="M36 78L20 126L37 116L48 130L56 84Z" fill="url(#swlTealGrad)" stroke="#d4a74a" strokeWidth="2.2" />
-      <path d="M74 78L90 126L73 116L62 130L54 84Z" fill="url(#swlTealGrad)" stroke="#d4a74a" strokeWidth="2.2" />
+      <path d="M40 88 L22 140 L40 128 L52 143 L60 94 Z" fill="url(#swlTealGrad)" stroke="#d4a74a" strokeWidth="2.4" strokeLinejoin="round" />
+      <path d="M80 88 L98 140 L80 128 L68 143 L60 94 Z" fill="url(#swlTealGrad)" stroke="#d4a74a" strokeWidth="2.4" strokeLinejoin="round" />
       {/* Scalloped Outer Gold Rosette */}
       <path
-        d="M55 6 L61 11 L69 9 L73 16 L81 17 L83 25 L91 28 L91 36 L98 42 L95 50 L100 57 L95 64 L98 72 L91 77 L91 85 L83 88 L81 96 L73 97 L69 104 L61 102 L55 107 L49 102 L41 104 L37 97 L29 96 L27 88 L19 85 L19 77 L12 72 L15 64 L10 57 L15 50 L12 42 L19 36 L19 28 L27 25 L29 17 L37 16 L41 9 L49 11 Z"
+        d="M60 6 L66.5 11.5 L75 9.5 L79.5 17 L88 18 L90.5 26.5 L99 30 L99 38.5 L106.5 45 L103 53.5 L109 61 L103 68.5 L106.5 77 L99 83.5 L99 92 L90.5 95.5 L88 104 L79.5 105 L75 112.5 L66.5 110.5 L60 116 L53.5 110.5 L45 112.5 L40.5 105 L32 104 L29.5 95.5 L21 92 L21 83.5 L13.5 77 L17 68.5 L11 61 L17 53.5 L13.5 45 L21 38.5 L21 30 L29.5 26.5 L32 18 L40.5 17 L45 9.5 L53.5 11.5 Z"
         fill="url(#swlGoldGrad)"
-        stroke="#8f671e"
+        stroke="#8d651d"
         strokeWidth="1.2"
       />
-      {/* Inner Gold Bevel Ring */}
-      <circle cx="55" cy="56.5" r="35" fill="#fff7da" stroke="#a67c2e" strokeWidth="1.2" />
-      <circle cx="55" cy="56.5" r="31.5" fill="url(#swlTealGrad)" stroke="url(#swlGoldGrad)" strokeWidth="2.2" />
-      <circle cx="55" cy="56.5" r="27" fill="none" stroke="rgba(247, 228, 163, 0.55)" strokeWidth="0.9" strokeDasharray="2 2" />
-      {/* Top 3 Gold Stars */}
-      <text x="55" y="42" textAnchor="middle" fill="#f7e4a3" fontSize="9.5" fontFamily="Georgia, serif" letterSpacing="2">
+      {/* Spacious Inner Medallion */}
+      <circle cx="60" cy="61" r="40" fill="#fff6d6" stroke="#a67c2e" strokeWidth="1.3" />
+      <circle cx="60" cy="61" r="36.5" fill="url(#swlTealGrad)" stroke="url(#swlGoldGrad)" strokeWidth="2.4" />
+      <circle cx="60" cy="61" r="32" fill="none" stroke="rgba(248, 232, 174, 0.52)" strokeWidth="0.9" strokeDasharray="2.5 2.5" />
+      {/* Top 3 Stars */}
+      <text x="60" y="45" textAnchor="middle" fill="#f8e8ae" fontSize="9" fontFamily="Georgia, serif" letterSpacing="3">
         ★★★
       </text>
-      {/* Center Verified Text */}
-      <text x="55" y="55" textAnchor="middle" fill="#ffffff" fontSize="9.5" fontWeight="800" fontFamily="Plus Jakarta Sans, Arial, sans-serif" letterSpacing="0.8">
+      {/* Crisp Spacious Center Text */}
+      <text x="60" y="59.5" textAnchor="middle" fill="#ffffff" fontSize="9.8" fontWeight="800" fontFamily="Plus Jakarta Sans, Arial, sans-serif" letterSpacing="1.2">
         VERIFIED
       </text>
-      <text x="55" y="66.5" textAnchor="middle" fill="#f7e4a3" fontSize="9.5" fontWeight="800" fontFamily="Plus Jakarta Sans, Arial, sans-serif" letterSpacing="0.8">
+      <text x="60" y="72.5" textAnchor="middle" fill="#f8e8ae" fontSize="9.8" fontWeight="800" fontFamily="Plus Jakarta Sans, Arial, sans-serif" letterSpacing="1.2">
         OFFICIAL
       </text>
-      {/* Bottom 2 Gold Stars */}
-      <text x="55" y="79" textAnchor="middle" fill="#f7e4a3" fontSize="8.5" fontFamily="Georgia, serif" letterSpacing="3">
+      {/* Bottom 2 Stars */}
+      <text x="60" y="86.5" textAnchor="middle" fill="#f8e8ae" fontSize="8.5" fontFamily="Georgia, serif" letterSpacing="4">
         ★★
       </text>
     </svg>
@@ -150,38 +150,14 @@ function DocumentPreviewSheet({ docType, form, settings }) {
   if (docType === "certificate") {
     return (
       <div className="swld-cert-sheet">
-        {/* Double Gold Geometric Inner Frame + Corner Flourishes */}
-        <svg
-          preserveAspectRatio="none"
-          viewBox="0 0 1000 700"
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            inset: 10,
-            width: "calc(100% - 20px)",
-            height: "calc(100% - 20px)",
-            pointerEvents: "none",
-            zIndex: 0,
-          }}
-        >
-          {/* Outer thin gold border */}
-          <rect x="2" y="2" width="996" height="696" fill="none" stroke="#c89b3c" strokeWidth="2.5" />
-          {/* Inner hairline gold border */}
-          <rect x="10" y="10" width="980" height="680" fill="none" stroke="#c89b3c" strokeWidth="1" opacity="0.75" />
-          {/* Corner geometric square motifs */}
-          <g fill="#faf6ea" stroke="#c89b3c" strokeWidth="2">
-            <rect x="2" y="2" width="18" height="18" />
-            <rect x="980" y="2" width="18" height="18" />
-            <rect x="2" y="680" width="18" height="18" />
-            <rect x="980" y="680" width="18" height="18" />
-          </g>
-          <g fill="none" stroke="#b88c3a" strokeWidth="1.2">
-            <rect x="6" y="6" width="10" height="10" />
-            <rect x="984" y="6" width="10" height="10" />
-            <rect x="6" y="684" width="10" height="10" />
-            <rect x="984" y="684" width="10" height="10" />
-          </g>
-        </svg>
+        {/* Crisp non-stretched Double Gold Frame + Geometric Corner Squares */}
+        <div className="swld-gold-frame" aria-hidden="true">
+          <div className="swld-gold-frame-inner" />
+          <span className="swld-gold-corner tl" />
+          <span className="swld-gold-corner tr" />
+          <span className="swld-gold-corner bl" />
+          <span className="swld-gold-corner br" />
+        </div>
 
         {/* Centered Subtle SWL Watermark */}
         <img
@@ -207,8 +183,8 @@ function DocumentPreviewSheet({ docType, form, settings }) {
         <div
           style={{
             position: "absolute",
-            top: 28,
-            left: 34,
+            top: 38,
+            left: 48,
             fontSize: 12.5,
             color: "#1e293b",
             fontFamily: "ui-monospace, monospace",
@@ -223,8 +199,8 @@ function DocumentPreviewSheet({ docType, form, settings }) {
         <div
           style={{
             position: "absolute",
-            top: 24,
-            right: 32,
+            top: 32,
+            right: 46,
             zIndex: 2,
           }}
         >
