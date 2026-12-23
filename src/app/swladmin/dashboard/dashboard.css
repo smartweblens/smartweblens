@@ -991,6 +991,7 @@
   height: auto;
   object-fit: contain;
   display: block;
+  mix-blend-mode: multiply;
 }
 
 /* ── Toast & Banner ── */
@@ -1144,6 +1145,11 @@
 }
 
 /* ── Print Mode for Certificates, Offer Letters, ID Cards, Salary Slips ── */
+@page {
+  margin: 0;
+  size: auto;
+}
+
 @media print {
   body * {
     visibility: hidden !important;

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { Award, Download, Eye, FileSignature, IdCard, Printer, RefreshCw, Save, Trash2, Upload, X } from "lucide-react";
+import React, { useMemo, useRef, useState } from "react";
+import { Award, Download, Eye, FileSignature, IdCard, RefreshCw, Save, Trash2, Upload, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   compressImageToDataUrl,
@@ -14,6 +14,7 @@ import {
   uid,
   updateAdminDB,
 } from "@/lib/admin-store";
+import { downloadElementAsPdf } from "@/lib/pdf-export";
 
 // Real scannable QR code with embedded SmartWebLens logo (vector SVG for crisp PDF/print)
 function MiniQr({ value, size = 90 }) {
@@ -545,6 +546,8 @@ const getNextDocRef = (docs, docType, dateStr) => {
 // Strictly Read-Only Personal Documents View for Employees & Interns (without generate permission)
 export function MyDocumentsView({ db, session }) {
   const [selectedDoc, setSelectedDoc] = useState(null);
+  const [downloading, setDownloading] = useState(false);
+  const myPreviewRef = useRef(null);
 
   const myDocs = useMemo(() => {
     const all = db.documents || [];
@@ -564,9 +567,34 @@ export function MyDocumentsView({ db, session }) {
     { type: "idcard", label: "ID Card", icon: IdCard, desc: "Your SmartWebLens digital identity card." },
   ];
 
+  const runPdfDownload = async (doc) => {
+    const cleanRef = normalizeDocRef(doc.refId, doc.type, doc.issueDate);
+    const kind =
+      doc.type === "idcard"
+        ? "IDCard"
+        : doc.type === "offer"
+        ? "OfferLetter"
+        : "Certificate";
+    const orientation = doc.type === "offer" ? "portrait" : "landscape";
+    setDownloading(true);
+    try {
+      await downloadElementAsPdf(myPreviewRef.current, {
+        filename: `SmartWebLens-${kind}-${cleanRef}.pdf`,
+        orientation,
+        marginMm: doc.type === "offer" ? 4 : 8,
+      });
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const handleDownload = (doc) => {
+    if (selectedDoc && selectedDoc.id === doc.id && myPreviewRef.current) {
+      runPdfDownload(doc);
+      return;
+    }
     setSelectedDoc(doc);
-    setTimeout(() => window.print(), 180);
+    setTimeout(() => runPdfDownload(doc), 240);
   };
 
   return (
@@ -690,15 +718,20 @@ export function MyDocumentsView({ db, session }) {
                 {normalizeDocRef(selectedDoc.refId, selectedDoc.type, selectedDoc.issueDate)}
               </div>
               <div style={{ display: "flex", gap: 8 }}>
-                <button type="button" className="swld-btn swld-btn-primary swld-btn-sm" onClick={() => window.print()}>
-                  <Download size={14} /> Download / Print PDF
+                <button
+                  type="button"
+                  disabled={downloading}
+                  className="swld-btn swld-btn-primary swld-btn-sm"
+                  onClick={() => runPdfDownload(selectedDoc)}
+                >
+                  <Download size={14} /> {downloading ? "Generating PDF..." : "Download PDF"}
                 </button>
                 <button type="button" className="swld-icon-btn" onClick={() => setSelectedDoc(null)}>
                   <X size={16} />
                 </button>
               </div>
             </div>
-            <div className="swld-doc-preview swld-print-area">
+            <div className="swld-doc-preview swld-print-area" ref={myPreviewRef}>
               <DocumentPreviewSheet docType={selectedDoc.type} form={selectedDoc} settings={db.settings} />
             </div>
           </div>
@@ -715,6 +748,8 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
     (Array.isArray(session?.permissions) && session.permissions.includes("documents"));
 
   const [docType, setDocType] = useState(initialDoc?.type || "certificate");
+  const [downloading, setDownloading] = useState(false);
+  const previewRef = useRef(null);
   const initialPerson = initialDoc?.person;
   const initialDate = todayISO();
 
@@ -842,8 +877,28 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
     notify(`${docType === "idcard" ? "ID Card" : docType === "offer" ? "Offer Letter" : "Certificate"} (${cleanRef}) saved & visible to recipient!`);
   };
 
-  const handlePrint = () => {
-    window.print();
+  const handlePrint = async () => {
+    const cleanRef = normalizeDocRef(form.refId, docType, form.issueDate);
+    const kind =
+      docType === "idcard"
+        ? "IDCard"
+        : docType === "offer"
+        ? "OfferLetter"
+        : "Certificate";
+    const orientation = docType === "offer" ? "portrait" : "landscape";
+    setDownloading(true);
+    try {
+      const savedName = await downloadElementAsPdf(previewRef.current, {
+        filename: `SmartWebLens-${kind}-${cleanRef}.pdf`,
+        orientation,
+        marginMm: docType === "offer" ? 4 : 8,
+      });
+      notify(`Downloaded ${savedName}`);
+    } catch (err) {
+      notify(err?.message || "Failed to generate PDF");
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const removeDoc = (id) => {
@@ -889,8 +944,13 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
             <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" onClick={handleSave}>
               <Save size={14} /> Save &amp; Issue
             </button>
-            <button type="button" className="swld-btn swld-btn-primary swld-btn-sm" onClick={handlePrint}>
-              <Printer size={14} /> Download / Print PDF
+            <button
+              type="button"
+              disabled={downloading}
+              className="swld-btn swld-btn-primary swld-btn-sm"
+              onClick={handlePrint}
+            >
+              <Download size={14} /> {downloading ? "Generating PDF..." : "Download PDF"}
             </button>
           </div>
         </div>
@@ -1236,14 +1296,19 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
             <button type="button" className="swld-btn swld-btn-primary" onClick={handleSave}>
               <Save size={14} /> Save &amp; Issue {docType === "idcard" ? "ID Card" : docType === "offer" ? "Offer Letter" : "Certificate"}
             </button>
-            <button type="button" className="swld-btn swld-btn-ghost" onClick={handlePrint}>
-              <Printer size={14} /> Print / PDF
+            <button
+              type="button"
+              disabled={downloading}
+              className="swld-btn swld-btn-ghost"
+              onClick={handlePrint}
+            >
+              <Download size={14} /> {downloading ? "Generating..." : "Download PDF"}
             </button>
           </div>
         </div>
 
         {/* Live Printable Preview */}
-        <div className="swld-doc-preview swld-print-area">
+        <div className="swld-doc-preview swld-print-area" ref={previewRef}>
           <DocumentPreviewSheet docType={docType} form={form} settings={db.settings} />
         </div>
       </div>

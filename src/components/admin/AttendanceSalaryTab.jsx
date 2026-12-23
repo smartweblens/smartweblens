@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { CheckCheck, Download, Printer, X } from "lucide-react";
 import {
   currentMonthISO,
@@ -9,6 +9,7 @@ import {
   todayISO,
   updateAdminDB,
 } from "@/lib/admin-store";
+import { downloadElementAsPdf } from "@/lib/pdf-export";
 
 const STATUSES = ["Present", "Absent", "Half-Day", "Leave"];
 
@@ -437,6 +438,25 @@ export function AttendanceTab({ db, session, notify }) {
 export function SalaryTab({ db, session, notify }) {
   const [month, setMonth] = useState(currentMonthISO());
   const [slip, setSlip] = useState(null);
+  const [downloadingSlip, setDownloadingSlip] = useState(false);
+  const slipRef = useRef(null);
+
+  const handleDownloadSlip = async () => {
+    if (!slip) return;
+    setDownloadingSlip(true);
+    try {
+      const savedName = await downloadElementAsPdf(slipRef.current, {
+        filename: `SmartWebLens-SalarySlip-${slip.name}-${month}.pdf`,
+        orientation: "portrait",
+        marginMm: 10,
+      });
+      notify(`Downloaded ${savedName}`);
+    } catch (err) {
+      notify(err?.message || "Failed to generate Salary Slip PDF");
+    } finally {
+      setDownloadingSlip(false);
+    }
+  };
 
   const people = useMemo(
     () => [
@@ -683,15 +703,20 @@ export function SalaryTab({ db, session, notify }) {
             <div className="swld-modal-head">
               <div className="swld-modal-title">Salary Slip — {month}</div>
               <div style={{ display: "flex", gap: 8 }}>
-                <button type="button" className="swld-btn swld-btn-primary swld-btn-sm" onClick={() => window.print()}>
-                  <Printer size={14} /> Print / PDF
+                <button
+                  type="button"
+                  disabled={downloadingSlip}
+                  className="swld-btn swld-btn-primary swld-btn-sm"
+                  onClick={handleDownloadSlip}
+                >
+                  <Download size={14} /> {downloadingSlip ? "Generating..." : "Download PDF"}
                 </button>
                 <button type="button" className="swld-icon-btn" onClick={() => setSlip(null)}>
                   <X size={16} />
                 </button>
               </div>
             </div>
-            <div className="swld-doc-preview swld-print-area" style={{ padding: 28 }}>
+            <div className="swld-doc-preview swld-print-area" ref={slipRef} style={{ padding: 28 }}>
               <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "2px solid #075b62", paddingBottom: 12, marginBottom: 18 }}>
                 <div>
                   <img src="/swl2.PNG?v=3" alt="SmartWebLens" style={{ height: 34, marginBottom: 4 }} />
