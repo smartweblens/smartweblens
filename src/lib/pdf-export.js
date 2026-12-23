@@ -53,6 +53,19 @@ export const downloadElementAsPdf = async (
     clone.style.boxShadow = "none";
     clone.style.margin = "0";
 
+    const scaleOuter = clone.querySelector(".swld-cert-scale-outer");
+    if (scaleOuter && captureHeight) {
+      scaleOuter.style.width = `${captureWidth}px`;
+      scaleOuter.style.height = `${captureHeight}px`;
+      scaleOuter.style.overflow = "visible";
+    }
+    const scaleInner = clone.querySelector(".swld-cert-scale-inner");
+    if (scaleInner && captureHeight) {
+      scaleInner.style.transform = "none";
+      scaleInner.style.width = `${captureWidth}px`;
+      scaleInner.style.height = `${captureHeight}px`;
+    }
+
     const certSheet = clone.querySelector(".swld-cert-sheet");
     if (certSheet && captureHeight) {
       certSheet.style.width = "100%";

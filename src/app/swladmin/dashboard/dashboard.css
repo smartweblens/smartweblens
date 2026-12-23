@@ -912,9 +912,9 @@
 
 .swld-cert-sheet {
   width: 100%;
-  min-height: 410px;
-  aspect-ratio: 297 / 210;
-  padding: 50px 64px 40px;
+  height: 100%;
+  min-height: 0;
+  padding: 46px 60px 38px;
   text-align: center;
   border: 12px solid #ffffff;
   margin: 0;

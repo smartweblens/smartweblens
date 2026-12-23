@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Award, Download, Eye, FileSignature, IdCard, RefreshCw, Save, Trash2, Upload, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -86,6 +86,60 @@ const DEFAULT_OFFER_TASKS = [
   "Working with local storage and cloud databases (such as Supabase/Firebase) to manage application data.",
 ].join("\n");
 
+const CERT_W = 1122;
+const CERT_H = 793;
+
+// Renders the certificate at its exact A4 landscape PDF canvas (1122x793) and
+// scales it cleanly to fit any preview container so preview === downloaded PDF.
+function ScaledCertFrame({ children }) {
+  const outerRef = useRef(null);
+  const [scale, setScale] = useState(0.55);
+
+  useEffect(() => {
+    const el = outerRef.current;
+    if (!el) return;
+    const raf = requestAnimationFrame(() => {
+      const w = el.clientWidth;
+      if (w > 0) setScale(Math.min(1, w / CERT_W));
+    });
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect?.width || el.clientWidth;
+      if (w > 0) setScale(Math.min(1, w / CERT_W));
+    });
+    ro.observe(el);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, []);
+
+  return (
+    <div
+      ref={outerRef}
+      className="swld-cert-scale-outer"
+      style={{
+        position: "relative",
+        width: "100%",
+        height: Math.round(CERT_H * scale),
+        overflow: "hidden",
+        background: "#ffffff",
+      }}
+    >
+      <div
+        className="swld-cert-scale-inner"
+        style={{
+          width: CERT_W,
+          height: CERT_H,
+          transform: `scale(${scale})`,
+          transformOrigin: "top left",
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 // Reusable branded document preview (Certificate / Offer Letter / ID Card)
 function DocumentPreviewSheet({ docType, form, settings }) {
   const s = settings || {};
@@ -93,6 +147,7 @@ function DocumentPreviewSheet({ docType, form, settings }) {
 
   if (docType === "certificate") {
     return (
+      <ScaledCertFrame>
       <div className="swld-cert-sheet">
         {/* Official Uploaded Gold Border Image */}
         <img
@@ -380,6 +435,7 @@ function DocumentPreviewSheet({ docType, form, settings }) {
           </div>
         </div>
       </div>
+      </ScaledCertFrame>
     );
   }
 
@@ -923,7 +979,7 @@ export function MyDocumentsView({ db, session }) {
 
       {selectedDoc && (
         <div className="swld-modal-backdrop" onClick={() => setSelectedDoc(null)}>
-          <div className="swld-modal" style={{ maxWidth: 820 }} onClick={(e) => e.stopPropagation()}>
+          <div className="swld-modal" style={{ maxWidth: 960 }} onClick={(e) => e.stopPropagation()}>
             <div className="swld-modal-head">
               <div className="swld-modal-title" style={{ textTransform: "capitalize" }}>
                 {selectedDoc.type === "idcard" ? "ID Card" : selectedDoc.type === "offer" ? "Offer Letter" : "Certificate"} —{" "}
