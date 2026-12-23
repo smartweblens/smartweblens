@@ -905,6 +905,11 @@
   overflow: hidden;
 }
 
+.swld-doc-preview:has(.swld-cert-sheet) {
+  border-radius: 0;
+  border: none;
+}
+
 .swld-cert-sheet {
   width: 100%;
   min-height: 410px;
@@ -913,7 +918,7 @@
   text-align: center;
   border: none;
   margin: 0;
-  border-radius: 4px;
+  border-radius: 0;
   position: relative;
   display: flex;
   flex-direction: column;

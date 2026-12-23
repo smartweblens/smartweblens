@@ -96,7 +96,7 @@ function DocumentPreviewSheet({ docType, form, settings }) {
       <div className="swld-cert-sheet">
         {/* Official Uploaded Gold Border Image */}
         <img
-          src="/cert-border.png"
+          src="/cert-border.png?v=2"
           alt=""
           aria-hidden="true"
           style={{
@@ -136,8 +136,8 @@ function DocumentPreviewSheet({ docType, form, settings }) {
         <div
           style={{
             position: "absolute",
-            top: 40,
-            left: 52,
+            top: 30,
+            left: 38,
             fontSize: 12.5,
             color: "#1e293b",
             fontFamily: "ui-monospace, monospace",
@@ -165,10 +165,10 @@ function DocumentPreviewSheet({ docType, form, settings }) {
             src="/swl2.PNG?v=3"
             alt={s.companyName}
             style={{
-              height: 82,
+              height: 108,
               width: "auto",
               objectFit: "contain",
-              margin: "4px auto 10px",
+              margin: "2px auto 10px",
               display: "block",
               mixBlendMode: "multiply",
             }}
@@ -791,7 +791,7 @@ export function MyDocumentsView({ db, session }) {
       await downloadElementAsPdf(myPreviewRef.current, {
         filename: `SmartWebLens-${kind}-${cleanRef}.pdf`,
         orientation,
-        marginMm: doc.type === "idcard" ? 8 : 3,
+        marginMm: doc.type === "certificate" ? 0 : doc.type === "idcard" ? 8 : 3,
         captureWidth: doc.type === "certificate" ? 1122 : null,
         captureHeight: doc.type === "certificate" ? 793 : null,
       });
@@ -1103,7 +1103,7 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
       const savedName = await downloadElementAsPdf(previewRef.current, {
         filename: `SmartWebLens-${kind}-${cleanRef}.pdf`,
         orientation,
-        marginMm: docType === "idcard" ? 8 : 3,
+        marginMm: docType === "certificate" ? 0 : docType === "idcard" ? 8 : 3,
         captureWidth: docType === "certificate" ? 1122 : null,
         captureHeight: docType === "certificate" ? 793 : null,
       });
