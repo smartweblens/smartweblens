@@ -126,7 +126,7 @@ function DocumentPreviewSheet({ docType, form, settings }) {
           <div style={{ fontSize: 38, fontWeight: 800, color: "#102033", borderBottom: "2.5px solid #009f91", display: "inline-block", padding: "0 32px 6px", marginBottom: 20 }}>
             {form.name || "Recipient Name"}
           </div>
-          <p style={{ fontSize: 16, color: "#334155", maxWidth: 620, margin: "0 auto 14px", lineHeight: 1.78 }}>
+          <p style={{ fontSize: 16, color: "#334155", maxWidth: 760, margin: "0 auto 14px", lineHeight: 1.78 }}>
             for successfully completing <strong>{form.designation}</strong> ({form.department}) over{" "}
             <strong>{form.duration}</strong>. {form.summary}
           </p>
@@ -640,7 +640,9 @@ export function MyDocumentsView({ db, session }) {
       await downloadElementAsPdf(myPreviewRef.current, {
         filename: `SmartWebLens-${kind}-${cleanRef}.pdf`,
         orientation,
-        marginMm: doc.type === "idcard" ? 8 : 4,
+        marginMm: doc.type === "idcard" ? 8 : 3,
+        captureWidth: doc.type === "certificate" ? 1122 : null,
+        captureHeight: doc.type === "certificate" ? 793 : null,
       });
     } finally {
       setDownloading(false);
@@ -950,7 +952,9 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
       const savedName = await downloadElementAsPdf(previewRef.current, {
         filename: `SmartWebLens-${kind}-${cleanRef}.pdf`,
         orientation,
-        marginMm: docType === "idcard" ? 8 : 4,
+        marginMm: docType === "idcard" ? 8 : 3,
+        captureWidth: docType === "certificate" ? 1122 : null,
+        captureHeight: docType === "certificate" ? 793 : null,
       });
       notify(`Downloaded ${savedName}`);
     } catch (err) {

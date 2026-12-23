@@ -907,8 +907,9 @@
 
 .swld-cert-sheet {
   width: 100%;
-  min-height: 540px;
-  padding: 42px 54px 34px;
+  min-height: 410px;
+  aspect-ratio: 297 / 210;
+  padding: 34px 52px 28px;
   text-align: center;
   border: 12px double #075b62;
   margin: 0;
