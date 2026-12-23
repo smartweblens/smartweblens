@@ -166,12 +166,35 @@ function DocumentPreviewSheet({ docType, form, settings }) {
             />
           </div>
 
-          <div style={{ textAlign: "center", minWidth: 160 }}>
-            <div style={{ fontSize: 14.5, fontWeight: 700, color: "#102033", marginBottom: 4 }}>
-              {formatDate(form.issueDate)}
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "flex-end",
+              textAlign: "center",
+              width: 185,
+            }}
+          >
+            <div
+              style={{
+                width: "100%",
+                minHeight: 56,
+                display: "flex",
+                alignItems: "flex-end",
+                justifyContent: "center",
+                marginBottom: 4,
+              }}
+            >
+              <div style={{ fontSize: 14.5, fontWeight: 700, color: "#102033", paddingBottom: 4 }}>
+                {formatDate(form.issueDate)}
+              </div>
             </div>
-            <div style={{ fontSize: 12.5, color: "#64748b", borderTop: "1.5px solid #94a3b8", paddingTop: 5 }}>
-              Date of Issue
+            <div style={{ width: "100%", borderTop: "1.5px solid #64748b", margin: "0 0 7px" }} />
+            <div style={{ minHeight: 38, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start" }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: "#475569", letterSpacing: "0.02em", lineHeight: 1.25 }}>
+                Date of Issue
+              </div>
             </div>
           </div>
 
@@ -218,13 +241,15 @@ function DocumentPreviewSheet({ docType, form, settings }) {
               )}
             </div>
             <div style={{ width: "100%", borderTop: "1.5px solid #64748b", margin: "0 0 7px" }} />
-            <div style={{ fontSize: 14, fontWeight: 800, color: "#0f172a", letterSpacing: "0.04em", textTransform: "uppercase", lineHeight: 1.25 }}>
-              {s.signatoryName || "DIRECTOR"}
-            </div>
-            <div style={{ fontSize: 12.5, color: "#475569", marginTop: 2, lineHeight: 1.3 }}>
-              {String(s.signatoryTitle || "Director").toLowerCase().includes(String(s.companyName || "SmartWebLens").toLowerCase())
-                ? s.signatoryTitle
-                : `${s.signatoryTitle || "Director"}, ${s.companyName || "SmartWebLens"}`}
+            <div style={{ minHeight: 38, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start" }}>
+              <div style={{ fontSize: 14, fontWeight: 800, color: "#0f172a", letterSpacing: "0.04em", textTransform: "uppercase", lineHeight: 1.25 }}>
+                {s.signatoryName || "DIRECTOR"}
+              </div>
+              <div style={{ fontSize: 12.5, color: "#475569", marginTop: 2, lineHeight: 1.3 }}>
+                {String(s.signatoryTitle || "Director").toLowerCase().includes(String(s.companyName || "SmartWebLens").toLowerCase())
+                  ? s.signatoryTitle
+                  : `${s.signatoryTitle || "Director"}, ${s.companyName || "SmartWebLens"}`}
+              </div>
             </div>
           </div>
         </div>
