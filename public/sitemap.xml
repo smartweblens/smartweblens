@@ -2,80 +2,104 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://www.smartweblens.in/</loc>
-    <lastmod>2026-05-30</lastmod>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://www.smartweblens.in/about</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
     <loc>https://www.smartweblens.in/contact</loc>
-    <lastmod>2026-05-30</lastmod>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://www.smartweblens.in/services</loc>
-    <lastmod>2026-05-30</lastmod>
+    <loc>https://www.smartweblens.in/website-development-company-patna</loc>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://www.smartweblens.in/services/website-development</loc>
-    <lastmod>2026-05-30</lastmod>
+    <loc>https://www.smartweblens.in/web-design-company-patna</loc>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://www.smartweblens.in/services/mobile-app-development</loc>
-    <lastmod>2026-05-30</lastmod>
+    <loc>https://www.smartweblens.in/mobile-app-development-company-patna</loc>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://www.smartweblens.in/services/web-design</loc>
-    <lastmod>2026-05-30</lastmod>
+    <loc>https://www.smartweblens.in/ecommerce-website-development-company-patna</loc>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://www.smartweblens.in/services/ecommerce-development</loc>
-    <lastmod>2026-05-30</lastmod>
+    <loc>https://www.smartweblens.in/software-development-company-patna</loc>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://www.smartweblens.in/services/custom-software-development</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://www.smartweblens.in/portfolio</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.smartweblens.in/blog</loc>
-    <lastmod>2026-05-30</lastmod>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.smartweblens.in/blog/how-we-build-professional-websites-in-just-5-days</loc>
+    <lastmod>2026-12-24</lastmod>
+    <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://www.smartweblens.in/blog/how-to-grow-local-business-patna</loc>
-    <lastmod>2026-05-30</lastmod>
+    <loc>https://www.smartweblens.in/blog/5-signs-your-business-needs-a-mobile-app-in-2026</loc>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
+    <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://www.smartweblens.in/blog/benefits-of-mobile-apps-for-retailers-bihar</loc>
-    <lastmod>2026-05-30</lastmod>
+    <loc>https://www.smartweblens.in/blog/web-design-trends-every-small-business-should-know-in-2026</loc>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.smartweblens.in/blog/why-website-speed-matters-more-than-ever-for-seo</loc>
+    <lastmod>2026-12-24</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.smartweblens.in/blog/from-idea-to-launch-our-android-app-development-process</loc>
+    <lastmod>2026-12-24</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.smartweblens.in/blog/how-a-modern-website-can-10x-your-lead-generation</loc>
+    <lastmod>2026-12-24</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.smartweblens.in/blog/smartweblens-patna-best-web-development-company</loc>
+    <lastmod>2026-12-24</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.smartweblens.in/blog/website-cost-patna-2026</loc>
+    <lastmod>2026-12-24</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.smartweblens.in/blog/5-day-website-delivery-process</loc>
+    <lastmod>2026-12-24</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
 </urlset>

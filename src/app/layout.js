@@ -1,11 +1,9 @@
 import "./globals.css";
 
 export const metadata = {
+  metadataBase: new URL("https://www.smartweblens.in"),
   title: "Smart Web Lens | Website Ready in 5 Days That Grows Your Business",
   description: "We build fast, modern, and affordable websites and Android apps that give your business a premium digital presence and real growth — at an unbeatable price.",
-  alternates: {
-    canonical: "https://www.smartweblens.in/",
-  },
   openGraph: {
     title: "Smart Web Lens | Website Ready in 5 Days That Grows Your Business",
     description: "We build fast, modern, and affordable websites and Android apps that give your business a premium digital presence and real growth — at an unbeatable price.",
