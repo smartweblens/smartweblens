@@ -522,8 +522,8 @@ export default function SwlAdminLoginPage() {
               </form>
 
               <div className="swl-admin-note swl-reveal-right">
-                <span>Direct URL access only</span>
-                <code>/swladmin</code>
+                <span>Authorized subdomain only</span>
+                <code>admin.smartweblens.in</code>
               </div>
             </>
           ) : (

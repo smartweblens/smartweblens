@@ -12,10 +12,6 @@ function isAdminSubdomain(hostHeader) {
 
 export function proxy(request) {
   const host = request.headers.get("host") || "";
-  if (!isAdminSubdomain(host)) {
-    return NextResponse.next();
-  }
-
   const { pathname } = request.nextUrl;
 
   // Keep API routes and static files untouched
@@ -27,18 +23,21 @@ export function proxy(request) {
     return NextResponse.next();
   }
 
+  // Block direct /swladmin URL access everywhere (both main domain and subdomain)
+  if (pathname === "/swladmin" || pathname.startsWith("/swladmin/")) {
+    return new NextResponse("Not Found", {
+      status: 404,
+      headers: { "X-Robots-Tag": "noindex, nofollow" },
+    });
+  }
+
+  if (!isAdminSubdomain(host)) {
+    return NextResponse.next();
+  }
+
   let response;
 
-  // Clean duplicate /swladmin prefix on the admin subdomain
-  if (pathname === "/swladmin") {
-    const url = request.nextUrl.clone();
-    url.pathname = "/";
-    response = NextResponse.redirect(url, 308);
-  } else if (pathname.startsWith("/swladmin/")) {
-    const url = request.nextUrl.clone();
-    url.pathname = pathname.slice("/swladmin".length) || "/";
-    response = NextResponse.redirect(url, 308);
-  } else if (pathname === "/") {
+  if (pathname === "/") {
     // admin.smartweblens.in/ -> /swladmin
     const url = request.nextUrl.clone();
     url.pathname = "/swladmin";
