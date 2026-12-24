@@ -262,7 +262,10 @@ export default function SwlAdminLoginPage() {
       }
       setSubmitted(true);
       setTimeout(() => {
-        router.push("/swladmin/dashboard");
+        const isSubdomain =
+          typeof window !== "undefined" &&
+          window.location.hostname.toLowerCase().startsWith("admin.");
+        router.push(isSubdomain ? "/dashboard" : "/swladmin/dashboard");
       }, 350);
     });
   };

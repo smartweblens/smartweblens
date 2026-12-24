@@ -69,6 +69,12 @@ const ICONS = {
   settings: Settings,
 };
 
+const getAdminLoginPath = () =>
+  typeof window !== "undefined" &&
+  window.location.hostname.toLowerCase().startsWith("admin.")
+    ? "/"
+    : "/swladmin";
+
 export default function DashboardShell({ portalMode = "admin" }) {
   const router = useRouter();
   const rootRef = useRef(null);
@@ -99,7 +105,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
   useEffect(() => {
     if (!mounted) return;
     if (!session) {
-      router.replace(portalMode === "team" ? "/login" : "/swladmin");
+      router.replace(portalMode === "team" ? "/login" : getAdminLoginPath());
       return;
     }
     if (portalMode === "admin" && session.userType !== "admin") {
@@ -201,7 +207,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
   };
 
   const handleLogout = async () => {
-    const target = session?.userType === "admin" ? "/swladmin" : "/login";
+    const target = session?.userType === "admin" ? getAdminLoginPath() : "/login";
     await logoutUser();
     router.replace(target);
   };
