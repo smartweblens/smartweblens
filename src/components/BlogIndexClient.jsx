@@ -12,6 +12,8 @@ export default function BlogIndexPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [email, setEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
+  const [subscribing, setSubscribing] = useState(false);
+  const [subError, setSubError] = useState("");
 
   // Categories list
   const categories = [
@@ -40,11 +42,29 @@ export default function BlogIndexPage() {
     });
   }, [allPosts, selectedCategory, searchQuery]);
 
-  const handleSubscribe = (e) => {
+  const handleSubscribe = async (e) => {
     e.preventDefault();
-    if (email.trim()) {
+    const cleanEmail = email.trim();
+    if (!cleanEmail || subscribing) return;
+    setSubscribing(true);
+    setSubError("");
+    try {
+      const res = await fetch("/api/public/newsletter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setSubError(data.error || "Could not subscribe right now. Please try again.");
+        return;
+      }
       setSubscribed(true);
       setEmail("");
+    } catch {
+      setSubError("Network error. Please try again.");
+    } finally {
+      setSubscribing(false);
     }
   };
 
@@ -213,22 +233,31 @@ export default function BlogIndexPage() {
               🎉 Thanks for subscribing! Check your email soon for updates.
             </div>
           ) : (
-            <form onSubmit={handleSubscribe} style={{ display: "flex", flexDirection: "row", gap: "12px", maxWidth: "540px", margin: "0 auto", flexWrap: "wrap", justifyContent: "center" }}>
-              <input
-                type="email"
-                placeholder="Enter your email address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                style={{ flexGrow: 1, padding: "14px 24px", borderRadius: "50px", border: "1px solid rgba(255, 255, 255, 0.25)", background: "rgba(255, 255, 255, 0.1)", color: "var(--white)", fontSize: "14px", outline: "none", minWidth: "260px" }}
-                required
-              />
-              <button
-                type="submit"
-                className="btn-cta-call"
-                style={{ border: "none", cursor: "pointer", whiteSpace: "nowrap" }}
-              >
-                Join Newsletter
-              </button>
+            <form onSubmit={handleSubscribe} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px", maxWidth: "540px", margin: "0 auto" }}>
+              <div style={{ display: "flex", flexDirection: "row", gap: "12px", width: "100%", flexWrap: "wrap", justifyContent: "center" }}>
+                <input
+                  type="email"
+                  placeholder="Enter your email address"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={subscribing}
+                  style={{ flexGrow: 1, padding: "14px 24px", borderRadius: "50px", border: "1px solid rgba(255, 255, 255, 0.25)", background: "rgba(255, 255, 255, 0.1)", color: "var(--white)", fontSize: "14px", outline: "none", minWidth: "260px" }}
+                  required
+                />
+                <button
+                  type="submit"
+                  disabled={subscribing}
+                  className="btn-cta-call"
+                  style={{ border: "none", cursor: subscribing ? "wait" : "pointer", whiteSpace: "nowrap", opacity: subscribing ? 0.75 : 1 }}
+                >
+                  {subscribing ? "Subscribing..." : "Join Newsletter"}
+                </button>
+              </div>
+              {subError && (
+                <div style={{ fontSize: "13px", color: "#fecaca", fontWeight: 600 }}>
+                  {subError}
+                </div>
+              )}
             </form>
           )}
         </div>

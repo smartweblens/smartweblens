@@ -5,6 +5,7 @@ import {
   isSupabaseConfigured,
   saveSupabaseState,
 } from "@/lib/supabase-server";
+import { syncContactToReach } from "@/lib/hostinger-reach";
 
 export async function POST(request) {
   if (!isSupabaseConfigured()) {
@@ -50,7 +51,21 @@ export async function POST(request) {
       ["leads", "activity"]
     );
 
-    return NextResponse.json({ ok: true, lead: newLead });
+    // Best-effort sync to Hostinger Reach contacts (does not block lead creation)
+    const reachRes = newLead.email
+      ? await syncContactToReach({
+          email: newLead.email,
+          name: newLead.name,
+          phone: newLead.phone,
+          note: `Lead: ${newLead.service} (${newLead.source})`,
+        })
+      : { ok: false, skipped: true };
+
+    return NextResponse.json({
+      ok: true,
+      lead: newLead,
+      reachSynced: Boolean(reachRes.ok),
+    });
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err?.message || "Failed to save lead" },
