@@ -150,11 +150,25 @@ function buildOnboardingEmailContent({ kind = "client", recipientName = "", url,
             <td style="height:6px; background:linear-gradient(90deg, #0b3d5c 0%, #009f91 100%);"></td>
           </tr>
           <tr>
-            <td style="padding:28px 34px 16px; text-align:left; border-bottom:1px solid #e2e8f0;">
-              <img src="https://smartweblens.in/swl2.PNG?v=3" alt="SmartWebLens" height="44" style="display:block; height:44px; width:auto; border:0;" />
-              <div style="display:inline-block; margin-top:14px; padding:4px 11px; border-radius:9999px; background:#e6f7f5; color:#075b62; font-size:11px; font-weight:700; letter-spacing:0.08em;">
-                ${copy.badge}
-              </div>
+            <td style="padding:26px 34px 18px; text-align:left; border-bottom:1px solid #e2e8f0;">
+              <table role="presentation" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="vertical-align:middle; padding-right:14px;">
+                    <img src="https://smartweblens.in/swl-mail-logo.png?v=1" alt="SmartWebLens" width="68" height="68" style="display:block; width:68px; height:68px; border-radius:50%; border:0;" />
+                  </td>
+                  <td style="vertical-align:middle;">
+                    <div style="font-size:20px; font-weight:800; color:#0b3d5c; line-height:1.15; letter-spacing:-0.01em;">
+                      SmartWebLens
+                    </div>
+                    <div style="font-size:12px; color:#64748b; margin-top:2px;">
+                      smartweblens.in
+                    </div>
+                    <div style="display:inline-block; margin-top:7px; padding:3px 10px; border-radius:9999px; background:#e6f7f5; color:#075b62; font-size:10.5px; font-weight:700; letter-spacing:0.08em;">
+                      ${copy.badge}
+                    </div>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
           <tr>
@@ -240,11 +254,7 @@ export async function sendOnboardingEmail({
     throw new Error("SMTP_NOT_CONFIGURED");
   }
 
-  const host = cleanEnv(process.env.SMTP_HOST, "smtp.hostinger.com");
-  const port = Number(cleanEnv(process.env.SMTP_PORT, "465")) || 465;
   const fromEmail = cleanEnv(process.env.SMTP_USER);
-  const rawPass = String(process.env.SMTP_PASS || "");
-  const cleanPass = cleanEnv(rawPass);
   const from = resolveFromAddress(process.env.SMTP_FROM, fromEmail);
   const { subject, html, text } = buildOnboardingEmailContent({
     kind,
@@ -254,24 +264,14 @@ export async function sendOnboardingEmail({
   });
 
   const transporter = buildTransporter();
-  try {
-    const info = await transporter.sendMail({
-      from,
-      replyTo: fromEmail,
-      to,
-      subject,
-      text,
-      html,
-    });
-    return { ok: true, messageId: info?.messageId || "" };
-  } catch (err) {
-    if (err?.code === "EAUTH" || /535/.test(String(err?.message || ""))) {
-      const hadQuotes = rawPass.trim() !== cleanPass;
-      const hasWhitespace = /\s/.test(rawPass);
-      const hasDollar = rawPass.includes("$");
-      const meta = `[host=${host} port=${port} user=${fromEmail} len=${cleanPass.length} quotes=${hadQuotes} ws=${hasWhitespace} dollar=${hasDollar}]`;
-      throw new Error(`${err.message} ${meta}`);
-    }
-    throw err;
-  }
+  const info = await transporter.sendMail({
+    from,
+    replyTo: fromEmail,
+    to,
+    subject,
+    text,
+    html,
+  });
+
+  return { ok: true, messageId: info?.messageId || "" };
 }
