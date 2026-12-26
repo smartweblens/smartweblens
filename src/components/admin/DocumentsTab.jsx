@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Award, Download, Eye, FileSignature, IdCard, RefreshCw, Save, Trash2, Upload, X } from "lucide-react";
+import { Award, Download, Eye, FileSignature, IdCard, Mail, RefreshCw, Save, Trash2, Upload, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   compressImageToDataUrl,
@@ -14,7 +14,8 @@ import {
   uid,
   updateAdminDB,
 } from "@/lib/admin-store";
-import { downloadElementAsPdf } from "@/lib/pdf-export";
+import { downloadElementAsPdf, generateElementPdfBase64 } from "@/lib/pdf-export";
+import SendDocumentEmailModal from "./SendDocumentEmailModal";
 
 // Real scannable QR code with embedded SmartWebLens logo (vector SVG for crisp PDF/print)
 function MiniQr({ value, size = 90 }) {
@@ -1017,6 +1018,8 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
 
   const [docType, setDocType] = useState(initialDoc?.type || "certificate");
   const [downloading, setDownloading] = useState(false);
+  const [emailTarget, setEmailTarget] = useState(null);
+  const [sendingEmail, setSendingEmail] = useState(false);
   const previewRef = useRef(null);
   const initialPerson = initialDoc?.person;
   const initialDate = todayISO();
@@ -1179,6 +1182,80 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
     notify("Document record removed");
   };
 
+  const openDocEmailModal = (target, targetType) => {
+    if (targetType !== "certificate" && targetType !== "offer") return;
+    if (target.id) {
+      setDocType(targetType);
+      setForm((prev) => ({
+        ...prev,
+        ...target,
+        refId: normalizeDocRef(target.refId, targetType, target.issueDate),
+      }));
+    }
+    setEmailTarget({ ...target, _docType: targetType });
+  };
+
+  const handleSendDocEmail = async ({ to, recipientName, message }) => {
+    if (!previewRef.current || !emailTarget) return;
+    const activeType = emailTarget._docType || docType;
+    const cleanRef = normalizeDocRef(emailTarget.refId, activeType, emailTarget.issueDate);
+    const kind = activeType === "offer" ? "OfferLetter" : "Certificate";
+    const orientation = activeType === "offer" ? "portrait" : "landscape";
+
+    setSendingEmail(true);
+    try {
+      const { base64, filename } = await generateElementPdfBase64(previewRef.current, {
+        filename: `SmartWebLens-${kind}-${cleanRef}.pdf`,
+        orientation,
+        marginMm: activeType === "certificate" ? 0 : 3,
+        captureWidth: activeType === "certificate" ? 1122 : null,
+        captureHeight: activeType === "certificate" ? 793 : null,
+      });
+
+      const res = await fetch("/api/admin/send-document-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          docType: activeType,
+          docId: emailTarget.id || "",
+          to,
+          recipientName,
+          refNo: cleanRef,
+          title: emailTarget.certKind || "Certificate of Completion",
+          designation: emailTarget.designation || "",
+          duration: emailTarget.duration || "",
+          joinDate: emailTarget.joinDate ? formatDate(emailTarget.joinDate) : "",
+          issueDate: emailTarget.issueDate ? formatDate(emailTarget.issueDate) : "",
+          compensation: emailTarget.compensation || "",
+          message,
+          pdfBase64: base64,
+          filename,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || "Failed to send document email.");
+      }
+
+      if (emailTarget.id) {
+        const sentAt = data.sentAt || new Date().toISOString();
+        updateAdminDB((prev) => ({
+          ...prev,
+          documents: (prev.documents || []).map((d) =>
+            d.id === emailTarget.id ? { ...d, sentToEmail: to, sentAt } : d
+          ),
+        }));
+      }
+
+      setEmailTarget(null);
+      notify(`${activeType === "offer" ? "Offer Letter" : "Certificate"} emailed to ${to}`);
+    } catch (err) {
+      notify(err?.message || "Failed to send document email.");
+    } finally {
+      setSendingEmail(false);
+    }
+  };
+
   return (
     <div>
       {/* Selector tabs */}
@@ -1210,10 +1287,19 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
               ID Card Generator
             </button>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" onClick={handleSave}>
               <Save size={14} /> Save &amp; Issue
             </button>
+            {(docType === "certificate" || docType === "offer") && (
+              <button
+                type="button"
+                className="swld-btn swld-btn-ghost swld-btn-sm"
+                onClick={() => openDocEmailModal(form, docType)}
+              >
+                <Mail size={14} /> Email PDF
+              </button>
+            )}
             <button
               type="button"
               disabled={downloading}
@@ -1562,7 +1648,7 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
               </>
             )}
           </div>
-          <div style={{ display: "flex", gap: 8, marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--d-border)" }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--d-border)" }}>
             <button type="button" className="swld-btn swld-btn-primary" onClick={handleSave}>
               <Save size={14} /> Save &amp; Issue {docType === "idcard" ? "ID Card" : docType === "offer" ? "Offer Letter" : "Certificate"}
             </button>
@@ -1574,6 +1660,15 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
             >
               <Download size={14} /> {downloading ? "Generating..." : "Download PDF"}
             </button>
+            {(docType === "certificate" || docType === "offer") && (
+              <button
+                type="button"
+                className="swld-btn swld-btn-ghost"
+                onClick={() => openDocEmailModal(form, docType)}
+              >
+                <Mail size={14} /> Email PDF
+              </button>
+            )}
           </div>
         </div>
 
@@ -1617,7 +1712,14 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
                         {doc.type === "idcard" ? "ID Card" : doc.type === "offer" ? "Offer Letter" : "Certificate"}
                       </span>
                     </td>
-                    <td style={{ fontWeight: 700, color: "var(--d-heading)" }}>{doc.name}</td>
+                    <td>
+                      <div style={{ fontWeight: 700, color: "var(--d-heading)" }}>{doc.name}</div>
+                      {doc.sentToEmail && (
+                        <div style={{ fontSize: 11, color: "var(--d-teal-text)", marginTop: 2 }}>
+                          Emailed to {doc.sentToEmail}
+                        </div>
+                      )}
+                    </td>
                     <td>{doc.designation}</td>
                     <td>{formatDate(doc.issueDate)}</td>
                     <td>
@@ -1636,6 +1738,16 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
                         >
                           Open
                         </button>
+                        {(doc.type === "certificate" || doc.type === "offer") && (
+                          <button
+                            type="button"
+                            className="swld-btn swld-btn-ghost swld-btn-sm"
+                            onClick={() => openDocEmailModal(doc, doc.type)}
+                            title={`Email ${doc.type === "offer" ? "offer letter" : "certificate"} PDF`}
+                          >
+                            <Mail size={13} /> Email
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="swld-btn swld-btn-danger swld-btn-sm"
@@ -1652,6 +1764,19 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
           </div>
         )}
       </div>
+
+      {emailTarget && (
+        <SendDocumentEmailModal
+          docLabel={emailTarget._docType === "offer" ? "Offer Letter" : "Certificate"}
+          refNo={normalizeDocRef(emailTarget.refId, emailTarget._docType, emailTarget.issueDate)}
+          defaultEmail={emailTarget.email || ""}
+          defaultName={emailTarget.name || ""}
+          filename={`SmartWebLens-${emailTarget._docType === "offer" ? "OfferLetter" : "Certificate"}-${normalizeDocRef(emailTarget.refId, emailTarget._docType, emailTarget.issueDate)}.pdf`}
+          sending={sendingEmail}
+          onClose={() => setEmailTarget(null)}
+          onSend={handleSendDocEmail}
+        />
+      )}
     </div>
   );
 }

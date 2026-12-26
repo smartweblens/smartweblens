@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Download,
+  Mail,
   Plus,
   RefreshCw,
   Save,
@@ -20,7 +21,8 @@ import {
   uid,
   updateAdminDB,
 } from "@/lib/admin-store";
-import { downloadElementAsPdf } from "@/lib/pdf-export";
+import { downloadElementAsPdf, generateElementPdfBase64 } from "@/lib/pdf-export";
+import SendDocumentEmailModal from "./SendDocumentEmailModal";
 
 const A4_W = 794;
 const A4_H = 1123;
@@ -745,6 +747,8 @@ export default function QuotationTab({
     makeEmptyQuotation(quotations, initialClient)
   );
   const [downloading, setDownloading] = useState(false);
+  const [emailTarget, setEmailTarget] = useState(null);
+  const [sendingEmail, setSendingEmail] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const previewRef = useRef(null);
@@ -870,6 +874,84 @@ export default function QuotationTab({
       notify(err?.message || "Failed to generate PDF");
     } finally {
       setDownloading(false);
+    }
+  };
+
+  const openEmailModal = (target) => {
+    if (target.id && target.id !== form.id) {
+      setForm(target);
+    }
+    setEmailTarget(target);
+  };
+
+  const handleSendEmail = async ({ to, recipientName, message }) => {
+    if (!previewRef.current || !emailTarget) return;
+    setSendingEmail(true);
+    try {
+      const active = emailTarget;
+      const t = computeQuoteTotals(active);
+      const quoteNo = active.quoteNo || "Proposal";
+      const { base64, filename } = await generateElementPdfBase64(previewRef.current, {
+        filename: `SmartWebLens-Quotation-${quoteNo}.pdf`,
+        orientation: "portrait",
+        marginMm: 0,
+        captureWidth: A4_W,
+        captureHeight: A4_H,
+      });
+
+      const res = await fetch("/api/admin/send-document-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          docType: "quotation",
+          docId: active.id || "",
+          to,
+          recipientName,
+          refNo: quoteNo,
+          title: active.projectTitle || "",
+          amount: formatINR(t.grandTotal),
+          validUntil: active.validUntil ? formatDate(active.validUntil) : "",
+          message,
+          pdfBase64: base64,
+          filename,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || "Failed to send quotation email.");
+      }
+
+      if (active.id) {
+        const sentAt = data.sentAt || new Date().toISOString();
+        updateAdminDB((prev) => ({
+          ...prev,
+          quotations: (prev.quotations || []).map((x) =>
+            x.id === active.id
+              ? {
+                  ...x,
+                  sentToEmail: to,
+                  sentAt,
+                  status: x.status === "Draft" ? "Sent" : x.status,
+                }
+              : x
+          ),
+        }));
+        if (form.id === active.id) {
+          setForm((prev) => ({
+            ...prev,
+            sentToEmail: to,
+            sentAt,
+            status: prev.status === "Draft" ? "Sent" : prev.status,
+          }));
+        }
+      }
+
+      setEmailTarget(null);
+      notify(`Quotation emailed to ${to}`);
+    } catch (err) {
+      notify(err?.message || "Failed to send quotation email.");
+    } finally {
+      setSendingEmail(false);
     }
   };
 
@@ -1288,6 +1370,13 @@ export default function QuotationTab({
               >
                 <Download size={14} /> {downloading ? "Generating..." : "Download A4 PDF"}
               </button>
+              <button
+                type="button"
+                className="swld-btn swld-btn-ghost"
+                onClick={() => openEmailModal(form)}
+              >
+                <Mail size={14} /> Email PDF
+              </button>
             </div>
           </div>
         </div>
@@ -1360,6 +1449,11 @@ export default function QuotationTab({
                       <td>
                         <div style={{ fontWeight: 700, color: "var(--d-heading)" }}>{item.clientName}</div>
                         <div style={{ fontSize: 11.5, color: "var(--d-subtle)" }}>{item.projectTitle || "—"}</div>
+                        {item.sentToEmail && (
+                          <div style={{ fontSize: 11, color: "var(--d-teal-text)", marginTop: 2 }}>
+                            Emailed to {item.sentToEmail}
+                          </div>
+                        )}
                       </td>
                       <td style={{ whiteSpace: "nowrap", fontSize: 12.5 }}>{formatDate(item.validUntil)}</td>
                       <td style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{formatINR(t.grandTotal)}</td>
@@ -1370,6 +1464,14 @@ export default function QuotationTab({
                         <div className="swld-row-actions">
                           <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" onClick={() => setForm(item)}>
                             Open
+                          </button>
+                          <button
+                            type="button"
+                            className="swld-btn swld-btn-ghost swld-btn-sm"
+                            onClick={() => openEmailModal(item)}
+                            title="Email quotation PDF"
+                          >
+                            <Mail size={13} /> Email
                           </button>
                           {onConvertToInvoice && (
                             <button
@@ -1394,6 +1496,19 @@ export default function QuotationTab({
           </div>
         )}
       </div>
+
+      {emailTarget && (
+        <SendDocumentEmailModal
+          docLabel="Quotation"
+          refNo={emailTarget.quoteNo || "Proposal"}
+          defaultEmail={emailTarget.clientEmail || ""}
+          defaultName={emailTarget.contactPerson || emailTarget.clientName || ""}
+          filename={`SmartWebLens-Quotation-${emailTarget.quoteNo || "Proposal"}.pdf`}
+          sending={sendingEmail}
+          onClose={() => setEmailTarget(null)}
+          onSend={handleSendEmail}
+        />
+      )}
     </div>
   );
 }

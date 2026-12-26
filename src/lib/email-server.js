@@ -70,6 +70,71 @@ function buildTransporter() {
   });
 }
 
+function wrapEmailLayout({ subject, badge, heading, bodyHtml }) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0; padding:0; background-color:#eef6f6; font-family: Arial, Helvetica, sans-serif; color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#eef6f6; padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px; background:#ffffff; border-radius:16px; overflow:hidden; border:1px solid #dbe7e7; box-shadow:0 12px 32px rgba(7,91,98,0.08);">
+          <tr>
+            <td style="height:6px; background:linear-gradient(90deg, #0b3d5c 0%, #009f91 100%);"></td>
+          </tr>
+          <tr>
+            <td style="padding:26px 34px 18px; text-align:left; border-bottom:1px solid #e2e8f0;">
+              <table role="presentation" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="vertical-align:middle; padding-right:14px;">
+                    <img src="https://smartweblens.in/swl-mail-logo.png?v=1" alt="SmartWebLens" width="68" height="68" style="display:block; width:68px; height:68px; border-radius:50%; border:0;" />
+                  </td>
+                  <td style="vertical-align:middle;">
+                    <div style="font-size:20px; font-weight:800; color:#0b3d5c; line-height:1.15; letter-spacing:-0.01em;">
+                      SmartWebLens
+                    </div>
+                    <div style="font-size:12px; color:#64748b; margin-top:2px;">
+                      smartweblens.in
+                    </div>
+                    <div style="display:inline-block; margin-top:7px; padding:3px 10px; border-radius:9999px; background:#e6f7f5; color:#075b62; font-size:10.5px; font-weight:700; letter-spacing:0.08em;">
+                      ${escapeHtml(badge)}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:26px 34px 28px;">
+              <h1 style="margin:0 0 12px; font-size:22px; font-weight:800; color:#0b3d5c; line-height:1.25;">
+                ${escapeHtml(heading)}
+              </h1>
+              ${bodyHtml}
+              <p style="margin:22px 0 0; font-size:13.5px; color:#334155; line-height:1.6;">
+                Regards,<br />
+                <strong>Team SmartWebLens</strong><br />
+                <span style="color:#64748b; font-size:12.5px;">+91 70701 74487 &middot; info@smartweblens.in</span>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#0b3d5c; padding:14px 34px; text-align:center; color:#cbd5e1; font-size:11.5px; line-height:1.5;">
+              SmartWebLens &middot; Patna, Bihar, India &middot;
+              <a href="https://smartweblens.in" style="color:#5eead4; text-decoration:none; font-weight:700;">smartweblens.in</a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
 function buildOnboardingEmailContent({ kind = "client", recipientName = "", url, expiresAt }) {
   const safeName = escapeHtml(recipientName || "");
   const safeUrl = escapeHtml(url);
@@ -98,34 +163,34 @@ function buildOnboardingEmailContent({ kind = "client", recipientName = "", url,
           ],
         }
       : kind === "employee"
-      ? {
-          subject: "Complete Your Employee Onboarding — SmartWebLens",
-          badge: "EMPLOYEE ONBOARDING",
-          heading: "Welcome to the Team!",
-          greeting: safeName ? `Hello ${safeName},` : "Hello,",
-          intro:
-            "We are delighted to have you join SmartWebLens. Please fill out your secure onboarding form so we can prepare your employee profile, login credentials, and ID card.",
-          cta: "Complete Employee Onboarding",
-          bullets: [
-            "Contact, address & emergency information",
-            "Role, department & joining date",
-            "Passport/ID card photo",
-          ],
-        }
-      : {
-          subject: "Client Onboarding Form — SmartWebLens",
-          badge: "CLIENT ONBOARDING",
-          heading: "Let's Get Started Together!",
-          greeting: safeName ? `Hello ${safeName},` : "Hello,",
-          intro:
-            "Thank you for partnering with SmartWebLens. Please take a minute to share your company and project details via our secure onboarding form so we can kick off your work smoothly.",
-          cta: "Fill Onboarding Form",
-          bullets: [
-            "Company name, contact person & phone/email",
-            "Website / domain URL & GST details (optional)",
-            "Brand logo or assets link (optional)",
-          ],
-        };
+        ? {
+            subject: "Complete Your Employee Onboarding — SmartWebLens",
+            badge: "EMPLOYEE ONBOARDING",
+            heading: "Welcome to the Team!",
+            greeting: safeName ? `Hello ${safeName},` : "Hello,",
+            intro:
+              "We are delighted to have you join SmartWebLens. Please fill out your secure onboarding form so we can prepare your employee profile, login credentials, and ID card.",
+            cta: "Complete Employee Onboarding",
+            bullets: [
+              "Contact, address & emergency information",
+              "Role, department & joining date",
+              "Passport/ID card photo",
+            ],
+          }
+        : {
+            subject: "Client Onboarding Form — SmartWebLens",
+            badge: "CLIENT ONBOARDING",
+            heading: "Let's Get Started Together!",
+            greeting: safeName ? `Hello ${safeName},` : "Hello,",
+            intro:
+              "Thank you for partnering with SmartWebLens. Please take a minute to share your company and project details via our secure onboarding form so we can kick off your work smoothly.",
+            cta: "Fill Onboarding Form",
+            bullets: [
+              "Company name, contact person & phone/email",
+              "Website / domain URL & GST details (optional)",
+              "Brand logo or assets link (optional)",
+            ],
+          };
 
   const bulletHtml = copy.bullets
     .map(
@@ -134,97 +199,45 @@ function buildOnboardingEmailContent({ kind = "client", recipientName = "", url,
     )
     .join("");
 
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeHtml(copy.subject)}</title>
-</head>
-<body style="margin:0; padding:0; background-color:#eef6f6; font-family: Arial, Helvetica, sans-serif; color:#0f172a;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#eef6f6; padding:32px 16px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px; background:#ffffff; border-radius:16px; overflow:hidden; border:1px solid #dbe7e7; box-shadow:0 12px 32px rgba(7,91,98,0.08);">
-          <tr>
-            <td style="height:6px; background:linear-gradient(90deg, #0b3d5c 0%, #009f91 100%);"></td>
-          </tr>
-          <tr>
-            <td style="padding:26px 34px 18px; text-align:left; border-bottom:1px solid #e2e8f0;">
-              <table role="presentation" cellspacing="0" cellpadding="0">
-                <tr>
-                  <td style="vertical-align:middle; padding-right:14px;">
-                    <img src="https://smartweblens.in/swl-mail-logo.png?v=1" alt="SmartWebLens" width="68" height="68" style="display:block; width:68px; height:68px; border-radius:50%; border:0;" />
-                  </td>
-                  <td style="vertical-align:middle;">
-                    <div style="font-size:20px; font-weight:800; color:#0b3d5c; line-height:1.15; letter-spacing:-0.01em;">
-                      SmartWebLens
-                    </div>
-                    <div style="font-size:12px; color:#64748b; margin-top:2px;">
-                      smartweblens.in
-                    </div>
-                    <div style="display:inline-block; margin-top:7px; padding:3px 10px; border-radius:9999px; background:#e6f7f5; color:#075b62; font-size:10.5px; font-weight:700; letter-spacing:0.08em;">
-                      ${copy.badge}
-                    </div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:26px 34px 28px;">
-              <h1 style="margin:0 0 12px; font-size:22px; font-weight:800; color:#0b3d5c; line-height:1.25;">
-                ${copy.heading}
-              </h1>
-              <p style="margin:0 0 12px; font-size:14.5px; color:#334155; line-height:1.65;">
-                ${copy.greeting}
-              </p>
-              <p style="margin:0 0 18px; font-size:14.5px; color:#334155; line-height:1.65;">
-                ${copy.intro}
-              </p>
-              <div style="background:#f8fbfc; border:1px solid #e2e8f0; border-radius:12px; padding:14px 18px; margin:0 0 22px;">
-                <div style="font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:#075b62; margin-bottom:8px;">
-                  What you will need (takes ~1 minute)
-                </div>
-                <ul style="margin:0; padding-left:18px;">
-                  ${bulletHtml}
-                </ul>
-              </div>
-              <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 22px;">
-                <tr>
-                  <td align="center" style="border-radius:10px; background:#075b62;">
-                    <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block; padding:13px 26px; font-size:14.5px; font-weight:700; color:#ffffff; text-decoration:none; border-radius:10px;">
-                      ${copy.cta} &rarr;
-                    </a>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin:0 0 10px; font-size:12.5px; color:#64748b; line-height:1.55;">
-                If the button does not work, copy and paste this link into your browser:<br />
-                <a href="${safeUrl}" style="color:#00897b; word-break:break-all;">${safeUrl}</a>
-              </p>
-              <div style="margin-top:16px; padding:10px 14px; border-radius:8px; background:#fffbeb; border:1px solid #fde68a; font-size:12px; color:#92400e; line-height:1.5;">
-                <strong>Security Note:</strong> This is a private <strong>one-time use</strong> link and expires on <strong>${escapeHtml(expiryText)}</strong>. Once submitted, the link closes automatically.
-              </div>
-              <p style="margin:20px 0 0; font-size:13.5px; color:#334155; line-height:1.6;">
-                Regards,<br />
-                <strong>Team SmartWebLens</strong><br />
-                <span style="color:#64748b; font-size:12.5px;">+91 70701 74487 &middot; info@smartweblens.in</span>
-              </p>
-            </td>
-          </tr>
-          <tr>
-            <td style="background:#0b3d5c; padding:14px 34px; text-align:center; color:#cbd5e1; font-size:11.5px; line-height:1.5;">
-              SmartWebLens &middot; Patna, Bihar, India &middot;
-              <a href="https://smartweblens.in" style="color:#5eead4; text-decoration:none; font-weight:700;">smartweblens.in</a>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  const bodyHtml = `
+    <p style="margin:0 0 12px; font-size:14.5px; color:#334155; line-height:1.65;">
+      ${copy.greeting}
+    </p>
+    <p style="margin:0 0 18px; font-size:14.5px; color:#334155; line-height:1.65;">
+      ${copy.intro}
+    </p>
+    <div style="background:#f8fbfc; border:1px solid #e2e8f0; border-radius:12px; padding:14px 18px; margin:0 0 22px;">
+      <div style="font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:#075b62; margin-bottom:8px;">
+        What you will need (takes ~1 minute)
+      </div>
+      <ul style="margin:0; padding-left:18px;">
+        ${bulletHtml}
+      </ul>
+    </div>
+    <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 22px;">
+      <tr>
+        <td align="center" style="border-radius:10px; background:#075b62;">
+          <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block; padding:13px 26px; font-size:14.5px; font-weight:700; color:#ffffff; text-decoration:none; border-radius:10px;">
+            ${copy.cta} &rarr;
+          </a>
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0 0 10px; font-size:12.5px; color:#64748b; line-height:1.55;">
+      If the button does not work, copy and paste this link into your browser:<br />
+      <a href="${safeUrl}" style="color:#00897b; word-break:break-all;">${safeUrl}</a>
+    </p>
+    <div style="margin-top:16px; padding:10px 14px; border-radius:8px; background:#fffbeb; border:1px solid #fde68a; font-size:12px; color:#92400e; line-height:1.5;">
+      <strong>Security Note:</strong> This is a private <strong>one-time use</strong> link and expires on <strong>${escapeHtml(expiryText)}</strong>. Once submitted, the link closes automatically.
+    </div>
+  `;
+
+  const html = wrapEmailLayout({
+    subject: copy.subject,
+    badge: copy.badge,
+    heading: copy.heading,
+    bodyHtml,
+  });
 
   const text = [
     copy.greeting.replace(/&amp;/g, "&"),
@@ -241,6 +254,181 @@ function buildOnboardingEmailContent({ kind = "client", recipientName = "", url,
   ].join("\n");
 
   return { subject: copy.subject, html, text };
+}
+
+function buildSummaryRowsHtml(rows = []) {
+  const valid = rows.filter((r) => r && r.value);
+  if (valid.length === 0) return "";
+  return `
+    <div style="background:#f8fbfc; border:1px solid #e2e8f0; border-radius:12px; padding:14px 18px; margin:0 0 18px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+        ${valid
+          .map(
+            (r, idx) => `
+          <tr>
+            <td style="padding:${idx === 0 ? "0" : "7px"} 8px ${idx === valid.length - 1 ? "0" : "7px"} 0; font-size:12.5px; color:#64748b; ${idx < valid.length - 1 ? "border-bottom:1px solid #e2e8f0;" : ""}">
+              ${escapeHtml(r.label)}
+            </td>
+            <td align="right" style="padding:${idx === 0 ? "0" : "7px"} 0 ${idx === valid.length - 1 ? "0" : "7px"} 8px; font-size:13.5px; font-weight:700; color:${r.highlight ? "#075b62" : "#0b3d5c"}; ${idx < valid.length - 1 ? "border-bottom:1px solid #e2e8f0;" : ""}">
+              ${escapeHtml(r.value)}
+            </td>
+          </tr>`
+          )
+          .join("")}
+      </table>
+    </div>
+  `;
+}
+
+function buildDocumentEmailContent({
+  docType,
+  recipientName = "",
+  refNo = "",
+  title = "",
+  amount = "",
+  balanceDue = "",
+  dueDate = "",
+  validUntil = "",
+  designation = "",
+  duration = "",
+  joinDate = "",
+  issueDate = "",
+  compensation = "",
+  message = "",
+  filename = "",
+}) {
+  const safeGreeting = recipientName ? `Hello ${escapeHtml(recipientName)},` : "Hello,";
+  const plainGreeting = recipientName ? `Hello ${recipientName},` : "Hello,";
+
+  let meta;
+  if (docType === "quotation") {
+    meta = {
+      subject: refNo
+        ? `Quotation ${refNo}${title ? ` — ${title}` : ""} | SmartWebLens`
+        : "Project Quotation — SmartWebLens",
+      badge: "PROJECT QUOTATION",
+      heading: "Your Project Quotation is Ready",
+      intro:
+        "Thank you for considering SmartWebLens for your upcoming project. Please find attached our official project quotation detailing the scope of work, deliverables, estimated budget, and timeline.",
+      closing:
+        "Please review the attached PDF and reply to this email or contact us on WhatsApp if you have any questions or would like to proceed.",
+      rows: [
+        { label: "Quotation Ref", value: refNo },
+        { label: "Project / Scope", value: title },
+        { label: "Estimated Budget", value: amount, highlight: true },
+        { label: "Valid Until", value: validUntil },
+      ],
+    };
+  } else if (docType === "invoice") {
+    meta = {
+      subject: refNo
+        ? `Invoice ${refNo} — SmartWebLens`
+        : "Invoice — SmartWebLens",
+      badge: "TAX INVOICE",
+      heading: "Invoice from SmartWebLens",
+      intro:
+        "Please find attached the official invoice PDF for your project with SmartWebLens. Bank transfer and UPI payment details are included inside the invoice document.",
+      closing:
+        "If payment has already been completed, please ignore this reminder or share the transaction reference for our records. Feel free to reach out for any clarification.",
+      rows: [
+        { label: "Invoice No", value: refNo },
+        { label: "Project", value: title },
+        { label: "Total Amount", value: amount, highlight: true },
+        { label: "Balance Due", value: balanceDue },
+        { label: "Due Date", value: dueDate },
+      ],
+    };
+  } else if (docType === "offer") {
+    meta = {
+      subject: designation
+        ? `Offer Letter — ${designation} | SmartWebLens`
+        : "Official Offer Letter — SmartWebLens",
+      badge: "OFFICIAL OFFER LETTER",
+      heading: "Congratulations & Welcome!",
+      intro:
+        "We are pleased to extend this official offer letter from SmartWebLens. Please find the signed Offer Letter PDF attached to this email with complete role details, expectations, and terms.",
+      closing:
+        "Please review the offer letter carefully and confirm your acceptance by replying to this email at your earliest convenience. We look forward to working with you!",
+      rows: [
+        { label: "Reference No", value: refNo },
+        { label: "Position / Track", value: designation },
+        { label: "Joining Date", value: joinDate },
+        { label: "Duration", value: duration },
+        { label: "Compensation", value: compensation, highlight: true },
+      ],
+    };
+  } else {
+    meta = {
+      subject: refNo
+        ? `Your ${title || "Certificate"} (${refNo}) — SmartWebLens`
+        : `Your ${title || "Certificate"} — SmartWebLens`,
+      badge: "CERTIFICATE ISSUED",
+      heading: "Congratulations on Your Achievement!",
+      intro:
+        "Thank you for your dedication and contribution at SmartWebLens. We are delighted to share your official certificate as a printable PDF attached to this email.",
+      closing:
+        "We wish you the very best for your future endeavors. Feel free to share this achievement on LinkedIn and stay in touch with Team SmartWebLens!",
+      rows: [
+        { label: "Certificate Ref", value: refNo },
+        { label: "Certificate", value: title || "Certificate of Completion" },
+        { label: "Role / Track", value: designation },
+        { label: "Issue Date", value: issueDate },
+      ],
+    };
+  }
+
+  const customNoteHtml = message
+    ? `<div style="margin:0 0 18px; padding:12px 16px; border-left:3px solid #009f91; background:#f0fdfa; border-radius:0 8px 8px 0; font-size:13.5px; color:#1e293b; line-height:1.6;">
+        ${escapeHtml(message).replace(/\n/g, "<br />")}
+      </div>`
+    : "";
+
+  const bodyHtml = `
+    <p style="margin:0 0 12px; font-size:14.5px; color:#334155; line-height:1.65;">
+      ${safeGreeting}
+    </p>
+    <p style="margin:0 0 18px; font-size:14.5px; color:#334155; line-height:1.65;">
+      ${escapeHtml(meta.intro)}
+    </p>
+    ${customNoteHtml}
+    ${buildSummaryRowsHtml(meta.rows)}
+    <div style="margin:0 0 18px; padding:11px 14px; border-radius:10px; background:#eff6ff; border:1px solid #bfdbfe; font-size:12.5px; color:#1e40af; line-height:1.5;">
+      <strong>Attachment:</strong> ${escapeHtml(filename || "SmartWebLens-Document.pdf")} (PDF)
+    </div>
+    <p style="margin:0; font-size:13.5px; color:#475569; line-height:1.6;">
+      ${escapeHtml(meta.closing)}
+    </p>
+  `;
+
+  const html = wrapEmailLayout({
+    subject: meta.subject,
+    badge: meta.badge,
+    heading: meta.heading,
+    bodyHtml,
+  });
+
+  const summaryText = meta.rows
+    .filter((r) => r && r.value)
+    .map((r) => `${r.label}: ${r.value}`)
+    .join("\n");
+
+  const text = [
+    plainGreeting,
+    "",
+    meta.intro,
+    ...(message ? ["", message] : []),
+    ...(summaryText ? ["", summaryText] : []),
+    "",
+    `Attached PDF: ${filename || "SmartWebLens-Document.pdf"}`,
+    "",
+    meta.closing,
+    "",
+    "Regards,",
+    "Team SmartWebLens",
+    "+91 70701 74487 | info@smartweblens.in | https://smartweblens.in",
+  ].join("\n");
+
+  return { subject: meta.subject, html, text };
 }
 
 export async function sendOnboardingEmail({
@@ -274,4 +462,75 @@ export async function sendOnboardingEmail({
   });
 
   return { ok: true, messageId: info?.messageId || "" };
+}
+
+export async function sendDocumentEmail({
+  to,
+  recipientName = "",
+  docType,
+  refNo = "",
+  title = "",
+  amount = "",
+  balanceDue = "",
+  dueDate = "",
+  validUntil = "",
+  designation = "",
+  duration = "",
+  joinDate = "",
+  issueDate = "",
+  compensation = "",
+  message = "",
+  pdfBase64,
+  filename = "SmartWebLens-Document.pdf",
+}) {
+  if (!isEmailConfigured()) {
+    throw new Error("SMTP_NOT_CONFIGURED");
+  }
+
+  const fromEmail = cleanEnv(process.env.SMTP_USER);
+  const from = resolveFromAddress(process.env.SMTP_FROM, fromEmail);
+  const safeFilename = String(filename || "SmartWebLens-Document.pdf")
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/-+/g, "-");
+  const finalFilename = safeFilename.toLowerCase().endsWith(".pdf")
+    ? safeFilename
+    : `${safeFilename}.pdf`;
+
+  const { subject, html, text } = buildDocumentEmailContent({
+    docType,
+    recipientName,
+    refNo,
+    title,
+    amount,
+    balanceDue,
+    dueDate,
+    validUntil,
+    designation,
+    duration,
+    joinDate,
+    issueDate,
+    compensation,
+    message,
+    filename: finalFilename,
+  });
+
+  const pdfBuffer = Buffer.from(pdfBase64, "base64");
+  const transporter = buildTransporter();
+  const info = await transporter.sendMail({
+    from,
+    replyTo: fromEmail,
+    to,
+    subject,
+    text,
+    html,
+    attachments: [
+      {
+        filename: finalFilename,
+        content: pdfBuffer,
+        contentType: "application/pdf",
+      },
+    ],
+  });
+
+  return { ok: true, messageId: info?.messageId || "", filename: finalFilename };
 }

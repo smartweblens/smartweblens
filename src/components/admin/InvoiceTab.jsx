@@ -6,6 +6,7 @@ import {
   Download,
   FilePlus2,
   FileText,
+  Mail,
   Plus,
   RefreshCw,
   Save,
@@ -21,7 +22,8 @@ import {
   uid,
   updateAdminDB,
 } from "@/lib/admin-store";
-import { downloadElementAsPdf } from "@/lib/pdf-export";
+import { downloadElementAsPdf, generateElementPdfBase64 } from "@/lib/pdf-export";
+import SendDocumentEmailModal from "./SendDocumentEmailModal";
 
 const A4_W = 794;
 const A4_H = 1123;
@@ -825,6 +827,8 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
     makeEmptyInvoice(invoices, db.settings, initialClient, initialQuotation)
   );
   const [downloading, setDownloading] = useState(false);
+  const [emailTarget, setEmailTarget] = useState(null);
+  const [sendingEmail, setSendingEmail] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const previewRef = useRef(null);
@@ -973,6 +977,73 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
       notify(err?.message || "Failed to generate PDF");
     } finally {
       setDownloading(false);
+    }
+  };
+
+  const openEmailModal = (target) => {
+    if (target.id && target.id !== form.id) {
+      setForm(target);
+    }
+    setEmailTarget(target);
+  };
+
+  const handleSendEmail = async ({ to, recipientName, message }) => {
+    if (!previewRef.current || !emailTarget) return;
+    setSendingEmail(true);
+    try {
+      const active = emailTarget;
+      const t = computeInvoiceTotals(active);
+      const invoiceNo = active.invoiceNo || "Draft";
+      const { base64, filename } = await generateElementPdfBase64(previewRef.current, {
+        filename: `SmartWebLens-Invoice-${invoiceNo}.pdf`,
+        orientation: "portrait",
+        marginMm: 0,
+        captureWidth: A4_W,
+        captureHeight: A4_H,
+      });
+
+      const res = await fetch("/api/admin/send-document-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          docType: "invoice",
+          docId: active.id || "",
+          to,
+          recipientName,
+          refNo: invoiceNo,
+          title: active.projectRef || "",
+          amount: formatINR(t.grandTotal),
+          balanceDue: active.status === "Paid" ? formatINR(0) : formatINR(t.balanceDue),
+          dueDate: active.dueDate ? formatDate(active.dueDate) : "",
+          message,
+          pdfBase64: base64,
+          filename,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || "Failed to send invoice email.");
+      }
+
+      if (active.id) {
+        const sentAt = data.sentAt || new Date().toISOString();
+        updateAdminDB((prev) => ({
+          ...prev,
+          invoices: (prev.invoices || []).map((x) =>
+            x.id === active.id ? { ...x, sentToEmail: to, sentAt } : x
+          ),
+        }));
+        if (form.id === active.id) {
+          setForm((prev) => ({ ...prev, sentToEmail: to, sentAt }));
+        }
+      }
+
+      setEmailTarget(null);
+      notify(`Invoice emailed to ${to}`);
+    } catch (err) {
+      notify(err?.message || "Failed to send invoice email.");
+    } finally {
+      setSendingEmail(false);
     }
   };
 
@@ -1442,7 +1513,7 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
               <span style={{ color: "var(--d-muted)" }}>Grand Total: </span>
               <strong style={{ color: "var(--d-heading)", fontSize: 16 }}>{formatINR(totals.grandTotal)}</strong>
             </div>
-            <div style={{ display: "flex", gap: 8 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button type="button" className="swld-btn swld-btn-primary" onClick={handleSave}>
                 <Save size={14} /> {form.id ? "Update Invoice" : "Save Invoice"}
               </button>
@@ -1453,6 +1524,13 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
                 onClick={handleDownloadPdf}
               >
                 <Download size={14} /> {downloading ? "Generating..." : "Download A4 PDF"}
+              </button>
+              <button
+                type="button"
+                className="swld-btn swld-btn-ghost"
+                onClick={() => openEmailModal(form)}
+              >
+                <Mail size={14} /> Email PDF
               </button>
             </div>
           </div>
@@ -1527,6 +1605,11 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
                       <td>
                         <div style={{ fontWeight: 700, color: "var(--d-heading)" }}>{inv.clientName}</div>
                         <div style={{ fontSize: 11.5, color: "var(--d-subtle)" }}>{inv.projectRef || "—"}</div>
+                        {inv.sentToEmail && (
+                          <div style={{ fontSize: 11, color: "var(--d-teal-text)", marginTop: 2 }}>
+                            Emailed to {inv.sentToEmail}
+                          </div>
+                        )}
                       </td>
                       <td style={{ whiteSpace: "nowrap", fontSize: 12.5 }}>{formatDate(inv.issueDate)}</td>
                       <td style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{formatINR(t.grandTotal)}</td>
@@ -1540,6 +1623,14 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
                         <div className="swld-row-actions">
                           <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" onClick={() => setForm(inv)}>
                             Open
+                          </button>
+                          <button
+                            type="button"
+                            className="swld-btn swld-btn-ghost swld-btn-sm"
+                            onClick={() => openEmailModal(inv)}
+                            title="Email invoice PDF"
+                          >
+                            <Mail size={13} /> Email
                           </button>
                           {inv.status !== "Paid" && (
                             <button type="button" className="swld-btn swld-btn-primary swld-btn-sm" onClick={() => markPaid(inv)}>
@@ -1559,6 +1650,19 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
           </div>
         )}
       </div>
+
+      {emailTarget && (
+        <SendDocumentEmailModal
+          docLabel="Invoice"
+          refNo={emailTarget.invoiceNo || "Draft"}
+          defaultEmail={emailTarget.clientEmail || ""}
+          defaultName={emailTarget.contactPerson || emailTarget.clientName || ""}
+          filename={`SmartWebLens-Invoice-${emailTarget.invoiceNo || "Draft"}.pdf`}
+          sending={sendingEmail}
+          onClose={() => setEmailTarget(null)}
+          onSend={handleSendEmail}
+        />
+      )}
     </div>
   );
 }

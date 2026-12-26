@@ -1,6 +1,6 @@
 "use client";
 
-import { toPng } from "html-to-image";
+import { toJpeg, toPng } from "html-to-image";
 import { jsPDF } from "jspdf";
 
 const sanitizeFilename = (name = "document") =>
@@ -9,11 +9,7 @@ const sanitizeFilename = (name = "document") =>
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
 
-/**
- * Directly downloads a DOM element as a clean PDF with NO browser header/footer,
- * NO timestamp, NO URL, and NO page-number chrome.
- */
-export const downloadElementAsPdf = async (
+const renderElementToPdf = async (
   element,
   {
     filename = "SmartWebLens-Document.pdf",
@@ -21,6 +17,9 @@ export const downloadElementAsPdf = async (
     marginMm = 8,
     captureWidth = null, // Optional fixed px width (e.g. 1122 for exact A4 landscape)
     captureHeight = null, // Optional fixed px height (e.g. 793 for exact A4 landscape)
+    pixelRatio = 2.2,
+    imageFormat = "png", // "png" | "jpeg"
+    jpegQuality = 0.86,
   } = {}
 ) => {
   if (!element) {
@@ -92,15 +91,18 @@ export const downloadElementAsPdf = async (
       })
     );
 
-    // Render node at crisp high DPI (supports modern CSS, gradients, SVG QR, mix-blend-mode)
-    const dataUrl = await toPng(targetEl, {
-      quality: 1,
-      pixelRatio: 2.2,
+    const commonOpts = {
+      pixelRatio,
       backgroundColor: "#ffffff",
       cacheBust: true,
       width: captureWidth || undefined,
       height: captureHeight || undefined,
-    });
+    };
+
+    const useJpeg = imageFormat === "jpeg";
+    const dataUrl = useJpeg
+      ? await toJpeg(targetEl, { ...commonOpts, quality: jpegQuality })
+      : await toPng(targetEl, { ...commonOpts, quality: 1 });
 
     const pdf = new jsPDF({
       orientation,
@@ -121,17 +123,55 @@ export const downloadElementAsPdf = async (
     const offsetX = (pageW - drawW) / 2;
     const offsetY = orientation === "portrait" ? marginMm : (pageH - drawH) / 2;
 
-    pdf.addImage(dataUrl, "PNG", offsetX, offsetY, drawW, drawH, undefined, "FAST");
+    pdf.addImage(
+      dataUrl,
+      useJpeg ? "JPEG" : "PNG",
+      offsetX,
+      offsetY,
+      drawW,
+      drawH,
+      undefined,
+      "FAST"
+    );
 
     const finalName = filename.toLowerCase().endsWith(".pdf")
       ? `${sanitizeFilename(filename.slice(0, -4))}.pdf`
       : `${sanitizeFilename(filename)}.pdf`;
 
-    pdf.save(finalName);
-    return finalName;
+    return { pdf, finalName };
   } finally {
     if (wrapper && wrapper.parentNode) {
       wrapper.parentNode.removeChild(wrapper);
     }
   }
+};
+
+/**
+ * Directly downloads a DOM element as a clean PDF with NO browser header/footer,
+ * NO timestamp, NO URL, and NO page-number chrome.
+ */
+export const downloadElementAsPdf = async (element, options = {}) => {
+  const { pdf, finalName } = await renderElementToPdf(element, {
+    ...options,
+    pixelRatio: options.pixelRatio ?? 2.2,
+    imageFormat: options.imageFormat ?? "png",
+  });
+  pdf.save(finalName);
+  return finalName;
+};
+
+/**
+ * Renders a DOM element to a compact, crisp PDF and returns its base64 string
+ * for emailing as an attachment (keeps payload well within serverless limits).
+ */
+export const generateElementPdfBase64 = async (element, options = {}) => {
+  const { pdf, finalName } = await renderElementToPdf(element, {
+    ...options,
+    pixelRatio: options.pixelRatio ?? 1.8,
+    imageFormat: options.imageFormat ?? "jpeg",
+    jpegQuality: options.jpegQuality ?? 0.86,
+  });
+  const dataUri = pdf.output("datauristring");
+  const base64 = String(dataUri || "").split(",")[1] || "";
+  return { base64, filename: finalName };
 };
