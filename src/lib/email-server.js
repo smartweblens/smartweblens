@@ -42,7 +42,7 @@ function resolveFromAddress(rawFrom, fallbackEmail) {
 }
 
 export function isEmailConfigured() {
-  return Boolean(cleanEnv(process.env.SMTP_USER) && String(process.env.SMTP_PASS || "").trim());
+  return Boolean(cleanEnv(process.env.SMTP_USER) && cleanEnv(process.env.SMTP_PASS));
 }
 
 function escapeHtml(raw = "") {
@@ -65,7 +65,7 @@ function buildTransporter() {
     secure,
     auth: {
       user: cleanEnv(process.env.SMTP_USER),
-      pass: String(process.env.SMTP_PASS || "").trim(),
+      pass: cleanEnv(process.env.SMTP_PASS),
     },
   });
 }
@@ -240,7 +240,11 @@ export async function sendOnboardingEmail({
     throw new Error("SMTP_NOT_CONFIGURED");
   }
 
+  const host = cleanEnv(process.env.SMTP_HOST, "smtp.hostinger.com");
+  const port = Number(cleanEnv(process.env.SMTP_PORT, "465")) || 465;
   const fromEmail = cleanEnv(process.env.SMTP_USER);
+  const rawPass = String(process.env.SMTP_PASS || "");
+  const cleanPass = cleanEnv(rawPass);
   const from = resolveFromAddress(process.env.SMTP_FROM, fromEmail);
   const { subject, html, text } = buildOnboardingEmailContent({
     kind,
@@ -250,14 +254,24 @@ export async function sendOnboardingEmail({
   });
 
   const transporter = buildTransporter();
-  const info = await transporter.sendMail({
-    from,
-    replyTo: fromEmail,
-    to,
-    subject,
-    text,
-    html,
-  });
-
-  return { ok: true, messageId: info?.messageId || "" };
+  try {
+    const info = await transporter.sendMail({
+      from,
+      replyTo: fromEmail,
+      to,
+      subject,
+      text,
+      html,
+    });
+    return { ok: true, messageId: info?.messageId || "" };
+  } catch (err) {
+    if (err?.code === "EAUTH" || /535/.test(String(err?.message || ""))) {
+      const hadQuotes = rawPass.trim() !== cleanPass;
+      const hasWhitespace = /\s/.test(rawPass);
+      const hasDollar = rawPass.includes("$");
+      const meta = `[host=${host} port=${port} user=${fromEmail} len=${cleanPass.length} quotes=${hadQuotes} ws=${hasWhitespace} dollar=${hasDollar}]`;
+      throw new Error(`${err.message} ${meta}`);
+    }
+    throw err;
+  }
 }
