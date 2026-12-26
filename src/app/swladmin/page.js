@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Mail,
@@ -42,6 +42,26 @@ export default function SwlAdminLoginPage() {
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const theme = useAdminTheme();
+
+  // If already logged in as Super Admin, go straight to dashboard (avoid showing login on Back)
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/session", { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active) return;
+        if (data?.session?.userType === "admin") {
+          const isSubdomain =
+            typeof window !== "undefined" &&
+            window.location.hostname.toLowerCase().startsWith("admin.");
+          router.replace(isSubdomain ? "/dashboard" : "/swladmin/dashboard");
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   const { contextSafe } = useGSAP(
     () => {
@@ -265,7 +285,7 @@ export default function SwlAdminLoginPage() {
         const isSubdomain =
           typeof window !== "undefined" &&
           window.location.hostname.toLowerCase().startsWith("admin.");
-        router.push(isSubdomain ? "/dashboard" : "/swladmin/dashboard");
+        router.replace(isSubdomain ? "/dashboard" : "/swladmin/dashboard");
       }, 350);
     });
   };

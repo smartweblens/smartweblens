@@ -296,7 +296,7 @@ export default function OnboardingPage() {
               <p style={{ fontSize: 14.5, color: "#475569", lineHeight: 1.65, maxWidth: 460, margin: "0 auto 18px" }}>
                 {isClient
                   ? "Your company details have been safely submitted to the SmartWebLens team. We will review them and get in touch shortly."
-                  : "Your onboarding details have been submitted. After admin verification, you will receive your login ID and password."}
+                  : "Your onboarding details have been submitted and your account is now active. The SmartWebLens team will share your login credentials shortly."}
               </p>
               <div
                 style={{

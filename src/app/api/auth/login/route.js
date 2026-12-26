@@ -93,6 +93,18 @@ export async function POST(request) {
           { status: 403 }
         );
       }
+      if (emp.status === "Suspended") {
+        return NextResponse.json(
+          { ok: false, configured: true, error: "Your account has been suspended. Please contact the administrator." },
+          { status: 403 }
+        );
+      }
+      if (emp.status === "Blocked") {
+        return NextResponse.json(
+          { ok: false, configured: true, error: "Your account has been blocked. Please contact the administrator." },
+          { status: 403 }
+        );
+      }
       if (emp.status !== "Active") {
         return NextResponse.json(
           { ok: false, configured: true, error: "This employee account is currently inactive." },
@@ -146,7 +158,19 @@ export async function POST(request) {
           { status: 403 }
         );
       }
-      if (intern.status === "Dropped") {
+      if (intern.status === "Suspended") {
+        return NextResponse.json(
+          { ok: false, configured: true, error: "Your account has been suspended. Please contact the administrator." },
+          { status: 403 }
+        );
+      }
+      if (intern.status === "Blocked") {
+        return NextResponse.json(
+          { ok: false, configured: true, error: "Your account has been blocked. Please contact the administrator." },
+          { status: 403 }
+        );
+      }
+      if (intern.status === "Dropped" || intern.status === "Inactive") {
         return NextResponse.json(
           { ok: false, configured: true, error: "This intern account has been deactivated." },
           { status: 403 }

@@ -89,7 +89,11 @@ export default function DashboardShell({ portalMode = "admin" }) {
   const meta = useAdminMeta();
   const theme = useAdminTheme();
 
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window === "undefined") return "overview";
+    const params = new URLSearchParams(window.location.search);
+    return params.get("tab") || "overview";
+  });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [toast, setToast] = useState("");
@@ -98,6 +102,20 @@ export default function DashboardShell({ portalMode = "admin" }) {
   const [invoicePrefill, setInvoicePrefill] = useState(null);
 
   const mounted = meta.loaded;
+
+  // Sync active tab with browser URL (?tab=...) so Back/Forward navigates tabs instead of leaving to login
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const next = params.get("tab") || "overview";
+      setActiveTab(next);
+      setSidebarOpen(false);
+      if (next !== "documents") setQuickDoc(null);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   // Hydrate authenticated session & live Supabase state on mount + periodic multi-device sync
   useEffect(() => {
@@ -199,20 +217,36 @@ export default function DashboardShell({ portalMode = "admin" }) {
     invoices: (db.invoices || []).filter((i) => i.status !== "Paid").length,
   };
 
+  const pushTabUrl = (tab) => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    const current = url.searchParams.get("tab") || "overview";
+    if (current === tab) return;
+    if (tab === "overview") {
+      url.searchParams.delete("tab");
+    } else {
+      url.searchParams.set("tab", tab);
+    }
+    window.history.pushState({ tab }, "", `${url.pathname}${url.search}${url.hash}`);
+  };
+
   const navigate = (tab) => {
     setActiveTab(tab);
     setSidebarOpen(false);
     if (tab !== "documents") setQuickDoc(null);
+    pushTabUrl(tab);
   };
 
   const handleQuickDoc = (type, person, roleType) => {
     setQuickDoc({ type, person, roleType, _ts: Date.now() });
     setActiveTab("documents");
+    pushTabUrl("documents");
   };
 
   const handleOpenChatGroup = (groupId) => {
     setActiveGroupId(groupId);
     setActiveTab("chat");
+    pushTabUrl("chat");
   };
 
   const handleLogout = async () => {
@@ -465,7 +499,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
                 notify={notify}
                 onCreateInvoice={(client) => {
                   setInvoicePrefill({ client, quotation: null, _ts: Date.now() });
-                  setActiveTab("invoices");
+                  navigate("invoices");
                 }}
               />
             )}
@@ -476,7 +510,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
                 notify={notify}
                 onConvertToInvoice={(quote) => {
                   setInvoicePrefill({ client: null, quotation: quote, _ts: Date.now() });
-                  setActiveTab("invoices");
+                  navigate("invoices");
                   notify(`Converted ${quote.quoteNo} into Invoice draft!`);
                 }}
               />

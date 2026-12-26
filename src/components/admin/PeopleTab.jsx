@@ -21,6 +21,9 @@ import {
   Check,
   Mail,
   MessageCircle,
+  Ban,
+  ShieldOff,
+  CheckCircle2,
 } from "lucide-react";
 import {
   ADMIN_MODULES,
@@ -228,6 +231,29 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
     notify(`${item.name} removed`);
   };
 
+  const setPersonStatus = (item, nextStatus) => {
+    updateAdminDB(
+      (prev) => ({
+        ...prev,
+        [key]: (prev[key] || []).map((p) =>
+          p.id === item.id
+            ? {
+                ...p,
+                status: nextStatus,
+                pendingApproval: nextStatus === "Pending Verification",
+              }
+            : p
+        ),
+      }),
+      {
+        actor: session?.name,
+        type: isIntern ? "Intern" : "Employee",
+        message: `Changed ${isIntern ? "intern" : "employee"} "${item.name}" status to ${nextStatus}.`,
+      }
+    );
+    notify(`${item.name} marked as ${nextStatus}`);
+  };
+
   const copyCreds = (item) => {
     const pwdText = item.password ? item.password : "(Set/Reset password in Edit)";
     const text = `SmartWebLens Login Credentials\nName: ${item.name}\nPortal: ${window.location.origin}/login\nLogin ID: ${item.loginId}\nPassword: ${pwdText}`;
@@ -385,8 +411,8 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
           </div>
           <div className="swld-tabs">
             {(isIntern
-              ? ["All", "Pending Verification", "Active", "Completed", "Dropped"]
-              : ["All", "Pending Verification", "Active", "Inactive"]
+              ? ["All", "Active", "Pending Verification", "Suspended", "Blocked", "Completed", "Dropped"]
+              : ["All", "Active", "Pending Verification", "Suspended", "Blocked", "Inactive"]
             ).map((st) => (
               <button
                 key={st}
@@ -492,7 +518,7 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                         className={`swld-badge ${
                           item.status === "Active"
                             ? "swld-badge-success"
-                            : item.status === "Pending Verification"
+                            : item.status === "Pending Verification" || item.status === "Suspended"
                             ? "swld-badge-warn"
                             : item.status === "Completed"
                             ? "swld-badge-teal"
@@ -504,6 +530,49 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                     </td>
                     <td>
                       <div className="swld-row-actions">
+                        {item.status === "Active" ? (
+                          <>
+                            <button
+                              type="button"
+                              className="swld-btn swld-btn-ghost swld-btn-sm"
+                              style={{ color: "#d97706" }}
+                              onClick={() => setPersonStatus(item, "Suspended")}
+                              title="Suspend account"
+                            >
+                              <Ban size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="swld-btn swld-btn-danger swld-btn-sm"
+                              onClick={() => setPersonStatus(item, "Blocked")}
+                              title="Block account"
+                            >
+                              <ShieldOff size={13} />
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="swld-btn swld-btn-ghost swld-btn-sm"
+                              style={{ color: "#059669" }}
+                              onClick={() => setPersonStatus(item, "Active")}
+                              title="Activate account"
+                            >
+                              <CheckCircle2 size={13} />
+                            </button>
+                            {item.status !== "Blocked" && (
+                              <button
+                                type="button"
+                                className="swld-btn swld-btn-danger swld-btn-sm"
+                                onClick={() => setPersonStatus(item, "Blocked")}
+                                title="Block account"
+                              >
+                                <ShieldOff size={13} />
+                              </button>
+                            )}
+                          </>
+                        )}
                         {canGenerateDocs && (
                           <>
                             <button
@@ -780,15 +849,19 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                   >
                     {isIntern ? (
                       <>
-                        <option>Pending Verification</option>
                         <option>Active</option>
+                        <option>Pending Verification</option>
+                        <option>Suspended</option>
+                        <option>Blocked</option>
                         <option>Completed</option>
                         <option>Dropped</option>
                       </>
                     ) : (
                       <>
-                        <option>Pending Verification</option>
                         <option>Active</option>
+                        <option>Pending Verification</option>
+                        <option>Suspended</option>
+                        <option>Blocked</option>
                         <option>Inactive</option>
                       </>
                     )}
@@ -887,7 +960,7 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                   Generate {isIntern ? "Intern" : "Employee"} Onboarding Link
                 </div>
                 <div style={{ fontSize: 12.5, color: "var(--d-muted)", marginTop: 2 }}>
-                  Each link is <strong>one-time use</strong> and expires after <strong>7 days</strong>. Submitted accounts stay in <strong>Pending Verification</strong> status (login remains blocked until you approve and set a password).
+                  Each link is <strong>one-time use</strong> and expires after <strong>7 days</strong>. Submitted accounts are automatically set to <strong>Active</strong> (you can set their password, adjust permissions, or suspend/block them anytime).
                 </div>
               </div>
               <button type="button" className="swld-icon-btn" onClick={() => setLinkModalOpen(false)}>
