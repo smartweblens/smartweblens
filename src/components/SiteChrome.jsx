@@ -11,7 +11,7 @@ const SERVICE_LINKS = [
   { href: "/software-development-company-patna", label: "Software Development" },
 ];
 
-export function SiteHeader({ active = "", onContactClick }) {
+export function SiteHeader({ active = "", onContactClick = undefined }) {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isServicesOpen, setIsServicesOpen] = useState(false);
 
