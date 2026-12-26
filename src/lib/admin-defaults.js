@@ -108,6 +108,16 @@ export const replaceClientCodeYear = (code, dateStr) => {
   return code;
 };
 
+export const formatInvoiceNo = (dateStr, seqNum = 1) => {
+  const year = extractYear(dateStr);
+  return `SWL/INV/${year}/${String(seqNum).padStart(3, "0")}`;
+};
+
+export const formatQuotationNo = (dateStr, seqNum = 1) => {
+  const year = extractYear(dateStr);
+  return `SWL/QTN/${year}/${String(seqNum).padStart(3, "0")}`;
+};
+
 export const EMPTY_ADMIN_STATE = {
   settings: {
     companyName: "SmartWebLens",
@@ -145,6 +155,8 @@ export const EMPTY_ADMIN_STATE = {
   tasks: [],
   clients: [],
   onboardingLinks: [],
+  invoices: [],
+  quotations: [],
   documents: [],
   activity: [],
 };

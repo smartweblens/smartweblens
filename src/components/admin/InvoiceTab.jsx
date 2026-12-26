@@ -1,0 +1,1564 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  CheckCircle2,
+  Download,
+  FilePlus2,
+  FileText,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
+import {
+  extractYear,
+  formatDate,
+  formatInvoiceNo,
+  todayISO,
+  uid,
+  updateAdminDB,
+} from "@/lib/admin-store";
+import { downloadElementAsPdf } from "@/lib/pdf-export";
+
+const A4_W = 794;
+const A4_H = 1123;
+
+const INVOICE_STATUSES = ["Unpaid", "Partial", "Paid", "Overdue"];
+const TAX_MODES = [
+  { id: "none", label: "No GST (Simple Invoice)" },
+  { id: "cgst_sgst", label: "CGST + SGST (9% + 9% = 18%)" },
+  { id: "igst", label: "IGST (18%)" },
+  { id: "custom", label: "Custom GST Rate (%)" },
+];
+
+const SERVICE_PRESETS = [
+  { description: "Website Design & Development", sac: "998314", rate: 15000 },
+  { description: "E-Commerce Website Setup & Payment Gateway", sac: "998314", rate: 25000 },
+  { description: "Mobile App Development (Android / iOS)", sac: "998314", rate: 45000 },
+  { description: "Logo Design & Brand Identity Kit", sac: "998391", rate: 5000 },
+  { description: "SEO & Monthly Maintenance", sac: "998313", rate: 8000 },
+  { description: "Domain, SSL & Cloud Hosting (1 Year)", sac: "998315", rate: 4500 },
+];
+
+const formatINR = (num) => {
+  const n = Number(num || 0);
+  return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
+
+const addDaysISO = (baseIso, days) => {
+  const d = baseIso ? new Date(`${baseIso}T00:00:00`) : new Date();
+  if (Number.isNaN(d.getTime())) return todayISO();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+// Indian numbering system amount-in-words (Crore, Lakh, Thousand, Hundred)
+function amountInWordsINR(amount) {
+  const n = Math.max(0, Math.round(Number(amount || 0)));
+  if (n === 0) return "Rupees Zero Only";
+
+  const ones = [
+    "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+    "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+    "Seventeen", "Eighteen", "Nineteen",
+  ];
+  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+
+  const twoDigits = (x) =>
+    x < 20 ? ones[x] : `${tens[Math.floor(x / 10)]}${x % 10 ? ` ${ones[x % 10]}` : ""}`;
+
+  const threeDigits = (x) => {
+    const h = Math.floor(x / 100);
+    const r = x % 100;
+    return `${h ? `${ones[h]} Hundred${r ? " " : ""}` : ""}${r ? twoDigits(r) : ""}`;
+  };
+
+  let rem = n;
+  const crore = Math.floor(rem / 10000000);
+  rem %= 10000000;
+  const lakh = Math.floor(rem / 100000);
+  rem %= 100000;
+  const thousand = Math.floor(rem / 1000);
+  rem %= 1000;
+
+  const parts = [];
+  if (crore) parts.push(`${twoDigits(crore)} Crore`);
+  if (lakh) parts.push(`${twoDigits(lakh)} Lakh`);
+  if (thousand) parts.push(`${twoDigits(thousand)} Thousand`);
+  if (rem) parts.push(threeDigits(rem));
+
+  return `Rupees ${parts.join(" ")} Only`;
+}
+
+const getNextInvoiceNo = (invoices = [], dateStr = todayISO()) => {
+  const year = extractYear(dateStr);
+  const regex = new RegExp(`^SWL/INV/${year}/(\\d+)$`, "i");
+  let max = 0;
+  for (const inv of invoices) {
+    const m = String(inv.invoiceNo || "").match(regex);
+    if (m) {
+      const n = Number(m[1]);
+      if (n > max) max = n;
+    }
+  }
+  return formatInvoiceNo(dateStr, max + 1);
+};
+
+const computeInvoiceTotals = (inv) => {
+  const items = Array.isArray(inv.items) ? inv.items : [];
+  const subtotal = items.reduce(
+    (sum, it) => sum + Number(it.qty || 0) * Number(it.rate || 0),
+    0
+  );
+  const discRaw = Number(inv.discountValue || 0);
+  const discount =
+    inv.discountType === "percent"
+      ? (subtotal * Math.min(100, Math.max(0, discRaw))) / 100
+      : Math.max(0, discRaw);
+  const taxable = Math.max(0, subtotal - discount);
+
+  let taxRate = 0;
+  if (inv.taxMode === "cgst_sgst" || inv.taxMode === "igst") taxRate = 18;
+  else if (inv.taxMode === "custom") taxRate = Math.max(0, Number(inv.customTaxRate || 0));
+
+  const taxAmount = (taxable * taxRate) / 100;
+  const cgst = inv.taxMode === "cgst_sgst" ? taxAmount / 2 : 0;
+  const sgst = inv.taxMode === "cgst_sgst" ? taxAmount / 2 : 0;
+  const igst = inv.taxMode === "igst" || inv.taxMode === "custom" ? taxAmount : 0;
+
+  const exactTotal = taxable + taxAmount;
+  const grandTotal = Math.round(exactTotal);
+  const roundOff = grandTotal - exactTotal;
+  const paid = Math.max(0, Number(inv.amountPaid || 0));
+  const balanceDue = Math.max(0, grandTotal - paid);
+
+  return {
+    subtotal,
+    discount,
+    taxable,
+    taxRate,
+    taxAmount,
+    cgst,
+    sgst,
+    igst,
+    roundOff,
+    grandTotal,
+    paid,
+    balanceDue,
+  };
+};
+
+const makeEmptyInvoice = (invoices = [], settings = {}, client = null, quotation = null) => {
+  const issueDate = todayISO();
+  if (quotation) {
+    return {
+      id: null,
+      invoiceNo: getNextInvoiceNo(invoices, issueDate),
+      issueDate,
+      dueDate: addDaysISO(issueDate, 7),
+      placeOfSupply: "Bihar (10)",
+      companyGstin: settings?.companyGstin || "",
+      clientIdRef: quotation.clientIdRef || "",
+      clientName: quotation.clientName || "",
+      contactPerson: quotation.contactPerson || "",
+      clientPhone: quotation.clientPhone || "",
+      clientEmail: quotation.clientEmail || "",
+      clientAddress: quotation.clientAddress || "",
+      clientGstin: "",
+      projectRef: quotation.projectTitle || "",
+      taxMode:
+        quotation.taxMode === "gst_18"
+          ? "cgst_sgst"
+          : quotation.taxMode === "custom"
+          ? "custom"
+          : "none",
+      customTaxRate: Number(quotation.customTaxRate || 18),
+      discountType: quotation.discountType || "flat",
+      discountValue: Number(quotation.discountValue || 0),
+      amountPaid: 0,
+      status: "Unpaid",
+      items: (quotation.items || []).map((it) => ({
+        id: uid("itm"),
+        description: it.description || "",
+        sac: "998314",
+        qty: Number(it.qty || 1),
+        rate: Number(it.rate || 0),
+      })),
+      bankAccountName: settings?.companyName || "SmartWebLens",
+      bankName: "",
+      bankAccountNo: "",
+      bankIfsc: "",
+      upiId: "",
+      terms:
+        "1. Payment is due within 7 days of the invoice date.\n2. Please mention the Invoice Number in payment reference.\n3. Post-delivery support is provided as per the agreed project scope.",
+      notes: `Converted from Quotation ${quotation.quoteNo || ""}. Thank you for choosing SmartWebLens!`,
+    };
+  }
+  const baseItems = client
+    ? [
+        {
+          id: uid("itm"),
+          description: client.projectName
+            ? `${client.projectName} (${client.projectType || "IT Services"})`
+            : client.projectType || "Website Design & Development",
+          sac: "998314",
+          qty: 1,
+          rate: 15000,
+        },
+      ]
+    : [
+        {
+          id: uid("itm"),
+          description: "Website Design & Development",
+          sac: "998314",
+          qty: 1,
+          rate: 15000,
+        },
+      ];
+
+  return {
+    id: null,
+    invoiceNo: getNextInvoiceNo(invoices, issueDate),
+    issueDate,
+    dueDate: addDaysISO(issueDate, 7),
+    placeOfSupply: "Bihar (10)",
+    companyGstin: settings?.companyGstin || "",
+    clientIdRef: client?.clientId && client.clientId !== "PENDING" ? client.clientId : "",
+    clientName: client?.companyName || "",
+    contactPerson: client?.contactName || "",
+    clientPhone: client?.contactPhone || "",
+    clientEmail: client?.contactEmail || "",
+    clientAddress: client?.address || "",
+    clientGstin: client?.gstNumber || "",
+    projectRef: client?.projectName || client?.projectType || "",
+    taxMode: "none",
+    customTaxRate: 18,
+    discountType: "flat",
+    discountValue: 0,
+    amountPaid: 0,
+    status: "Unpaid",
+    items: baseItems,
+    bankAccountName: settings?.companyName || "SmartWebLens",
+    bankName: "",
+    bankAccountNo: "",
+    bankIfsc: "",
+    upiId: "",
+    terms:
+      "1. Payment is due within 7 days of the invoice date.\n2. Please mention the Invoice Number in payment reference.\n3. Post-delivery support is provided as per the agreed project scope.",
+    notes: "Thank you for choosing SmartWebLens. We appreciate your business!",
+  };
+};
+
+// Renders the invoice at exact A4 portrait (794x1123) and scales cleanly for live preview
+function ScaledA4Frame({ children }) {
+  const outerRef = useRef(null);
+  const [scale, setScale] = useState(0.62);
+
+  useEffect(() => {
+    const el = outerRef.current;
+    if (!el) return;
+    const raf = requestAnimationFrame(() => {
+      const w = el.clientWidth;
+      if (w > 0) setScale(Math.min(1, w / A4_W));
+    });
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect?.width || el.clientWidth;
+      if (w > 0) setScale(Math.min(1, w / A4_W));
+    });
+    ro.observe(el);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, []);
+
+  return (
+    <div
+      ref={outerRef}
+      className="swld-a4-scale-outer"
+      style={{
+        position: "relative",
+        width: "100%",
+        height: Math.round(A4_H * scale),
+        overflow: "hidden",
+        background: "#ffffff",
+      }}
+    >
+      <div
+        className="swld-a4-scale-inner"
+        style={{
+          width: A4_W,
+          height: A4_H,
+          transform: `scale(${scale})`,
+          transformOrigin: "top left",
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function InvoiceA4Sheet({ inv, settings }) {
+  const s = settings || {};
+  const t = computeInvoiceTotals(inv);
+  const isGst = inv.taxMode !== "none";
+  const docTitle = isGst ? "TAX INVOICE" : "INVOICE";
+  const upiAmount = t.balanceDue > 0 ? t.balanceDue.toFixed(2) : t.grandTotal.toFixed(2);
+  const upiUri = inv.upiId
+    ? `upi://pay?pa=${encodeURIComponent(inv.upiId.trim())}&pn=${encodeURIComponent(
+        s.companyName || "SmartWebLens"
+      )}&am=${encodeURIComponent(upiAmount)}&tn=${encodeURIComponent(
+        inv.invoiceNo || "Invoice"
+      )}&cu=INR`
+    : "";
+
+  const statusColors = {
+    Paid: { bg: "#ecfdf5", text: "#047857", border: "#6ee7b7" },
+    Partial: { bg: "#fffbeb", text: "#b45309", border: "#fcd34d" },
+    Overdue: { bg: "#fef2f2", text: "#b91c1c", border: "#fca5a5" },
+    Unpaid: { bg: "#f1f5f9", text: "#334155", border: "#cbd5e1" },
+  };
+  const st = statusColors[inv.status] || statusColors.Unpaid;
+
+  return (
+    <ScaledA4Frame>
+      <div
+        style={{
+          width: A4_W,
+          height: A4_H,
+          background: "#ffffff",
+          color: "#0f172a",
+          fontFamily: "var(--font-body), Inter, Arial, sans-serif",
+          boxSizing: "border-box",
+          display: "flex",
+          flexDirection: "column",
+          position: "relative",
+          overflow: "hidden",
+        }}
+      >
+        {/* Top Accent Strip */}
+        <div
+          style={{
+            height: 8,
+            background: "linear-gradient(90deg, #075b62 0%, #009f91 65%, #2dd4bf 100%)",
+          }}
+        />
+
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            flexDirection: "column",
+            padding: "30px 38px 26px",
+            boxSizing: "border-box",
+          }}
+        >
+          {/* Header Row */}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "flex-start",
+              gap: 20,
+              paddingBottom: 18,
+              borderBottom: "2px solid #075b62",
+            }}
+          >
+            <div style={{ maxWidth: 380 }}>
+              <img
+                src="/swl2.PNG?v=3"
+                alt={s.companyName || "SmartWebLens"}
+                style={{
+                  height: 54,
+                  width: "auto",
+                  objectFit: "contain",
+                  display: "block",
+                  marginBottom: 8,
+                  mixBlendMode: "multiply",
+                }}
+              />
+              <div style={{ fontSize: 11.5, color: "#475569", lineHeight: 1.55 }}>
+                <div style={{ fontWeight: 700, color: "#0f172a", fontSize: 12.5 }}>
+                  {s.companyName || "SmartWebLens"}
+                </div>
+                <div>{s.address || "Fraser Road Area, Patna, Bihar 800001, India"}</div>
+                <div>
+                  {s.email || "info@smartweblens.in"} · {s.phone || "+91 70701 74487"}
+                </div>
+                <div>{s.website || "www.smartweblens.in"}</div>
+                {inv.companyGstin && (
+                  <div style={{ marginTop: 3, fontWeight: 700, color: "#075b62", fontFamily: "ui-monospace, monospace" }}>
+                    GSTIN: {inv.companyGstin}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div style={{ textAlign: "right", minWidth: 240 }}>
+              <div
+                style={{
+                  fontSize: 28,
+                  fontWeight: 900,
+                  letterSpacing: "0.06em",
+                  color: "#075b62",
+                  lineHeight: 1,
+                  marginBottom: 8,
+                }}
+              >
+                {docTitle}
+              </div>
+              <div
+                style={{
+                  display: "inline-block",
+                  padding: "3px 12px",
+                  borderRadius: 9999,
+                  fontSize: 10.5,
+                  fontWeight: 800,
+                  letterSpacing: "0.08em",
+                  textTransform: "uppercase",
+                  background: st.bg,
+                  color: st.text,
+                  border: `1px solid ${st.border}`,
+                  marginBottom: 10,
+                }}
+              >
+                {inv.status}
+              </div>
+              <table style={{ marginLeft: "auto", fontSize: 11.5, borderCollapse: "collapse" }}>
+                <tbody>
+                  <tr>
+                    <td style={{ color: "#64748b", padding: "2px 10px 2px 0", textAlign: "right" }}>Invoice No:</td>
+                    <td style={{ fontWeight: 800, fontFamily: "ui-monospace, monospace", color: "#0f172a" }}>
+                      {inv.invoiceNo}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style={{ color: "#64748b", padding: "2px 10px 2px 0", textAlign: "right" }}>Invoice Date:</td>
+                    <td style={{ fontWeight: 700 }}>{formatDate(inv.issueDate)}</td>
+                  </tr>
+                  <tr>
+                    <td style={{ color: "#64748b", padding: "2px 10px 2px 0", textAlign: "right" }}>Due Date:</td>
+                    <td style={{ fontWeight: 700 }}>{formatDate(inv.dueDate)}</td>
+                  </tr>
+                  {inv.placeOfSupply && (
+                    <tr>
+                      <td style={{ color: "#64748b", padding: "2px 10px 2px 0", textAlign: "right" }}>Place of Supply:</td>
+                      <td style={{ fontWeight: 600 }}>{inv.placeOfSupply}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Bill To + Project Summary Row */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1.35fr 1fr",
+              gap: 18,
+              margin: "18px 0",
+              padding: "14px 16px",
+              borderRadius: 10,
+              background: "#f8fbfc",
+              border: "1px solid #e2e8f0",
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", color: "#075b62", marginBottom: 5 }}>
+                Billed To
+              </div>
+              <div style={{ fontSize: 14.5, fontWeight: 800, color: "#0f172a" }}>
+                {inv.clientName || "Client / Company Name"}
+              </div>
+              <div style={{ fontSize: 11.5, color: "#475569", lineHeight: 1.55, marginTop: 2 }}>
+                {inv.contactPerson && <div>Attn: {inv.contactPerson}</div>}
+                {inv.clientAddress && <div>{inv.clientAddress}</div>}
+                {(inv.clientPhone || inv.clientEmail) && (
+                  <div>{[inv.clientPhone, inv.clientEmail].filter(Boolean).join(" · ")}</div>
+                )}
+                {inv.clientGstin && (
+                  <div style={{ fontWeight: 700, color: "#0f172a", fontFamily: "ui-monospace, monospace", marginTop: 2 }}>
+                    GSTIN: {inv.clientGstin}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div style={{ borderLeft: "1px solid #cbd5e1", paddingLeft: 16 }}>
+              <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", color: "#075b62", marginBottom: 5 }}>
+                Project Reference
+              </div>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: "#0f172a", marginBottom: 4 }}>
+                {inv.projectRef || "Digital Services"}
+              </div>
+              {inv.clientIdRef && (
+                <div style={{ fontSize: 11.5, color: "#475569" }}>
+                  Client ID:{" "}
+                  <strong style={{ fontFamily: "ui-monospace, monospace", color: "#0f172a" }}>
+                    {inv.clientIdRef}
+                  </strong>
+                </div>
+              )}
+              {isGst && (
+                <div style={{ fontSize: 11, color: "#64748b", marginTop: 6 }}>
+                  Reverse Charge (RCM): <strong style={{ color: "#0f172a" }}>No</strong>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Line Items Table */}
+          <table
+            style={{
+              width: "100%",
+              borderCollapse: "collapse",
+              fontSize: 11.8,
+              marginBottom: 16,
+            }}
+          >
+            <thead>
+              <tr style={{ background: "#075b62", color: "#ffffff" }}>
+                <th style={{ padding: "10px 10px", textAlign: "center", width: 40, fontSize: 10.5, letterSpacing: "0.05em" }}>#</th>
+                <th style={{ padding: "10px 12px", textAlign: "left", fontSize: 10.5, letterSpacing: "0.05em" }}>DESCRIPTION OF SERVICES</th>
+                <th style={{ padding: "10px 10px", textAlign: "center", width: 84, fontSize: 10.5, letterSpacing: "0.05em" }}>SAC</th>
+                <th style={{ padding: "10px 10px", textAlign: "center", width: 58, fontSize: 10.5, letterSpacing: "0.05em" }}>QTY</th>
+                <th style={{ padding: "10px 12px", textAlign: "right", width: 110, fontSize: 10.5, letterSpacing: "0.05em" }}>RATE (₹)</th>
+                <th style={{ padding: "10px 12px", textAlign: "right", width: 120, fontSize: 10.5, letterSpacing: "0.05em" }}>AMOUNT (₹)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(inv.items || []).map((it, idx) => {
+                const lineTotal = Number(it.qty || 0) * Number(it.rate || 0);
+                return (
+                  <tr
+                    key={it.id || idx}
+                    style={{
+                      background: idx % 2 === 1 ? "#f8fafc" : "#ffffff",
+                      borderBottom: "1px solid #e2e8f0",
+                    }}
+                  >
+                    <td style={{ padding: "10px 10px", textAlign: "center", color: "#64748b", fontWeight: 600 }}>
+                      {idx + 1}
+                    </td>
+                    <td style={{ padding: "10px 12px", color: "#0f172a", fontWeight: 600, whiteSpace: "pre-wrap" }}>
+                      {it.description || "Service Item"}
+                    </td>
+                    <td style={{ padding: "10px 10px", textAlign: "center", fontFamily: "ui-monospace, monospace", color: "#475569", fontSize: 11 }}>
+                      {it.sac || "998314"}
+                    </td>
+                    <td style={{ padding: "10px 10px", textAlign: "center", color: "#334155" }}>
+                      {Number(it.qty || 0)}
+                    </td>
+                    <td style={{ padding: "10px 12px", textAlign: "right", color: "#334155" }}>
+                      {Number(it.rate || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                    <td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 700, color: "#0f172a" }}>
+                      {lineTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+
+          {/* Totals + Amount in Words */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1.15fr 1fr",
+              gap: 20,
+              alignItems: "start",
+              marginBottom: 18,
+            }}
+          >
+            <div
+              style={{
+                padding: "12px 14px",
+                borderRadius: 10,
+                background: "#f0f9f8",
+                border: "1px solid #cceae6",
+              }}
+            >
+              <div style={{ fontSize: 9.8, fontWeight: 800, letterSpacing: "0.09em", textTransform: "uppercase", color: "#075b62", marginBottom: 4 }}>
+                Total Amount in Words
+              </div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: "#0f172a", lineHeight: 1.45 }}>
+                {amountInWordsINR(t.grandTotal)}
+              </div>
+            </div>
+
+            <div style={{ fontSize: 11.8 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 6px", color: "#475569" }}>
+                <span>Subtotal</span>
+                <span style={{ fontWeight: 600, color: "#0f172a" }}>{formatINR(t.subtotal)}</span>
+              </div>
+              {t.discount > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 6px", color: "#059669" }}>
+                  <span>Discount{inv.discountType === "percent" ? ` (${inv.discountValue}%)` : ""}</span>
+                  <span style={{ fontWeight: 600 }}>- {formatINR(t.discount)}</span>
+                </div>
+              )}
+              {isGst && (
+                <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 6px", borderTop: "1px solid #e2e8f0", marginTop: 2, color: "#475569" }}>
+                  <span>Taxable Value</span>
+                  <span style={{ fontWeight: 600, color: "#0f172a" }}>{formatINR(t.taxable)}</span>
+                </div>
+              )}
+              {inv.taxMode === "cgst_sgst" && (
+                <>
+                  <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 6px", color: "#475569" }}>
+                    <span>CGST @ 9%</span>
+                    <span>{formatINR(t.cgst)}</span>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 6px", color: "#475569" }}>
+                    <span>SGST @ 9%</span>
+                    <span>{formatINR(t.sgst)}</span>
+                  </div>
+                </>
+              )}
+              {(inv.taxMode === "igst" || inv.taxMode === "custom") && t.taxRate > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 6px", color: "#475569" }}>
+                  <span>{inv.taxMode === "igst" ? "IGST @ 18%" : `GST @ ${t.taxRate}%`}</span>
+                  <span>{formatINR(t.igst)}</span>
+                </div>
+              )}
+              {Math.abs(t.roundOff) > 0.001 && (
+                <div style={{ display: "flex", justifyContent: "space-between", padding: "3px 6px", color: "#64748b", fontSize: 11 }}>
+                  <span>Round Off</span>
+                  <span>{t.roundOff >= 0 ? "+" : ""}{t.roundOff.toFixed(2)}</span>
+                </div>
+              )}
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "9px 12px",
+                  marginTop: 6,
+                  borderRadius: 8,
+                  background: "#075b62",
+                  color: "#ffffff",
+                  fontSize: 14,
+                  fontWeight: 800,
+                }}
+              >
+                <span>Grand Total</span>
+                <span>{formatINR(t.grandTotal)}</span>
+              </div>
+              {t.paid > 0 && (
+                <>
+                  <div style={{ display: "flex", justifyContent: "space-between", padding: "5px 6px 2px", color: "#059669", fontWeight: 700, fontSize: 11.5 }}>
+                    <span>Amount Paid / Advance</span>
+                    <span>- {formatINR(t.paid)}</span>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 6px", borderTop: "1px dashed #cbd5e1", color: t.balanceDue > 0 ? "#b91c1c" : "#047857", fontWeight: 800, fontSize: 12.5 }}>
+                    <span>Balance Due</span>
+                    <span>{formatINR(t.balanceDue)}</span>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Push payment + signature cleanly toward bottom of A4 */}
+          <div style={{ marginTop: "auto" }}>
+            {/* Bank Details + UPI QR */}
+            {(inv.bankAccountNo || inv.bankName || upiUri) && (
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 16,
+                  padding: "13px 16px",
+                  borderRadius: 10,
+                  border: "1px solid #cbd5e1",
+                  background: "#f8fafc",
+                  marginBottom: 16,
+                }}
+              >
+                <div style={{ fontSize: 11.2, color: "#334155", lineHeight: 1.6 }}>
+                  <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.09em", textTransform: "uppercase", color: "#075b62", marginBottom: 4 }}>
+                    Payment / Bank Details
+                  </div>
+                  {inv.bankAccountName && (
+                    <div>Account Name: <strong style={{ color: "#0f172a" }}>{inv.bankAccountName}</strong></div>
+                  )}
+                  {inv.bankName && (
+                    <div>Bank: <strong style={{ color: "#0f172a" }}>{inv.bankName}</strong></div>
+                  )}
+                  {inv.bankAccountNo && (
+                    <div>
+                      A/C No: <strong style={{ fontFamily: "ui-monospace, monospace", color: "#0f172a" }}>{inv.bankAccountNo}</strong>
+                      {inv.bankIfsc ? (
+                        <>
+                          {" "}· IFSC: <strong style={{ fontFamily: "ui-monospace, monospace", color: "#0f172a" }}>{inv.bankIfsc}</strong>
+                        </>
+                      ) : null}
+                    </div>
+                  )}
+                  {inv.upiId && (
+                    <div>
+                      UPI ID: <strong style={{ fontFamily: "ui-monospace, monospace", color: "#075b62" }}>{inv.upiId}</strong>
+                    </div>
+                  )}
+                </div>
+
+                {upiUri && (
+                  <div style={{ textAlign: "center", flexShrink: 0 }}>
+                    <div
+                      style={{
+                        display: "inline-flex",
+                        padding: 6,
+                        background: "#ffffff",
+                        border: "1px solid #cbd5e1",
+                        borderRadius: 8,
+                      }}
+                    >
+                      <QRCodeSVG value={upiUri} size={76} level="M" includeMargin={false} />
+                    </div>
+                    <div style={{ fontSize: 9.5, fontWeight: 700, color: "#475569", marginTop: 3 }}>
+                      Scan to Pay {formatINR(upiAmount)}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Terms + Signatory */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-end",
+                gap: 24,
+                paddingTop: 14,
+                borderTop: "1px solid #e2e8f0",
+              }}
+            >
+              <div style={{ flex: 1, fontSize: 10.5, color: "#64748b", lineHeight: 1.55 }}>
+                {inv.terms && (
+                  <>
+                    <div style={{ fontSize: 10, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.08em", color: "#075b62", marginBottom: 3 }}>
+                      Terms &amp; Conditions
+                    </div>
+                    <div style={{ whiteSpace: "pre-wrap" }}>{inv.terms}</div>
+                  </>
+                )}
+                {inv.notes && (
+                  <div style={{ marginTop: 6, fontStyle: "italic", color: "#475569" }}>
+                    {inv.notes}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ width: 210, textAlign: "center", flexShrink: 0 }}>
+                <div style={{ fontSize: 10, color: "#64748b", marginBottom: 4 }}>
+                  For <strong>{s.companyName || "SmartWebLens"}</strong>
+                </div>
+                <div
+                  style={{
+                    height: 50,
+                    display: "flex",
+                    alignItems: "flex-end",
+                    justifyContent: "center",
+                    marginBottom: 4,
+                  }}
+                >
+                  {s.signatorySignature ? (
+                    <img
+                      src={s.signatorySignature}
+                      alt={s.signatoryName || "Authorized Signatory"}
+                      style={{
+                        maxHeight: 48,
+                        maxWidth: 165,
+                        objectFit: "contain",
+                        display: "block",
+                        mixBlendMode: "multiply",
+                      }}
+                    />
+                  ) : (
+                    <div style={{ fontFamily: "Georgia, serif", fontStyle: "italic", fontSize: 19, color: "#0b245b", fontWeight: 700 }}>
+                      {s.signatoryName || s.companyName || "SmartWebLens"}
+                    </div>
+                  )}
+                </div>
+                <div style={{ borderTop: "1.5px solid #475569", paddingTop: 5 }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 800, color: "#0f172a" }}>
+                    {s.signatoryName || "DIRECTOR"}
+                  </div>
+                  <div style={{ fontSize: 10, color: "#64748b" }}>
+                    Authorized Signatory
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div
+              style={{
+                marginTop: 14,
+                textAlign: "center",
+                fontSize: 9.8,
+                color: "#94a3b8",
+                letterSpacing: "0.02em",
+              }}
+            >
+              This is a computer-generated invoice and does not require a physical stamp. · {s.website || "www.smartweblens.in"}
+            </div>
+          </div>
+        </div>
+      </div>
+    </ScaledA4Frame>
+  );
+}
+
+export default function InvoiceTab({ db, session, notify, initialClient = null, initialQuotation = null }) {
+  const invoices = useMemo(() => db.invoices || [], [db.invoices]);
+  const clients = useMemo(() => db.clients || [], [db.clients]);
+
+  const [form, setForm] = useState(() =>
+    makeEmptyInvoice(invoices, db.settings, initialClient, initialQuotation)
+  );
+  const [downloading, setDownloading] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const previewRef = useRef(null);
+
+  const totals = useMemo(() => computeInvoiceTotals(form), [form]);
+
+  const summary = useMemo(() => {
+    let totalInvoiced = 0;
+    let totalCollected = 0;
+    for (const inv of invoices) {
+      const t = computeInvoiceTotals(inv);
+      totalInvoiced += t.grandTotal;
+      totalCollected += inv.status === "Paid" ? t.grandTotal : Math.min(t.grandTotal, t.paid);
+    }
+    return {
+      count: invoices.length,
+      totalInvoiced,
+      totalCollected,
+      pendingDue: Math.max(0, totalInvoiced - totalCollected),
+    };
+  }, [invoices]);
+
+  const filteredInvoices = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return invoices.filter((inv) => {
+      if (statusFilter !== "All" && inv.status !== statusFilter) return false;
+      if (!q) return true;
+      return [inv.invoiceNo, inv.clientName, inv.contactPerson, inv.projectRef, inv.clientIdRef]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [invoices, search, statusFilter]);
+
+  const applyClient = (clientId) => {
+    const found = clients.find((c) => c.id === clientId);
+    if (!found) return;
+    setForm((prev) => ({
+      ...prev,
+      clientIdRef: found.clientId && found.clientId !== "PENDING" ? found.clientId : "",
+      clientName: found.companyName || "",
+      contactPerson: found.contactName || "",
+      clientPhone: found.contactPhone || "",
+      clientEmail: found.contactEmail || "",
+      clientAddress: found.address || "",
+      clientGstin: found.gstNumber || "",
+      projectRef: found.projectName || found.projectType || "",
+      items: prev.id
+        ? prev.items
+        : [
+            {
+              id: uid("itm"),
+              description: found.projectName
+                ? `${found.projectName} (${found.projectType || "IT Services"})`
+                : found.projectType || "Website Design & Development",
+              sac: "998314",
+              qty: 1,
+              rate: prev.items?.[0]?.rate || 15000,
+            },
+          ],
+    }));
+    notify(`Loaded client: ${found.companyName}`);
+  };
+
+  const updateItem = (idx, patch) => {
+    setForm((prev) => ({
+      ...prev,
+      items: prev.items.map((it, i) => (i === idx ? { ...it, ...patch } : it)),
+    }));
+  };
+
+  const addItem = (preset = null) => {
+    setForm((prev) => ({
+      ...prev,
+      items: [
+        ...prev.items,
+        preset
+          ? { id: uid("itm"), description: preset.description, sac: preset.sac, qty: 1, rate: preset.rate }
+          : { id: uid("itm"), description: "", sac: "998314", qty: 1, rate: 0 },
+      ],
+    }));
+  };
+
+  const removeItem = (idx) => {
+    setForm((prev) => ({
+      ...prev,
+      items: prev.items.length > 1 ? prev.items.filter((_, i) => i !== idx) : prev.items,
+    }));
+  };
+
+  const handleSave = () => {
+    if (!form.clientName.trim()) {
+      notify("Please enter a Client / Company Name first");
+      return;
+    }
+    const isEdit = Boolean(form.id);
+    const t = computeInvoiceTotals(form);
+    const autoStatus =
+      t.paid >= t.grandTotal && t.grandTotal > 0
+        ? "Paid"
+        : t.paid > 0 && form.status === "Unpaid"
+        ? "Partial"
+        : form.status;
+
+    const record = {
+      ...form,
+      id: form.id || uid("inv"),
+      invoiceNo: form.invoiceNo.trim().toUpperCase() || getNextInvoiceNo(invoices, form.issueDate),
+      status: autoStatus,
+      grandTotal: t.grandTotal,
+      updatedAt: new Date().toISOString(),
+      createdAt: form.createdAt || new Date().toISOString(),
+    };
+
+    updateAdminDB(
+      (prev) => ({
+        ...prev,
+        invoices: isEdit
+          ? (prev.invoices || []).map((x) => (x.id === record.id ? record : x))
+          : [record, ...(prev.invoices || [])],
+      }),
+      {
+        actor: session?.name,
+        type: "Invoice",
+        message: `${isEdit ? "Updated" : "Generated"} invoice ${record.invoiceNo} for ${record.clientName} (${formatINR(record.grandTotal)}).`,
+      }
+    );
+    setForm(record);
+    notify(isEdit ? `Updated ${record.invoiceNo}` : `Saved invoice ${record.invoiceNo}`);
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!previewRef.current) return;
+    setDownloading(true);
+    try {
+      const saved = await downloadElementAsPdf(previewRef.current, {
+        filename: `SmartWebLens-Invoice-${form.invoiceNo || "Draft"}.pdf`,
+        orientation: "portrait",
+        marginMm: 0,
+        captureWidth: A4_W,
+        captureHeight: A4_H,
+      });
+      notify(`Downloaded ${saved}`);
+    } catch (err) {
+      notify(err?.message || "Failed to generate PDF");
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const markPaid = (inv) => {
+    const t = computeInvoiceTotals(inv);
+    updateAdminDB(
+      (prev) => ({
+        ...prev,
+        invoices: (prev.invoices || []).map((x) =>
+          x.id === inv.id
+            ? { ...x, status: "Paid", amountPaid: t.grandTotal, updatedAt: new Date().toISOString() }
+            : x
+        ),
+      }),
+      {
+        actor: session?.name,
+        type: "Invoice",
+        message: `Marked invoice ${inv.invoiceNo} (${inv.clientName}) as Paid.`,
+      }
+    );
+    if (form.id === inv.id) {
+      setForm((prev) => ({ ...prev, status: "Paid", amountPaid: t.grandTotal }));
+    }
+    notify(`Marked ${inv.invoiceNo} as Paid`);
+  };
+
+  const deleteInvoice = (inv) => {
+    updateAdminDB((prev) => ({
+      ...prev,
+      invoices: (prev.invoices || []).filter((x) => x.id !== inv.id),
+    }));
+    if (form.id === inv.id) {
+      setForm(makeEmptyInvoice(invoices.filter((x) => x.id !== inv.id), db.settings));
+    }
+    notify("Invoice deleted");
+  };
+
+  const statusBadge = (s) => {
+    if (s === "Paid") return "swld-badge-success";
+    if (s === "Partial") return "swld-badge-warn";
+    if (s === "Overdue") return "swld-badge-danger";
+    return "swld-badge-neutral";
+  };
+
+  return (
+    <div>
+      {/* KPI Strip */}
+      <div className="swld-kpi-grid" style={{ marginBottom: 16 }}>
+        <div className="swld-kpi">
+          <div>
+            <div className="swld-kpi-label">Total Invoices</div>
+            <div className="swld-kpi-value">{summary.count}</div>
+          </div>
+          <div className="swld-kpi-icon"><FileText size={20} /></div>
+        </div>
+        <div className="swld-kpi">
+          <div>
+            <div className="swld-kpi-label">Total Billed</div>
+            <div className="swld-kpi-value" style={{ fontSize: 21 }}>{formatINR(summary.totalInvoiced)}</div>
+          </div>
+          <div className="swld-kpi-icon"><FilePlus2 size={20} /></div>
+        </div>
+        <div className="swld-kpi">
+          <div>
+            <div className="swld-kpi-label">Collected</div>
+            <div className="swld-kpi-value" style={{ fontSize: 21, color: "var(--d-success)" }}>
+              {formatINR(summary.totalCollected)}
+            </div>
+          </div>
+          <div className="swld-kpi-icon" style={{ background: "var(--d-success-soft)", color: "var(--d-success)" }}>
+            <CheckCircle2 size={20} />
+          </div>
+        </div>
+        <div className="swld-kpi">
+          <div>
+            <div className="swld-kpi-label">Pending Due</div>
+            <div className="swld-kpi-value" style={{ fontSize: 21, color: "var(--d-warn)" }}>
+              {formatINR(summary.pendingDue)}
+            </div>
+          </div>
+          <div className="swld-kpi-icon" style={{ background: "var(--d-warn-soft)", color: "var(--d-warn)" }}>
+            <Download size={20} />
+          </div>
+        </div>
+      </div>
+
+      {/* Form + Live A4 Preview */}
+      <div className="swld-grid-split" style={{ marginBottom: 20 }}>
+        {/* Left: Invoice Builder Form */}
+        <div className="swld-card">
+          <div className="swld-card-head">
+            <div>
+              <div className="swld-card-title">A4 Invoice Generator</div>
+              <div className="swld-card-sub">
+                GST-ready Indian agency format with UPI QR &amp; direct PDF download.
+              </div>
+            </div>
+            <button
+              type="button"
+              className="swld-btn swld-btn-ghost swld-btn-sm"
+              onClick={() => setForm(makeEmptyInvoice(invoices, db.settings))}
+            >
+              <Plus size={13} /> New Blank
+            </button>
+          </div>
+
+          <div className="swld-form-grid" style={{ marginBottom: 14 }}>
+            <div className="swld-field swld-col-span-2">
+              <label className="swld-label">Auto-Fill from Saved Client</label>
+              <select className="swld-select" defaultValue="" onChange={(e) => applyClient(e.target.value)}>
+                <option value="">Select a client from Archive...</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.clientId} — {c.companyName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="swld-field">
+              <label className="swld-label">Invoice Number</label>
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  className="swld-input"
+                  style={{ fontFamily: "ui-monospace, monospace" }}
+                  value={form.invoiceNo}
+                  onChange={(e) => setForm({ ...form, invoiceNo: e.target.value })}
+                />
+                <button
+                  type="button"
+                  className="swld-btn swld-btn-ghost swld-btn-sm"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      invoiceNo: getNextInvoiceNo(invoices, prev.issueDate),
+                    }))
+                  }
+                  title="Generate next number"
+                >
+                  <RefreshCw size={14} />
+                </button>
+              </div>
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Payment Status</label>
+              <select
+                className="swld-select"
+                value={form.status}
+                onChange={(e) => setForm({ ...form, status: e.target.value })}
+              >
+                {INVOICE_STATUSES.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="swld-field">
+              <label className="swld-label">Invoice Date</label>
+              <input
+                className="swld-input"
+                type="date"
+                value={form.issueDate}
+                onChange={(e) => setForm({ ...form, issueDate: e.target.value })}
+              />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Due Date</label>
+              <input
+                className="swld-input"
+                type="date"
+                value={form.dueDate}
+                onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+              />
+            </div>
+
+            <div className="swld-field">
+              <label className="swld-label">Client / Company Name *</label>
+              <input
+                className="swld-input"
+                placeholder="e.g. Acme Retail Pvt Ltd"
+                value={form.clientName}
+                onChange={(e) => setForm({ ...form, clientName: e.target.value })}
+              />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Project Name / Reference</label>
+              <input
+                className="swld-input"
+                placeholder="e.g. E-commerce Website"
+                value={form.projectRef}
+                onChange={(e) => setForm({ ...form, projectRef: e.target.value })}
+              />
+            </div>
+
+            <div className="swld-field">
+              <label className="swld-label">Contact Person</label>
+              <input
+                className="swld-input"
+                value={form.contactPerson}
+                onChange={(e) => setForm({ ...form, contactPerson: e.target.value })}
+              />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Client Phone</label>
+              <input
+                className="swld-input"
+                value={form.clientPhone}
+                onChange={(e) => setForm({ ...form, clientPhone: e.target.value })}
+              />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Client Email</label>
+              <input
+                className="swld-input"
+                value={form.clientEmail}
+                onChange={(e) => setForm({ ...form, clientEmail: e.target.value })}
+              />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Client GSTIN (Optional)</label>
+              <input
+                className="swld-input"
+                style={{ textTransform: "uppercase" }}
+                placeholder="10AAAAA0000A1Z5"
+                value={form.clientGstin}
+                onChange={(e) => setForm({ ...form, clientGstin: e.target.value })}
+              />
+            </div>
+            <div className="swld-field swld-col-span-2">
+              <label className="swld-label">Client Billing Address</label>
+              <input
+                className="swld-input"
+                placeholder="Full address with city, state, pincode"
+                value={form.clientAddress}
+                onChange={(e) => setForm({ ...form, clientAddress: e.target.value })}
+              />
+            </div>
+          </div>
+
+          {/* Line Items */}
+          <div style={{ borderTop: "1px solid var(--d-border)", paddingTop: 14, marginBottom: 14 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 6 }}>
+              <label className="swld-label" style={{ margin: 0 }}>Work / Service Line Items</label>
+              <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" onClick={() => addItem()}>
+                <Plus size={13} /> Add Item
+              </button>
+            </div>
+
+            <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 10 }}>
+              {SERVICE_PRESETS.map((p) => (
+                <button
+                  key={p.description}
+                  type="button"
+                  onClick={() => addItem(p)}
+                  className="swld-badge swld-badge-neutral"
+                  style={{ cursor: "pointer", border: "1px solid var(--d-border)" }}
+                >
+                  + {p.description.split(" ").slice(0, 2).join(" ")}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {(form.items || []).map((it, idx) => (
+                <div
+                  key={it.id || idx}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "minmax(0, 1.8fr) 74px 58px 94px 32px",
+                    gap: 6,
+                    alignItems: "center",
+                  }}
+                >
+                  <input
+                    className="swld-input"
+                    style={{ padding: "8px 10px", fontSize: 12.5 }}
+                    placeholder="Service description"
+                    value={it.description}
+                    onChange={(e) => updateItem(idx, { description: e.target.value })}
+                  />
+                  <input
+                    className="swld-input"
+                    style={{ padding: "8px 8px", fontSize: 12, fontFamily: "ui-monospace, monospace" }}
+                    placeholder="SAC"
+                    value={it.sac}
+                    onChange={(e) => updateItem(idx, { sac: e.target.value })}
+                  />
+                  <input
+                    className="swld-input"
+                    type="number"
+                    min="0"
+                    style={{ padding: "8px 8px", fontSize: 12.5 }}
+                    value={it.qty}
+                    onChange={(e) => updateItem(idx, { qty: e.target.value })}
+                  />
+                  <input
+                    className="swld-input"
+                    type="number"
+                    min="0"
+                    style={{ padding: "8px 8px", fontSize: 12.5 }}
+                    placeholder="Rate ₹"
+                    value={it.rate}
+                    onChange={(e) => updateItem(idx, { rate: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    className="swld-btn swld-btn-danger swld-btn-sm"
+                    style={{ padding: "7px 8px" }}
+                    onClick={() => removeItem(idx)}
+                    title="Remove row"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Tax, Discount, Payment */}
+          <div className="swld-form-grid" style={{ borderTop: "1px solid var(--d-border)", paddingTop: 14, marginBottom: 14 }}>
+            <div className="swld-field">
+              <label className="swld-label">GST / Tax Mode</label>
+              <select
+                className="swld-select"
+                value={form.taxMode}
+                onChange={(e) => setForm({ ...form, taxMode: e.target.value })}
+              >
+                {TAX_MODES.map((m) => (
+                  <option key={m.id} value={m.id}>{m.label}</option>
+                ))}
+              </select>
+            </div>
+            {form.taxMode === "custom" ? (
+              <div className="swld-field">
+                <label className="swld-label">Custom Tax Rate (%)</label>
+                <input
+                  className="swld-input"
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={form.customTaxRate}
+                  onChange={(e) => setForm({ ...form, customTaxRate: e.target.value })}
+                />
+              </div>
+            ) : (
+              <div className="swld-field">
+                <label className="swld-label">Your GSTIN (Optional)</label>
+                <input
+                  className="swld-input"
+                  style={{ textTransform: "uppercase" }}
+                  placeholder="10XXXXX0000X1Z5"
+                  value={form.companyGstin}
+                  onChange={(e) => setForm({ ...form, companyGstin: e.target.value })}
+                />
+              </div>
+            )}
+
+            <div className="swld-field">
+              <label className="swld-label">Discount</label>
+              <div style={{ display: "flex", gap: 6 }}>
+                <select
+                  className="swld-select"
+                  style={{ width: 68 }}
+                  value={form.discountType}
+                  onChange={(e) => setForm({ ...form, discountType: e.target.value })}
+                >
+                  <option value="flat">₹</option>
+                  <option value="percent">%</option>
+                </select>
+                <input
+                  className="swld-input"
+                  type="number"
+                  min="0"
+                  value={form.discountValue}
+                  onChange={(e) => setForm({ ...form, discountValue: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Amount Paid / Advance (₹)</label>
+              <input
+                className="swld-input"
+                type="number"
+                min="0"
+                value={form.amountPaid}
+                onChange={(e) => setForm({ ...form, amountPaid: e.target.value })}
+              />
+            </div>
+
+            <div className="swld-field">
+              <label className="swld-label">Place of Supply</label>
+              <input
+                className="swld-input"
+                placeholder="Bihar (10)"
+                value={form.placeOfSupply}
+                onChange={(e) => setForm({ ...form, placeOfSupply: e.target.value })}
+              />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">UPI ID (for Scan-to-Pay QR)</label>
+              <input
+                className="swld-input"
+                placeholder="name@okaxis"
+                value={form.upiId}
+                onChange={(e) => setForm({ ...form, upiId: e.target.value })}
+              />
+            </div>
+
+            <div className="swld-field">
+              <label className="swld-label">Bank Name</label>
+              <input
+                className="swld-input"
+                placeholder="e.g. HDFC Bank"
+                value={form.bankName}
+                onChange={(e) => setForm({ ...form, bankName: e.target.value })}
+              />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Account Number</label>
+              <input
+                className="swld-input"
+                value={form.bankAccountNo}
+                onChange={(e) => setForm({ ...form, bankAccountNo: e.target.value })}
+              />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">IFSC Code</label>
+              <input
+                className="swld-input"
+                style={{ textTransform: "uppercase" }}
+                value={form.bankIfsc}
+                onChange={(e) => setForm({ ...form, bankIfsc: e.target.value })}
+              />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Account Holder Name</label>
+              <input
+                className="swld-input"
+                value={form.bankAccountName}
+                onChange={(e) => setForm({ ...form, bankAccountName: e.target.value })}
+              />
+            </div>
+
+            <div className="swld-field swld-col-span-2">
+              <label className="swld-label">Terms &amp; Conditions</label>
+              <textarea
+                className="swld-textarea"
+                style={{ minHeight: 70 }}
+                value={form.terms}
+                onChange={(e) => setForm({ ...form, terms: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 10,
+              paddingTop: 14,
+              borderTop: "1px solid var(--d-border)",
+            }}
+          >
+            <div style={{ fontSize: 13 }}>
+              <span style={{ color: "var(--d-muted)" }}>Grand Total: </span>
+              <strong style={{ color: "var(--d-heading)", fontSize: 16 }}>{formatINR(totals.grandTotal)}</strong>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="button" className="swld-btn swld-btn-primary" onClick={handleSave}>
+                <Save size={14} /> {form.id ? "Update Invoice" : "Save Invoice"}
+              </button>
+              <button
+                type="button"
+                disabled={downloading}
+                className="swld-btn swld-btn-ghost"
+                onClick={handleDownloadPdf}
+              >
+                <Download size={14} /> {downloading ? "Generating..." : "Download A4 PDF"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Exact A4 Print Preview */}
+        <div
+          className="swld-doc-preview swld-print-area"
+          ref={previewRef}
+          style={{ borderRadius: 6, border: "1px solid #cbd5e1" }}
+        >
+          <InvoiceA4Sheet inv={form} settings={db.settings} />
+        </div>
+      </div>
+
+      {/* Saved Invoice History */}
+      <div className="swld-card">
+        <div className="swld-card-head">
+          <div className="swld-card-title">Saved Invoices</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <div className="swld-search-wrap" style={{ minWidth: 200 }}>
+              <Search size={14} />
+              <input
+                className="swld-input"
+                placeholder="Search invoice #, client..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <select
+              className="swld-select"
+              style={{ width: 120 }}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="All">All Status</option>
+              {INVOICE_STATUSES.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {filteredInvoices.length === 0 ? (
+          <div style={{ padding: 28, textAlign: "center", color: "var(--d-subtle)", fontSize: 13 }}>
+            {invoices.length === 0
+              ? "No invoices saved yet. Fill out the form above and click Save Invoice."
+              : "No invoices match your filter."}
+          </div>
+        ) : (
+          <div className="swld-table-wrap">
+            <table className="swld-table">
+              <thead>
+                <tr>
+                  <th>Invoice No</th>
+                  <th>Client &amp; Project</th>
+                  <th>Date</th>
+                  <th>Total</th>
+                  <th>Balance Due</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredInvoices.map((inv) => {
+                  const t = computeInvoiceTotals(inv);
+                  return (
+                    <tr key={inv.id}>
+                      <td style={{ fontFamily: "ui-monospace, monospace", fontWeight: 700, color: "var(--d-teal-text)", whiteSpace: "nowrap" }}>
+                        {inv.invoiceNo}
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 700, color: "var(--d-heading)" }}>{inv.clientName}</div>
+                        <div style={{ fontSize: 11.5, color: "var(--d-subtle)" }}>{inv.projectRef || "—"}</div>
+                      </td>
+                      <td style={{ whiteSpace: "nowrap", fontSize: 12.5 }}>{formatDate(inv.issueDate)}</td>
+                      <td style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{formatINR(t.grandTotal)}</td>
+                      <td style={{ fontWeight: 700, whiteSpace: "nowrap", color: t.balanceDue > 0 && inv.status !== "Paid" ? "var(--d-warn)" : "var(--d-success)" }}>
+                        {inv.status === "Paid" ? formatINR(0) : formatINR(t.balanceDue)}
+                      </td>
+                      <td>
+                        <span className={`swld-badge ${statusBadge(inv.status)}`}>{inv.status}</span>
+                      </td>
+                      <td>
+                        <div className="swld-row-actions">
+                          <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" onClick={() => setForm(inv)}>
+                            Open
+                          </button>
+                          {inv.status !== "Paid" && (
+                            <button type="button" className="swld-btn swld-btn-primary swld-btn-sm" onClick={() => markPaid(inv)}>
+                              Mark Paid
+                            </button>
+                          )}
+                          <button type="button" className="swld-btn swld-btn-danger swld-btn-sm" onClick={() => deleteInvoice(inv)}>
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -23,6 +23,8 @@ const STORE_KEYS = [
   "tasks",
   "clients",
   "onboardingLinks",
+  "invoices",
+  "quotations",
   "documents",
   "activity",
 ];
