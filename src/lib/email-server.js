@@ -1,7 +1,48 @@
 import nodemailer from "nodemailer";
 
+function cleanEnv(val, fallback = "") {
+  let s = String(val ?? fallback).trim();
+  // Strip accidental wrapping quotes (including escaped \" from pasted env values)
+  while (
+    (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) ||
+    (s.length >= 2 && s.startsWith("'") && s.endsWith("'")) ||
+    (s.length >= 4 && s.startsWith('\\"') && s.endsWith('\\"'))
+  ) {
+    if (s.startsWith('\\"') && s.endsWith('\\"')) {
+      s = s.slice(2, -2).trim();
+    } else {
+      s = s.slice(1, -1).trim();
+    }
+  }
+  return s;
+}
+
+function resolveFromAddress(rawFrom, fallbackEmail) {
+  const cleaned = cleanEnv(String(rawFrom || "").replace(/\\"/g, '"'));
+
+  if (!cleaned) {
+    return { name: "SmartWebLens", address: fallbackEmail };
+  }
+
+  const match = cleaned.match(/^(.*)<([^<>]+)>$/);
+  if (match) {
+    const name = cleanEnv(match[1]) || "SmartWebLens";
+    const address = cleanEnv(match[2]);
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+      return { name, address };
+    }
+  }
+
+  const plain = cleaned.replace(/^['"]+|['"]+$/g, "").trim();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(plain)) {
+    return { name: "SmartWebLens", address: plain };
+  }
+
+  return { name: "SmartWebLens", address: fallbackEmail };
+}
+
 export function isEmailConfigured() {
-  return Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+  return Boolean(cleanEnv(process.env.SMTP_USER) && String(process.env.SMTP_PASS || "").trim());
 }
 
 function escapeHtml(raw = "") {
@@ -14,8 +55,8 @@ function escapeHtml(raw = "") {
 }
 
 function buildTransporter() {
-  const host = process.env.SMTP_HOST || "smtp.hostinger.com";
-  const port = Number(process.env.SMTP_PORT || 465);
+  const host = cleanEnv(process.env.SMTP_HOST, "smtp.hostinger.com");
+  const port = Number(cleanEnv(process.env.SMTP_PORT, "465")) || 465;
   const secure = port === 465;
 
   return nodemailer.createTransport({
@@ -23,8 +64,8 @@ function buildTransporter() {
     port,
     secure,
     auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
+      user: cleanEnv(process.env.SMTP_USER),
+      pass: String(process.env.SMTP_PASS || "").trim(),
     },
   });
 }
@@ -199,8 +240,8 @@ export async function sendOnboardingEmail({
     throw new Error("SMTP_NOT_CONFIGURED");
   }
 
-  const fromEmail = process.env.SMTP_USER;
-  const from = process.env.SMTP_FROM || `SmartWebLens <${fromEmail}>`;
+  const fromEmail = cleanEnv(process.env.SMTP_USER);
+  const from = resolveFromAddress(process.env.SMTP_FROM, fromEmail);
   const { subject, html, text } = buildOnboardingEmailContent({
     kind,
     recipientName,
