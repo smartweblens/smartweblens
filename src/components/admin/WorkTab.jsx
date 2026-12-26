@@ -177,6 +177,8 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
   const [clientModalOpen, setClientModalOpen] = useState(false);
   const [linkModalOpen, setLinkModalOpen] = useState(false);
   const [linkLabel, setLinkLabel] = useState("");
+  const [linkEmail, setLinkEmail] = useState("");
+  const [sendingEmailToken, setSendingEmailToken] = useState("");
   const [copiedToken, setCopiedToken] = useState("");
   const [clientForm, setClientForm] = useState(() => emptyClientForm(db.clients || []));
   const [customTagInput, setCustomTagInput] = useState("");
@@ -454,21 +456,66 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
     notify(`Approved! Assigned ${assignedCode}`);
   };
 
-  const handleCreateOnboardingLink = (e) => {
+  const sendLinkEmail = async ({ token, email, label, expiresAt }) => {
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      notify("Please enter a valid recipient email address");
+      return;
+    }
+    setSendingEmailToken(token);
+    try {
+      const res = await fetch("/api/admin/send-onboarding-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          token,
+          email: cleanEmail,
+          recipientName: label || "",
+          kind: "client",
+          expiresAt,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        notify(data.error || "Failed to send email. Check SMTP settings.");
+        return;
+      }
+      updateAdminDB((prev) => ({
+        ...prev,
+        onboardingLinks: (prev.onboardingLinks || []).map((l) =>
+          l.token === token
+            ? { ...l, sentToEmail: cleanEmail, sentAt: new Date().toISOString() }
+            : l
+        ),
+      }));
+      notify(`Onboarding link emailed to ${cleanEmail}!`);
+    } catch {
+      notify("Network error while sending email");
+    } finally {
+      setSendingEmailToken("");
+    }
+  };
+
+  const handleCreateOnboardingLink = async (e) => {
     e.preventDefault();
     const token = generateOnboardingToken();
     const now = new Date();
     const expires = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000); // 7 days expiry
+    const emailToSend = linkEmail.trim().toLowerCase();
+    const labelClean = linkLabel.trim();
     const newLink = {
       token,
       kind: "client",
-      label: linkLabel.trim(),
+      label: labelClean,
       createdBy: session?.name || "Super Admin",
       createdAt: now.toISOString(),
       expiresAt: expires.toISOString(),
       used: false,
       usedAt: null,
       submittedClientId: null,
+      sentToEmail: "",
+      sentAt: null,
     };
 
     updateAdminDB(
@@ -483,13 +530,24 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
       }
     );
     setLinkLabel("");
+    setLinkEmail("");
     const url = getOnboardingUrl(token);
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard.writeText(url).catch(() => {});
       setCopiedToken(token);
       setTimeout(() => setCopiedToken(""), 2500);
     }
-    notify("Onboarding link generated & copied!");
+
+    if (emailToSend) {
+      await sendLinkEmail({
+        token,
+        email: emailToSend,
+        label: labelClean,
+        expiresAt: newLink.expiresAt,
+      });
+    } else {
+      notify("Onboarding link generated & copied!");
+    }
   };
 
   const copyOnboardingLink = (token) => {
@@ -1548,17 +1606,36 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
 
             <form
               onSubmit={handleCreateOnboardingLink}
-              style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 18 }}
+              style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, marginBottom: 18 }}
             >
               <input
                 className="swld-input"
-                style={{ flex: 1, minWidth: 220 }}
-                placeholder="Optional client label (e.g. Acme Retail)"
+                placeholder="Client name / label (optional)"
                 value={linkLabel}
                 onChange={(e) => setLinkLabel(e.target.value)}
               />
-              <button type="submit" className="swld-btn swld-btn-primary">
-                <Link2 size={14} /> Generate &amp; Copy Link
+              <input
+                className="swld-input"
+                type="email"
+                placeholder="Client email to auto-send (optional)"
+                value={linkEmail}
+                onChange={(e) => setLinkEmail(e.target.value)}
+              />
+              <button
+                type="submit"
+                disabled={Boolean(sendingEmailToken)}
+                className="swld-btn swld-btn-primary"
+                style={{ justifyContent: "center" }}
+              >
+                {linkEmail.trim() ? (
+                  <>
+                    <Mail size={14} /> {sendingEmailToken ? "Sending..." : "Generate & Send Email"}
+                  </>
+                ) : (
+                  <>
+                    <Link2 size={14} /> Generate &amp; Copy Link
+                  </>
+                )}
               </button>
             </form>
 
@@ -1597,6 +1674,11 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
                               {lnk.submittedCompany || lnk.label}
                             </strong>
                           )}
+                          {lnk.sentToEmail && (
+                            <span className="swld-badge swld-badge-teal">
+                              <Mail size={10} /> Sent to {lnk.sentToEmail}
+                            </span>
+                          )}
                         </div>
                         <div
                           style={{
@@ -1620,6 +1702,29 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
                             >
                               {copiedToken === lnk.token ? <Check size={13} /> : <Copy size={13} />}
                               {copiedToken === lnk.token ? "Copied" : "Copy"}
+                            </button>
+                            <button
+                              type="button"
+                              className="swld-btn swld-btn-ghost swld-btn-sm"
+                              disabled={sendingEmailToken === lnk.token}
+                              onClick={() => {
+                                const targetEmail = window.prompt(
+                                  "Enter recipient email address:",
+                                  lnk.sentToEmail || ""
+                                );
+                                if (targetEmail) {
+                                  sendLinkEmail({
+                                    token: lnk.token,
+                                    email: targetEmail,
+                                    label: lnk.label,
+                                    expiresAt: lnk.expiresAt,
+                                  });
+                                }
+                              }}
+                              title="Send link by email"
+                            >
+                              <Mail size={13} />
+                              {sendingEmailToken === lnk.token ? "Sending..." : "Email"}
                             </button>
                             <a
                               href={`https://wa.me/?text=${waText}`}
