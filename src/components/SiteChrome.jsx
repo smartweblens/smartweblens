@@ -11,7 +11,7 @@ const SERVICE_LINKS = [
   { href: "/software-development-company-patna", label: "Software Development" },
 ];
 
-export function SiteHeader({ active = "" }) {
+export function SiteHeader({ active = "", onContactClick }) {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isServicesOpen, setIsServicesOpen] = useState(false);
 
@@ -147,24 +147,45 @@ export function SiteHeader({ active = "" }) {
             </svg>
           </a>
 
-          <Link
-            href="/contact"
-            className="swl-btn-contact-nav"
-            style={{ textDecoration: "none" }}
-          >
-            <span>Contact Us</span>
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
+          {onContactClick ? (
+            <button
+              type="button"
+              className="swl-btn-contact-nav"
+              onClick={onContactClick}
             >
-              <line x1="5" y1="12" x2="19" y2="12" />
-              <polyline points="12 5 19 12 12 19" />
-            </svg>
-          </Link>
+              <span>Contact Us</span>
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+              >
+                <line x1="5" y1="12" x2="19" y2="12" />
+                <polyline points="12 5 19 12 12 19" />
+              </svg>
+            </button>
+          ) : (
+            <Link
+              href="/contact"
+              className="swl-btn-contact-nav"
+              style={{ textDecoration: "none" }}
+            >
+              <span>Contact Us</span>
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+              >
+                <line x1="5" y1="12" x2="19" y2="12" />
+                <polyline points="12 5 19 12 12 19" />
+              </svg>
+            </Link>
+          )}
 
           <button
             type="button"
@@ -218,25 +239,50 @@ export function SiteHeader({ active = "" }) {
         <a href="tel:+917070174487" onClick={() => setIsMobileNavOpen(false)}>
           Call: +91 70701 74487
         </a>
-        <Link
-          href="/contact"
-          className="swl-btn-contact-drawer"
-          style={{ textDecoration: "none", marginTop: "12px" }}
-          onClick={() => setIsMobileNavOpen(false)}
-        >
-          <span>Contact Us</span>
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
+        {onContactClick ? (
+          <button
+            type="button"
+            className="swl-btn-contact-drawer"
+            style={{ marginTop: "12px" }}
+            onClick={() => {
+              setIsMobileNavOpen(false);
+              onContactClick();
+            }}
           >
-            <line x1="5" y1="12" x2="19" y2="12" />
-            <polyline points="12 5 19 12 12 19" />
-          </svg>
-        </Link>
+            <span>Contact Us</span>
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+            >
+              <line x1="5" y1="12" x2="19" y2="12" />
+              <polyline points="12 5 19 12 12 19" />
+            </svg>
+          </button>
+        ) : (
+          <Link
+            href="/contact"
+            className="swl-btn-contact-drawer"
+            style={{ textDecoration: "none", marginTop: "12px" }}
+            onClick={() => setIsMobileNavOpen(false)}
+          >
+            <span>Contact Us</span>
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+            >
+              <line x1="5" y1="12" x2="19" y2="12" />
+              <polyline points="12 5 19 12 12 19" />
+            </svg>
+          </Link>
+        )}
       </div>
     </header>
   );
@@ -337,7 +383,13 @@ export function SiteFooter() {
                 <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
               </svg>
             </a>
-            <a href="#" className="social-link" aria-label="LinkedIn">
+            <a
+              href="https://www.linkedin.com/company/smartweblens/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="social-link"
+              aria-label="LinkedIn"
+            >
               <svg viewBox="0 0 24 24" fill="currentColor" style={{ width: "15px", height: "15px" }}>
                 <path d="M16 8a6 6 0 016 6v7h-4v-7a2 2 0 00-2-2 2 2 0 00-2 2v7h-4v-7a6 6 0 016-6zM2 9h4v12H2z" />
                 <circle cx="4" cy="4" r="2" />

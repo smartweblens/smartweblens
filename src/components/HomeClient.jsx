@@ -3,11 +3,11 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { savePublicLead } from "@/lib/admin-store";
+import { SiteHeader } from "@/components/SiteChrome";
 
 export default function Home() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedService, setSelectedService] = useState("Website Development");
-  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [activeFaqIndex, setActiveFaqIndex] = useState(null);
   const [formStatus, setFormStatus] = useState({ submitting: false, error: "", success: false });
 
@@ -79,7 +79,8 @@ export default function Home() {
     "sameAs": [
       "https://wa.me/917070174487",
       "https://github.com/smartweblens",
-      "https://www.instagram.com/smartweblens/"
+      "https://www.instagram.com/smartweblens/",
+      "https://www.linkedin.com/company/smartweblens/"
     ]
   };
 
@@ -174,94 +175,10 @@ export default function Home() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdLocalBusiness) }}
       />
 
-      {/* ═══════════ EXACT SWL FLOATING NAVBAR ═══════════ */}
-      <header className="swl-header-fixed">
-        <nav className="swl-nav-pill">
-          {/* Left: SWL Logo */}
-          <a href="#" className="swl-logo-wrap">
-            <img src="/swl2.PNG?v=3" alt="Smart Web Lens" className="swl-logo-img" />
-          </a>
-
-          {/* Center: Desktop Navigation Links */}
-          <ul className="swl-nav-links">
-            <li>
-              <a href="#" className="swl-nav-link-active">Home</a>
-            </li>
-            <li>
-              <a href="#services" className="swl-nav-link">
-                Services
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </a>
-            </li>
-            <li>
-              <a href="#about" className="swl-nav-link">About</a>
-            </li>
-            <li>
-              <a href="#pricing" className="swl-nav-link">Pricing</a>
-            </li>
-            <li>
-              <Link href="/blog" className="swl-nav-link">Blog</Link>
-            </li>
-          </ul>
-
-          {/* Right: Actions */}
-          <div className="swl-nav-actions">
-            {/* Circular phone icon button */}
-            <a href="tel:+917070174487" className="swl-btn-phone" aria-label="Call us" title="Call +91 70701 74487">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-              </svg>
-            </a>
-
-            {/* Dark teal Contact Us button */}
-            <button className="swl-btn-contact-nav" onClick={() => openContactModal("General Inquiry")}>
-              <span>Contact Us</span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <line x1="5" y1="12" x2="19" y2="12" />
-                <polyline points="12 5 19 12 12 19" />
-              </svg>
-            </button>
-
-            {/* Hamburger button */}
-            <button
-              className="swl-hamburger"
-              onClick={() => setIsMobileNavOpen(!isMobileNavOpen)}
-              aria-label="Toggle Menu"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="3" y1="12" x2="21" y2="12" />
-                <line x1="3" y1="6" x2="21" y2="6" />
-                <line x1="3" y1="18" x2="21" y2="18" />
-              </svg>
-            </button>
-          </div>
-        </nav>
-
-        {/* Mobile Nav Drawer */}
-        <div className={`mobile-nav ${isMobileNavOpen ? "open" : ""}`} id="mobileNav" style={{ pointerEvents: "auto" }}>
-          <a href="#" onClick={() => setIsMobileNavOpen(false)}>Home</a>
-          <a href="#services" onClick={() => setIsMobileNavOpen(false)}>Services</a>
-          <a href="#about" onClick={() => setIsMobileNavOpen(false)}>About Us</a>
-          <a href="#pricing" onClick={() => setIsMobileNavOpen(false)}>Pricing</a>
-          <Link href="/blog" onClick={() => setIsMobileNavOpen(false)}>Blog</Link>
-          <a href="tel:+917070174487" onClick={() => setIsMobileNavOpen(false)}>📞 Call: +91 70701 74487</a>
-          <button
-            className="swl-btn-contact-drawer"
-            onClick={() => {
-              setIsMobileNavOpen(false);
-              openContactModal("General Inquiry");
-            }}
-          >
-            <span>Contact Us</span>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <line x1="5" y1="12" x2="19" y2="12" />
-              <polyline points="12 5 19 12 12 19" />
-            </svg>
-          </button>
-        </div>
-      </header>
+      <SiteHeader
+        active="home"
+        onContactClick={() => openContactModal("General Inquiry")}
+      />
 
       {/* ═══════════ TOP FOLD WRAPPER (HERO, STATS & SERVICES) ═══════════ */}
       <div className="swl-top-fold-container">
@@ -1016,7 +933,13 @@ export default function Home() {
                 </svg>
               </a>
               {/* LinkedIn */}
-              <a href="#" className="social-link" aria-label="LinkedIn">
+              <a
+                href="https://www.linkedin.com/company/smartweblens/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="social-link"
+                aria-label="LinkedIn"
+              >
                 <svg viewBox="0 0 24 24" fill="currentColor">
                   <path d="M16 8a6 6 0 016 6v7h-4v-7a2 2 0 00-2-2 2 2 0 00-2 2v7h-4v-7a6 6 0 016-6zM2 9h4v12H2z" />
                   <circle cx="4" cy="4" r="2" />
