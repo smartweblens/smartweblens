@@ -1,6 +1,7 @@
 import React from "react";
 import { Metadata } from "next";
 import Link from "next/link";
+import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 
 
 // REQUIREMENT: Next.js metadata export (Title under 60 chars, description under 160 chars)
@@ -130,7 +131,9 @@ export default function WebsiteDevelopmentPatna() {
       />
 
       {/* Semantic main section */}
-      <main style={{ padding: "40px 20px", maxWidth: "960px", margin: "0 auto", backgroundColor: "#ffffff" }}>
+      <SiteHeader active="services" />
+      <div style={{ background: "linear-gradient(180deg, #eef7f6 0%, #f8fbfb 240px, #f8fbfb 100%)", padding: "112px 16px 72px" }}>
+        <main style={{ padding: "44px 36px", maxWidth: "1020px", margin: "0 auto", backgroundColor: "#ffffff", borderRadius: "24px", border: "1px solid rgba(7, 91, 98, 0.08)", boxShadow: "0 18px 48px rgba(7, 91, 98, 0.06)" }}>
         
         {/* HERO SECTION */}
         <section style={{ marginBottom: "50px", borderBottom: "1px solid #e2e8f0", paddingBottom: "30px" }}>
@@ -196,15 +199,7 @@ export default function WebsiteDevelopmentPatna() {
           </p>
         </section>
 
-        {/* REQUIREMENT: Image SEO Suggestion 1 */}
-        <div style={{ backgroundColor: "#f8fafc", border: "1px dashed #349ca9", padding: "18px", borderRadius: "8px", margin: "25px 0" }}>
-          <div style={{ fontWeight: "bold", color: "#236f79", fontSize: "14px", textTransform: "uppercase", marginBottom: "8px" }}>📸 Image SEO Suggestion 1:</div>
-          <strong>File Name:</strong> <code>website-development-company-in-patna-office.webp</code><br />
-          <strong>Alt Text:</strong> Professional web developers in Patna configuring a responsive business website at SmartWebLens Fraser Road office.<br />
-          <strong>Title Text:</strong> Website Development Services Patna - SmartWebLens
-        </div>
-
-        {/* BENEFITS */}
+{/* BENEFITS */}
         <section style={{ marginBottom: "50px" }}>
           <h2 style={{ fontSize: "1.85rem", color: "#236f79", borderLeft: "5px solid #f9ca24", paddingLeft: "15px", margin: "40px 0 20px" }}>
             Direct Benefits of Partnering with our Website Developer in Patna
@@ -236,15 +231,7 @@ export default function WebsiteDevelopmentPatna() {
           </ul>
         </section>
 
-        {/* REQUIREMENT: Image SEO Suggestion 2 */}
-        <div style={{ backgroundColor: "#f8fafc", border: "1px dashed #349ca9", padding: "18px", borderRadius: "8px", margin: "25px 0" }}>
-          <div style={{ fontWeight: "bold", color: "#236f79", fontSize: "14px", textTransform: "uppercase", marginBottom: "8px" }}>📸 Image SEO Suggestion 2:</div>
-          <strong>File Name:</strong> <code>web-design-services-bihar-responsive.webp</code><br />
-          <strong>Alt Text:</strong> Multi-device mobile responsive corporate web design developed by SmartWebLens in Patna, Bihar.<br />
-          <strong>Title Text:</strong> Responsive Web Design Company Patna
-        </div>
-
-        {/* WHY CHOOSE SMARTWEBLENS */}
+{/* WHY CHOOSE SMARTWEBLENS */}
         <section style={{ marginBottom: "50px" }}>
           <h2 style={{ fontSize: "1.85rem", color: "#236f79", borderLeft: "5px solid #f9ca24", paddingLeft: "15px", margin: "40px 0 20px" }}>
             Why Choose SmartWebLens: Fraser Road&apos;s Elite Web Team
@@ -348,15 +335,7 @@ export default function WebsiteDevelopmentPatna() {
           </table>
         </section>
 
-        {/* REQUIREMENT: Image SEO Suggestion 3 */}
-        <div style={{ backgroundColor: "#f8fafc", border: "1px dashed #349ca9", padding: "18px", borderRadius: "8px", margin: "25px 0" }}>
-          <div style={{ fontWeight: "bold", color: "#236f79", fontSize: "14px", textTransform: "uppercase", marginBottom: "8px" }}>📸 Image SEO Suggestion 3:</div>
-          <strong>File Name:</strong> <code>ecommerce-website-development-patna-setup.webp</code><br />
-          <strong>Alt Text:</strong> Local retail online store setup designed by SmartWebLens in Patna, Bihar.<br />
-          <strong>Title Text:</strong> E-commerce Web Design Patna
-        </div>
-
-        {/* INTERNAL LINKING BLOCK */}
+{/* INTERNAL LINKING BLOCK */}
         <section style={{ backgroundColor: "#edf2f7", padding: "20px", borderRadius: "8px", marginBottom: "50px" }}>
           <h3 style={{ margin: "0 0 10px 0", color: "#236f79" }}>🔗 Explore Professional IT Services in Bihar:</h3>
           <p style={{ margin: 0, fontSize: "14px" }}>
@@ -439,6 +418,8 @@ export default function WebsiteDevelopmentPatna() {
         </section>
 
       </main>
+      </div>
+      <SiteFooter />
     </>
   );
 }

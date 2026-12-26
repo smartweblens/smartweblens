@@ -11,8 +11,18 @@ function isAdminSubdomain(hostHeader) {
 }
 
 export function proxy(request) {
-  const host = request.headers.get("host") || "";
-  const { pathname } = request.nextUrl;
+  const hostHeader = request.headers.get("host") || "";
+  const host = String(hostHeader).split(":")[0].trim().toLowerCase();
+  const { pathname, search } = request.nextUrl;
+
+  // Permanently redirect legacy smartweblens.xyz domain to www.smartweblens.in
+  // so Google stops treating both domains as duplicate content.
+  if (host === "smartweblens.xyz" || host === "www.smartweblens.xyz") {
+    return NextResponse.redirect(
+      `https://www.smartweblens.in${pathname}${search}`,
+      301
+    );
+  }
 
   // Keep API routes and static files untouched
   if (
@@ -31,7 +41,7 @@ export function proxy(request) {
     });
   }
 
-  if (!isAdminSubdomain(host)) {
+  if (!isAdminSubdomain(hostHeader)) {
     return NextResponse.next();
   }
 

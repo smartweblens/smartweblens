@@ -947,6 +947,7 @@ export default function Home() {
                 <li><Link href="/website-development-company-patna">Website Development</Link></li>
                 <li><Link href="/mobile-app-development-company-patna">Mobile App Development</Link></li>
                 <li><Link href="/web-design-company-patna">Web Design</Link></li>
+                <li><Link href="/ecommerce-website-development-company-patna">E-Commerce Development</Link></li>
                 <li><Link href="/software-development-company-patna">Software Development</Link></li>
               </ul>
             </div>
