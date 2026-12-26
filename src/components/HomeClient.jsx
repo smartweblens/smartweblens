@@ -67,8 +67,8 @@ export default function Home() {
     "@context": "https://schema.org",
     "@type": "Organization",
     "name": "SmartWebLens",
-    "url": "https://www.smartweblens.in/",
-    "logo": "https://www.smartweblens.in/swl2.PNG",
+    "url": "https://smartweblens.in/",
+    "logo": "https://smartweblens.in/swl2.PNG",
     "contactPoint": {
       "@type": "ContactPoint",
       "telephone": "+917070174487",
@@ -87,10 +87,10 @@ export default function Home() {
     "@context": "https://schema.org",
     "@type": "WebSite",
     "name": "SmartWebLens",
-    "url": "https://www.smartweblens.in/",
+    "url": "https://smartweblens.in/",
     "potentialAction": {
       "@type": "SearchAction",
-      "target": "https://www.smartweblens.in/blog?q={search_term_string}",
+      "target": "https://smartweblens.in/blog?q={search_term_string}",
       "query-input": "required name=search_term_string"
     }
   };
@@ -99,9 +99,9 @@ export default function Home() {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
     "name": "SmartWebLens",
-    "image": "https://www.smartweblens.in/swl2.PNG",
-    "@id": "https://www.smartweblens.in/#localbusiness",
-    "url": "https://www.smartweblens.in/",
+    "image": "https://smartweblens.in/swl2.PNG",
+    "@id": "https://smartweblens.in/#localbusiness",
+    "url": "https://smartweblens.in/",
     "telephone": "+917070174487",
     "priceRange": "INR",
     "address": {

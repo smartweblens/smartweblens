@@ -3,7 +3,7 @@ import { blogPosts } from "../../../data/blog-posts";
 export async function generateMetadata({ params }) {
   const { slug } = await params;
   const post = blogPosts.find((p) => p.slug === slug);
-  const url = `https://www.smartweblens.in/blog/${slug}`;
+  const url = `https://smartweblens.in/blog/${slug}`;
 
   if (!post) {
     return {

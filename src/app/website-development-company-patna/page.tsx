@@ -9,16 +9,16 @@ export const metadata: Metadata = {
   title: "Website Development Company in Patna | SmartWebLens",
   description: "Looking for the best website development company in Patna? SmartWebLens offers top-tier corporate web design and web development services in Patna, Bihar.",
   alternates: {
-    canonical: "https://www.smartweblens.in/website-development-company-patna",
+    canonical: "https://smartweblens.in/website-development-company-patna",
   },
   openGraph: {
     title: "Website Development Company in Patna | SmartWebLens",
     description: "Get elite corporate websites, customized landing pages, and robust web architectures in Patna, Bihar. 5-day delivery and 24/7 priority support.",
-    url: "https://www.smartweblens.in/website-development-company-patna",
+    url: "https://smartweblens.in/website-development-company-patna",
     type: "website",
     images: [
       {
-        url: "https://www.smartweblens.in/swl2.PNG",
+        url: "https://smartweblens.in/swl2.PNG",
         width: 1200,
         height: 630,
         alt: "SmartWebLens Web Development Patna",
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Website Development Company in Patna | SmartWebLens",
     description: "Top-rated web design and software engineering agency in Patna, Bihar. Dynamic website design and native app solutions.",
-    images: ["https://www.smartweblens.in/swl2.PNG"],
+    images: ["https://smartweblens.in/swl2.PNG"],
   },
 };
 
@@ -38,9 +38,9 @@ export default function WebsiteDevelopmentPatna() {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
     "name": "SmartWebLens",
-    "image": "https://www.smartweblens.in/swl2.PNG",
-    "@id": "https://www.smartweblens.in/website-development-company-patna/#localbusiness",
-    "url": "https://www.smartweblens.in/website-development-company-patna",
+    "image": "https://smartweblens.in/swl2.PNG",
+    "@id": "https://smartweblens.in/website-development-company-patna/#localbusiness",
+    "url": "https://smartweblens.in/website-development-company-patna",
     "telephone": "+917070174487",
     "priceRange": "INR",
     "address": {

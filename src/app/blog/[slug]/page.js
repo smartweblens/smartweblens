@@ -114,7 +114,7 @@ export default function BlogPostPage() {
       "name": "SmartWebLens",
       "logo": {
         "@type": "ImageObject",
-        "url": "https://www.smartweblens.in/swl2.PNG"
+        "url": "https://smartweblens.in/swl2.PNG"
       }
     },
     "description": post.excerpt

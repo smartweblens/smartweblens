@@ -9,16 +9,16 @@ export const metadata: Metadata = {
   title: "Mobile App Development Company in Patna | SmartWebLens",
   description: "Looking for the best mobile app development company in Patna? SmartWebLens offers top-tier iOS and Android app development services in Patna, Bihar.",
   alternates: {
-    canonical: "https://www.smartweblens.in/mobile-app-development-company-patna",
+    canonical: "https://smartweblens.in/mobile-app-development-company-patna",
   },
   openGraph: {
     title: "Mobile App Development Company in Patna | SmartWebLens",
     description: "Get elite custom iOS and Android mobile app development services in Patna, Bihar. 5-day delivery and 24/7 priority support.",
-    url: "https://www.smartweblens.in/mobile-app-development-company-patna",
+    url: "https://smartweblens.in/mobile-app-development-company-patna",
     type: "website",
     images: [
       {
-        url: "https://www.smartweblens.in/swl2.PNG",
+        url: "https://smartweblens.in/swl2.PNG",
         width: 1200,
         height: 630,
         alt: "SmartWebLens Mobile App Development Patna",
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Mobile App Development Company in Patna | SmartWebLens",
     description: "Top-rated iOS and Android app development agency in Patna, Bihar. Cross-platform React Native and Flutter experts.",
-    images: ["https://www.smartweblens.in/swl2.PNG"],
+    images: ["https://smartweblens.in/swl2.PNG"],
   },
 };
 
@@ -38,9 +38,9 @@ export default function MobileAppDevelopmentPatna() {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
     "name": "SmartWebLens",
-    "image": "https://www.smartweblens.in/swl2.PNG",
-    "@id": "https://www.smartweblens.in/mobile-app-development-company-patna/#localbusiness",
-    "url": "https://www.smartweblens.in/mobile-app-development-company-patna",
+    "image": "https://smartweblens.in/swl2.PNG",
+    "@id": "https://smartweblens.in/mobile-app-development-company-patna/#localbusiness",
+    "url": "https://smartweblens.in/mobile-app-development-company-patna",
     "telephone": "+917070174487",
     "priceRange": "INR",
     "address": {

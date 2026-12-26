@@ -9,16 +9,16 @@ export const metadata: Metadata = {
   title: "Software Development Company in Patna | SmartWebLens",
   description: "Looking for the best software development company in Patna? SmartWebLens offers top-tier custom software development and database solutions in Patna, Bihar.",
   alternates: {
-    canonical: "https://www.smartweblens.in/software-development-company-patna",
+    canonical: "https://smartweblens.in/software-development-company-patna",
   },
   openGraph: {
     title: "Software Development Company in Patna | SmartWebLens",
     description: "Get elite custom corporate software, CRM systems, and cloud database applications in Patna, Bihar. 5-day delivery and 24/7 priority support.",
-    url: "https://www.smartweblens.in/software-development-company-patna",
+    url: "https://smartweblens.in/software-development-company-patna",
     type: "website",
     images: [
       {
-        url: "https://www.smartweblens.in/swl2.PNG",
+        url: "https://smartweblens.in/swl2.PNG",
         width: 1200,
         height: 630,
         alt: "SmartWebLens Software Development Patna",
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Software Development Company in Patna | SmartWebLens",
     description: "Top-rated software engineering and cloud database solutions agency in Patna, Bihar. Secure, fast, and scalable frameworks.",
-    images: ["https://www.smartweblens.in/swl2.PNG"],
+    images: ["https://smartweblens.in/swl2.PNG"],
   },
 };
 
@@ -38,9 +38,9 @@ export default function SoftwareDevelopmentPatna() {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
     "name": "SmartWebLens",
-    "image": "https://www.smartweblens.in/swl2.PNG",
-    "@id": "https://www.smartweblens.in/software-development-company-patna/#localbusiness",
-    "url": "https://www.smartweblens.in/software-development-company-patna",
+    "image": "https://smartweblens.in/swl2.PNG",
+    "@id": "https://smartweblens.in/software-development-company-patna/#localbusiness",
+    "url": "https://smartweblens.in/software-development-company-patna",
     "telephone": "+917070174487",
     "priceRange": "INR",
     "address": {

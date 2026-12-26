@@ -9,16 +9,16 @@ export const metadata: Metadata = {
   title: "Ecommerce Website Development Company in Patna | SmartWebLens",
   description: "Looking for the best ecommerce website development company in Patna? SmartWebLens builds top-tier online shopping stores and UPI platforms in Patna, Bihar.",
   alternates: {
-    canonical: "https://www.smartweblens.in/ecommerce-website-development-company-patna",
+    canonical: "https://smartweblens.in/ecommerce-website-development-company-patna",
   },
   openGraph: {
     title: "Ecommerce Website Development Company in Patna | SmartWebLens",
     description: "Get elite custom online retail portals, integrated UPI payment systems, and COD order modules in Patna, Bihar. 5-day delivery and 24/7 support.",
-    url: "https://www.smartweblens.in/ecommerce-website-development-company-patna",
+    url: "https://smartweblens.in/ecommerce-website-development-company-patna",
     type: "website",
     images: [
       {
-        url: "https://www.smartweblens.in/swl2.PNG",
+        url: "https://smartweblens.in/swl2.PNG",
         width: 1200,
         height: 630,
         alt: "SmartWebLens Ecommerce Development Patna",
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Ecommerce Website Development Company in Patna | SmartWebLens",
     description: "Top-rated e-commerce shopping portals and transaction processing systems agency in Patna, Bihar. Secure, fast, and high-converting.",
-    images: ["https://www.smartweblens.in/swl2.PNG"],
+    images: ["https://smartweblens.in/swl2.PNG"],
   },
 };
 
@@ -38,9 +38,9 @@ export default function EcommerceDevelopmentPatna() {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
     "name": "SmartWebLens",
-    "image": "https://www.smartweblens.in/swl2.PNG",
-    "@id": "https://www.smartweblens.in/ecommerce-website-development-company-patna/#localbusiness",
-    "url": "https://www.smartweblens.in/ecommerce-website-development-company-patna",
+    "image": "https://smartweblens.in/swl2.PNG",
+    "@id": "https://smartweblens.in/ecommerce-website-development-company-patna/#localbusiness",
+    "url": "https://smartweblens.in/ecommerce-website-development-company-patna",
     "telephone": "+917070174487",
     "priceRange": "INR",
     "address": {
