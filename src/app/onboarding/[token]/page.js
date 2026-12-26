@@ -207,10 +207,10 @@ export default function OnboardingPage() {
     : "Employee Onboarding — SmartWebLens";
 
   const welcomeSub = isClient
-    ? "Kripya apni company ki basic details fill karein — isme sirf 1 minute lagega."
+    ? "Please share your basic company details — it takes less than a minute."
     : isIntern
-    ? "Apni internship profile aur ID card ke liye basic details fill karein."
-    : "Apni employee profile aur ID card ke liye basic details fill karein.";
+    ? "Please fill in your basic details for your internship profile and ID card."
+    : "Please fill in your basic details for your employee profile and ID card.";
 
   return (
     <div
@@ -258,7 +258,7 @@ export default function OnboardingPage() {
                 Invalid Onboarding Link
               </h1>
               <p style={{ fontSize: 14, color: "#475569", lineHeight: 1.6, margin: 0 }}>
-                Ye link sahi nahi hai ya hata diya gaya hai. Kripya SmartWebLens team se naya link maang lein (WhatsApp: +91 70701 74487).
+                This link is invalid or has been removed. Please request a new link from the SmartWebLens team (WhatsApp: +91 70701 74487).
               </p>
             </div>
           )}
@@ -270,7 +270,7 @@ export default function OnboardingPage() {
                 Form Already Submitted
               </h1>
               <p style={{ fontSize: 14, color: "#475569", lineHeight: 1.6, margin: 0 }}>
-                Security ke liye ye ek one-time link tha jo pehle hi submit ho chuka hai. Agar koi update bhejna ho to hume WhatsApp karein: <strong>+91 70701 74487</strong>.
+                For security, this one-time link has already been used. To share any updates, please message us on WhatsApp at <strong>+91 70701 74487</strong>.
               </p>
             </div>
           )}
@@ -282,7 +282,7 @@ export default function OnboardingPage() {
                 Link Expired
               </h1>
               <p style={{ fontSize: 14, color: "#475569", lineHeight: 1.6, margin: 0 }}>
-                Ye link 7 din ki validity ke baad expire ho gaya hai. Kripya naye link ke liye SmartWebLens team se sampark karein (+91 70701 74487).
+                This link expired after its 7-day validity period. Please contact the SmartWebLens team for a fresh link (+91 70701 74487).
               </p>
             </div>
           )}
@@ -295,8 +295,8 @@ export default function OnboardingPage() {
               </h1>
               <p style={{ fontSize: 14.5, color: "#475569", lineHeight: 1.65, maxWidth: 460, margin: "0 auto 18px" }}>
                 {isClient
-                  ? "Aapki company details safely SmartWebLens team ke paas pahunch gayi hain. Hum verification ke baad jald hi aapse sampark karenge."
-                  : "Aapki onboarding details submit ho gayi hain. Admin verification ke baad aapko aapke login ID & password mil jayenge."}
+                  ? "Your company details have been safely submitted to the SmartWebLens team. We will review them and get in touch shortly."
+                  : "Your onboarding details have been submitted. After admin verification, you will receive your login ID and password."}
               </p>
               <div
                 style={{

@@ -816,12 +816,12 @@ export default function WorkTab({ db, session, notify }) {
             <div className="swld-card" style={{ textAlign: "center", padding: "40px 20px" }}>
               <Building2 size={32} style={{ color: "var(--d-subtle)", margin: "0 auto 10px" }} />
               <div style={{ fontWeight: 700, color: "var(--d-heading)", fontSize: 15 }}>
-                {clients.length === 0 ? "Abhi koi client add nahi hua hai" : "Filter se koi client match nahi hua"}
+                {clients.length === 0 ? "No clients added yet" : "No clients match your filters"}
               </div>
               <div style={{ fontSize: 13, color: "var(--d-muted)", margin: "6px 0 16px" }}>
                 {clients.length === 0
-                  ? "Company details, Client ID (CL-2024-001), project links, tags aur remarks yahan save karein."
-                  : "Filters reset karke ya alag keyword search karke dekhein."}
+                  ? "Store company details, Client ID (CL-2024-001), project links, tags, and remarks here."
+                  : "Try resetting your filters or searching with a different keyword."}
               </div>
               {clients.length === 0 ? (
                 <button type="button" className="swld-btn swld-btn-primary swld-btn-sm" onClick={openAddClient}>
@@ -910,7 +910,7 @@ export default function WorkTab({ db, session, notify }) {
                         }}
                       >
                         <span style={{ fontWeight: 700, color: "var(--d-warn)" }}>
-                          New onboarding submission — verify karke approve karein
+                          New onboarding submission — review and approve
                         </span>
                         <button
                           type="button"
@@ -1459,7 +1459,7 @@ export default function WorkTab({ db, session, notify }) {
                 <div style={{ display: "flex", gap: 8 }}>
                   <input
                     className="swld-input"
-                    placeholder="Custom tag (e.g. #Referral) aur Enter dabao"
+                    placeholder="Custom tag (e.g. #Referral) and press Enter"
                     value={customTagInput}
                     onChange={(e) => setCustomTagInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -1500,7 +1500,7 @@ export default function WorkTab({ db, session, notify }) {
                 <label className="swld-label">Notes / Remarks</label>
                 <textarea
                   className="swld-textarea"
-                  placeholder="Client kaisa tha, payment time par mili ya nahi, future mein kis cheez ki zaroorat pad sakti hai..."
+                  placeholder="Client feedback, payment history, and future project requirements..."
                   value={clientForm.notes}
                   onChange={(e) => setClientForm({ ...clientForm, notes: e.target.value })}
                 />
@@ -1526,7 +1526,7 @@ export default function WorkTab({ db, session, notify }) {
               <div>
                 <div className="swld-modal-title">Generate Client Form Link</div>
                 <div style={{ fontSize: 12.5, color: "var(--d-muted)", marginTop: 2 }}>
-                  Har link <strong>one-time use</strong> hota hai aur <strong>7 days</strong> mein auto-expire ho jata hai.
+                  Each link is <strong>one-time use</strong> and expires automatically after <strong>7 days</strong>.
                 </div>
               </div>
               <button type="button" className="swld-icon-btn" onClick={() => setLinkModalOpen(false)}>
@@ -1552,7 +1552,7 @@ export default function WorkTab({ db, session, notify }) {
 
             {onboardingLinks.length === 0 ? (
               <div style={{ padding: 24, textAlign: "center", color: "var(--d-subtle)", fontSize: 13, background: "var(--d-soft)", borderRadius: 12 }}>
-                Abhi koi onboarding link generate nahi hua hai. Upar click karke naya link banayein.
+                No onboarding links generated yet. Create one above to share with your client.
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 10, maxHeight: 360, overflowY: "auto" }}>
@@ -1560,7 +1560,7 @@ export default function WorkTab({ db, session, notify }) {
                   const meta = getLinkStatusMeta(lnk);
                   const url = getOnboardingUrl(lnk.token);
                   const waText = encodeURIComponent(
-                    `Namaste! Kripya SmartWebLens ke sath apni company details share karne ke liye ye secure form fill karein (One-time link, 7 days valid):\n${url}`
+                    `Hello! Please fill out this secure form to share your company details with SmartWebLens (One-time link, valid for 7 days):\n${url}`
                   );
                   return (
                     <div

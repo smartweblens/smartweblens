@@ -788,7 +788,7 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                 {/* Role-Based Module Access Checkboxes */}
                 <div className="swld-field swld-col-span-2" style={{ marginTop: 6 }}>
                   <label className="swld-label">
-                    Module Access Permissions (ye ID login karne par kya-kya access kar sakta hai)
+                    Module Access Permissions (select which modules this ID can access after login)
                   </label>
                   <div className="swld-perm-grid">
                     {ADMIN_MODULES.map((m) => (
@@ -828,7 +828,7 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                   Generate {isIntern ? "Intern" : "Employee"} Onboarding Link
                 </div>
                 <div style={{ fontSize: 12.5, color: "var(--d-muted)", marginTop: 2 }}>
-                  Har link <strong>one-time use</strong> hai aur <strong>7 days</strong> mein expire ho jata hai. Submit hone par account <strong>Pending Verification</strong> status mein aayega (jab tak aap Approve + Password set na karein, login block rahega).
+                  Each link is <strong>one-time use</strong> and expires after <strong>7 days</strong>. Submitted accounts stay in <strong>Pending Verification</strong> status (login remains blocked until you approve and set a password).
                 </div>
               </div>
               <button type="button" className="swld-icon-btn" onClick={() => setLinkModalOpen(false)}>
@@ -854,7 +854,7 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
 
             {roleLinks.length === 0 ? (
               <div style={{ padding: 24, textAlign: "center", color: "var(--d-subtle)", fontSize: 13, background: "var(--d-soft)", borderRadius: 12 }}>
-                Abhi koi {isIntern ? "intern" : "employee"} onboarding link generate nahi hua hai.
+                No {isIntern ? "intern" : "employee"} onboarding links generated yet.
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 10, maxHeight: 360, overflowY: "auto" }}>
@@ -862,7 +862,7 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                   const meta = getLinkStatusMeta(lnk);
                   const url = getOnboardingUrl(lnk.token);
                   const waText = encodeURIComponent(
-                    `Welcome to SmartWebLens! Kripya apni ${isIntern ? "internship" : "employee"} onboarding details submit karne ke liye ye secure form fill karein (One-time link, 7 days valid):\n${url}`
+                    `Welcome to SmartWebLens! Please fill out this secure form to submit your ${isIntern ? "internship" : "employee"} onboarding details (One-time link, valid for 7 days):\n${url}`
                   );
                   return (
                     <div
