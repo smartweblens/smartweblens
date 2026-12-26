@@ -83,6 +83,8 @@ export async function PUT(request) {
         ["work", "onboardingLinks"],
         ["work", "invoices"],
         ["work", "quotations"],
+        ["quotations", "quotations"],
+        ["invoices", "invoices"],
         ["documents", "documents"],
       ];
 

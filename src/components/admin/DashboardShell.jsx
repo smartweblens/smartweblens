@@ -15,6 +15,8 @@ import {
   CalendarCheck,
   Wallet,
   CheckSquare,
+  ClipboardList,
+  FileSpreadsheet,
   Activity,
   Settings,
   LogOut,
@@ -48,6 +50,8 @@ import { LeadsTab, ChatTab } from "@/components/admin/LeadsChatTab";
 import { NoticesTab, RemindersTab } from "@/components/admin/NoticesRemindersTab";
 import { AttendanceTab, SalaryTab } from "@/components/admin/AttendanceSalaryTab";
 import WorkTab from "@/components/admin/WorkTab";
+import QuotationTab from "@/components/admin/QuotationTab";
+import InvoiceTab from "@/components/admin/InvoiceTab";
 import { ActivityTab, SettingsTab } from "@/components/admin/ActivitySettingsTab";
 import CommandPalette from "@/components/admin/CommandPalette";
 
@@ -65,6 +69,8 @@ const ICONS = {
   attendance: CalendarCheck,
   salary: Wallet,
   work: CheckSquare,
+  quotations: ClipboardList,
+  invoices: FileSpreadsheet,
   activity: Activity,
   settings: Settings,
 };
@@ -89,6 +95,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
   const [toast, setToast] = useState("");
   const [activeGroupId, setActiveGroupId] = useState("grp_general");
   const [quickDoc, setQuickDoc] = useState(null);
+  const [invoicePrefill, setInvoicePrefill] = useState(null);
 
   const mounted = meta.loaded;
 
@@ -188,6 +195,8 @@ export default function DashboardShell({ portalMode = "admin" }) {
     reminders: (db.reminders || []).filter((r) => !r.done).length,
     notices: (db.notices || []).length,
     work: (db.tasks || []).filter((t) => t.status !== "Done").length,
+    quotations: (db.quotations || []).filter((q) => q.status === "Draft" || q.status === "Sent").length,
+    invoices: (db.invoices || []).filter((i) => i.status !== "Paid").length,
   };
 
   const navigate = (tab) => {
@@ -450,7 +459,37 @@ export default function DashboardShell({ portalMode = "admin" }) {
               <SalaryTab db={db} session={session} notify={notify} />
             )}
             {effectiveTab === "work" && (
-              <WorkTab db={db} session={session} notify={notify} />
+              <WorkTab
+                db={db}
+                session={session}
+                notify={notify}
+                onCreateInvoice={(client) => {
+                  setInvoicePrefill({ client, quotation: null, _ts: Date.now() });
+                  setActiveTab("invoices");
+                }}
+              />
+            )}
+            {effectiveTab === "quotations" && (
+              <QuotationTab
+                db={db}
+                session={session}
+                notify={notify}
+                onConvertToInvoice={(quote) => {
+                  setInvoicePrefill({ client: null, quotation: quote, _ts: Date.now() });
+                  setActiveTab("invoices");
+                  notify(`Converted ${quote.quoteNo} into Invoice draft!`);
+                }}
+              />
+            )}
+            {effectiveTab === "invoices" && (
+              <InvoiceTab
+                key={invoicePrefill?._ts || "invoices"}
+                db={db}
+                session={session}
+                notify={notify}
+                initialClient={invoicePrefill?.client || null}
+                initialQuotation={invoicePrefill?.quotation || null}
+              />
             )}
             {effectiveTab === "activity" && (
               <ActivityTab db={db} session={session} notify={notify} />

@@ -7,7 +7,6 @@ import {
   Calendar,
   Check,
   CheckCircle2,
-  ClipboardList,
   Copy,
   ExternalLink,
   FileSpreadsheet,
@@ -40,8 +39,6 @@ import {
   uid,
   updateAdminDB,
 } from "@/lib/admin-store";
-import InvoiceTab from "@/components/admin/InvoiceTab";
-import QuotationTab from "@/components/admin/QuotationTab";
 
 const COLUMNS = ["To Do", "In Progress", "Review", "Done"];
 const CLIENT_STATUSES = [
@@ -158,10 +155,8 @@ const emptyClientForm = (clients = []) => {
   };
 };
 
-export default function WorkTab({ db, session, notify }) {
-  const [section, setSection] = useState("tasks"); // "tasks" | "clients" | "quotations" | "invoices"
-  const [invoiceClient, setInvoiceClient] = useState(null);
-  const [invoiceQuotation, setInvoiceQuotation] = useState(null);
+export default function WorkTab({ db, session, notify, onCreateInvoice }) {
+  const [section, setSection] = useState("tasks"); // "tasks" | "clients"
 
   // ── Task Board State ──
   const [view, setView] = useState("kanban");
@@ -556,22 +551,6 @@ export default function WorkTab({ db, session, notify }) {
               <Briefcase size={13} style={{ display: "inline", marginRight: 5 }} />
               Clients &amp; Projects ({clients.length})
             </button>
-            <button
-              type="button"
-              className={`swld-tab ${section === "quotations" ? "active" : ""}`}
-              onClick={() => setSection("quotations")}
-            >
-              <ClipboardList size={13} style={{ display: "inline", marginRight: 5 }} />
-              Quotations ({(db.quotations || []).length})
-            </button>
-            <button
-              type="button"
-              className={`swld-tab ${section === "invoices" ? "active" : ""}`}
-              onClick={() => setSection("invoices")}
-            >
-              <FileSpreadsheet size={13} style={{ display: "inline", marginRight: 5 }} />
-              Invoices ({(db.invoices || []).length})
-            </button>
           </div>
 
           {section === "tasks" ? (
@@ -907,18 +886,17 @@ export default function WorkTab({ db, session, notify }) {
                         </div>
                       </div>
                       <div className="swld-row-actions">
-                        <button
-                          type="button"
-                          className="swld-btn swld-btn-ghost swld-btn-sm"
-                          style={{ padding: "5px 8px" }}
-                          onClick={() => {
-                            setInvoiceClient(c);
-                            setSection("invoices");
-                          }}
-                          title="Create Invoice for this client"
-                        >
-                          <FileSpreadsheet size={13} /> Invoice
-                        </button>
+                        {onCreateInvoice && (
+                          <button
+                            type="button"
+                            className="swld-btn swld-btn-ghost swld-btn-sm"
+                            style={{ padding: "5px 8px" }}
+                            onClick={() => onCreateInvoice(c)}
+                            title="Create Invoice for this client"
+                          >
+                            <FileSpreadsheet size={13} /> Invoice
+                          </button>
+                        )}
                         <button type="button" className="swld-icon-btn" style={{ width: 32, height: 32 }} onClick={() => openEditClient(c)} title="Edit">
                           <Pencil size={14} />
                         </button>
@@ -1199,33 +1177,6 @@ export default function WorkTab({ db, session, notify }) {
             </div>
           )}
         </div>
-      )}
-
-      {/* ═══════════ SECTION 3: LETTERHEAD A4 QUOTATIONS ═══════════ */}
-      {section === "quotations" && (
-        <QuotationTab
-          db={db}
-          session={session}
-          notify={notify}
-          onConvertToInvoice={(quote) => {
-            setInvoiceClient(null);
-            setInvoiceQuotation(quote);
-            setSection("invoices");
-            notify(`Converted ${quote.quoteNo} into Invoice draft!`);
-          }}
-        />
-      )}
-
-      {/* ═══════════ SECTION 4: A4 INVOICE GENERATOR ═══════════ */}
-      {section === "invoices" && (
-        <InvoiceTab
-          key={invoiceQuotation?.id || invoiceClient?.id || "default"}
-          db={db}
-          session={session}
-          notify={notify}
-          initialClient={invoiceClient}
-          initialQuotation={invoiceQuotation}
-        />
       )}
 
       {/* ═══════════ MODAL: CREATE WORK TASK ═══════════ */}

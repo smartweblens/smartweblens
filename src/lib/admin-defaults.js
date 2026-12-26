@@ -11,6 +11,8 @@ export const ADMIN_MODULES = [
   { id: "attendance", label: "Attendance", group: "HR & Ops" },
   { id: "salary", label: "Salary / Payroll", group: "HR & Ops" },
   { id: "work", label: "Work & Tasks", group: "HR & Ops" },
+  { id: "quotations", label: "Quotations", group: "Finance" },
+  { id: "invoices", label: "Invoices", group: "Finance" },
   { id: "activity", label: "Activity Log", group: "System" },
   { id: "settings", label: "Settings", group: "System" },
 ];
