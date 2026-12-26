@@ -407,7 +407,7 @@ export default function TeamLoginPage() {
                         <>Demo Employee: <strong>arjun.swl</strong> / <strong>Arjun@123</strong></>
                       )}
                       <br />
-                      Password reset ke liye HR / Admin se contact karein.
+                      Contact HR / Admin to reset your password.
                     </span>
                   </div>
                 )}

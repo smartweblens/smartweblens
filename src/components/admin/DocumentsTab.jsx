@@ -872,7 +872,7 @@ export function MyDocumentsView({ db, session }) {
           <div>
             <div className="swld-card-title">My Documents</div>
             <div className="swld-card-sub">
-              Admin jab aapka Certificate, Offer Letter ya ID Card generate karega, wo yahan download ke liye dikh jayega.
+              Once an Admin generates your Certificate, Offer Letter, or ID Card, it will appear here for download.
             </div>
           </div>
           <span className="swld-badge swld-badge-teal">{myDocs.length} Issued</span>

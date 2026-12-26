@@ -294,7 +294,7 @@ export function SettingsTab({ db, session, notify }) {
             <ShieldAlert size={17} /> Supabase Database Connected
           </div>
           <p style={{ fontSize: 12.5, lineHeight: 1.6, color: "var(--d-text)" }}>
-            Ab saara admin data (employees, interns, hashed passwords, blogs, leads, group chats, attendance, salary, tasks, documents, notices &amp; reminders) seedha <strong>Supabase Postgres (<code>public.swl_store</code>)</strong> mein server-side save hota hai. Har phone aur laptop par instant sync milega!
+            All admin data (employees, interns, hashed passwords, blogs, leads, group chats, attendance, salary, tasks, clients, documents, notices &amp; reminders) is saved server-side in <strong>Supabase Postgres (<code>public.swl_store</code>)</strong> with instant sync across every device.
           </p>
         </div>
       </div>
