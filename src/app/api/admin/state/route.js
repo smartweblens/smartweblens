@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import {
+  checkLiveAccountStatus,
+  clearServerSessionCookie,
   fetchSupabaseState,
   getServerSession,
   isSupabaseConfigured,
@@ -23,11 +25,37 @@ export async function GET() {
 
   try {
     const state = await fetchSupabaseState();
+    const statusCheck = checkLiveAccountStatus(state, session);
+    if (!statusCheck.allowed) {
+      await clearServerSessionCookie();
+      return NextResponse.json(
+        {
+          ok: false,
+          configured: true,
+          revoked: true,
+          status: statusCheck.status,
+          reason: statusCheck.reason,
+          error: statusCheck.error,
+        },
+        { status: 403 }
+      );
+    }
+
+    const liveSession =
+      session.userType === "admin"
+        ? session
+        : {
+            ...session,
+            permissions: statusCheck.permissions,
+            name: statusCheck.name || session.name,
+            role: statusCheck.role || session.role,
+          };
+
     return NextResponse.json({
       ok: true,
       configured: true,
-      session,
-      state: sanitizeStateForSession(state, session),
+      session: liveSession,
+      state: sanitizeStateForSession(state, liveSession),
     });
   } catch (err) {
     return NextResponse.json(
@@ -58,7 +86,33 @@ export async function PUT(request) {
     }
 
     const existing = await fetchSupabaseState();
-    const isAdmin = session.userType === "admin";
+    const statusCheck = checkLiveAccountStatus(existing, session);
+    if (!statusCheck.allowed) {
+      await clearServerSessionCookie();
+      return NextResponse.json(
+        {
+          ok: false,
+          configured: true,
+          revoked: true,
+          status: statusCheck.status,
+          reason: statusCheck.reason,
+          error: statusCheck.error,
+        },
+        { status: 403 }
+      );
+    }
+
+    const liveSession =
+      session.userType === "admin"
+        ? session
+        : {
+            ...session,
+            permissions: statusCheck.permissions,
+            name: statusCheck.name || session.name,
+            role: statusCheck.role || session.role,
+          };
+
+    const isAdmin = liveSession.userType === "admin";
     let merged;
     let keysToWrite;
 
@@ -67,7 +121,7 @@ export async function PUT(request) {
       keysToWrite = Object.keys(incoming);
     } else {
       // Server-side RBAC: non-admin can NEVER overwrite attendance, employees, interns, or settings
-      const perms = new Set(session.permissions || []);
+      const perms = new Set(liveSession.permissions || []);
       merged = { ...existing };
       keysToWrite = [];
 
@@ -108,7 +162,8 @@ export async function PUT(request) {
     return NextResponse.json({
       ok: true,
       configured: true,
-      state: sanitizeStateForSession(merged, session),
+      session: liveSession,
+      state: sanitizeStateForSession(merged, liveSession),
     });
   } catch (err) {
     return NextResponse.json(

@@ -81,6 +81,8 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
   const [copiedToken, setCopiedToken] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [visiblePwd, setVisiblePwd] = useState({});
+  const [statusModal, setStatusModal] = useState(null); // { item, nextStatus }
+  const [statusReason, setStatusReason] = useState("");
 
   const defaultPermissions = isIntern
     ? ["overview", "work", "chat", "notices", "reminders", "attendance"]
@@ -113,6 +115,7 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
       photo: "",
       bloodGroup: "O+",
       status: "Active",
+      statusReason: "",
       permissions: defaultPermissions,
       ...(isIntern
         ? {
@@ -231,7 +234,12 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
     notify(`${item.name} removed`);
   };
 
-  const setPersonStatus = (item, nextStatus) => {
+  const setPersonStatus = (item, nextStatus, reason = "") => {
+    const cleanReason =
+      nextStatus === "Suspended" || nextStatus === "Blocked"
+        ? String(reason || "").trim()
+        : "";
+    const nowIso = new Date().toISOString();
     updateAdminDB(
       (prev) => ({
         ...prev,
@@ -240,6 +248,9 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
             ? {
                 ...p,
                 status: nextStatus,
+                statusReason: cleanReason,
+                statusChangedAt: nowIso,
+                statusChangedBy: session?.name || "Admin",
                 pendingApproval: nextStatus === "Pending Verification",
               }
             : p
@@ -248,10 +259,28 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
       {
         actor: session?.name,
         type: isIntern ? "Intern" : "Employee",
-        message: `Changed ${isIntern ? "intern" : "employee"} "${item.name}" status to ${nextStatus}.`,
+        message: `Changed ${isIntern ? "intern" : "employee"} "${item.name}" status to ${nextStatus}${cleanReason ? ` (Reason: ${cleanReason})` : ""}.`,
       }
     );
     notify(`${item.name} marked as ${nextStatus}`);
+  };
+
+  const openStatusReasonModal = (item, nextStatus) => {
+    setStatusReason(item.statusReason || "");
+    setStatusModal({ item, nextStatus });
+  };
+
+  const confirmStatusModal = (e) => {
+    e.preventDefault();
+    if (!statusModal) return;
+    const clean = statusReason.trim();
+    if (!clean) {
+      notify(`Please enter a reason to ${statusModal.nextStatus.toLowerCase()} this account`);
+      return;
+    }
+    setPersonStatus(statusModal.item, statusModal.nextStatus, clean);
+    setStatusModal(null);
+    setStatusReason("");
   };
 
   const copyCreds = (item) => {
@@ -524,9 +553,26 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                             ? "swld-badge-teal"
                             : "swld-badge-danger"
                         }`}
+                        title={item.statusReason || ""}
                       >
                         {item.status}
                       </span>
+                      {(item.status === "Suspended" || item.status === "Blocked") && item.statusReason && (
+                        <div
+                          style={{
+                            fontSize: 10.5,
+                            color: item.status === "Blocked" ? "#dc2626" : "#b45309",
+                            marginTop: 4,
+                            maxWidth: 150,
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                          title={item.statusReason}
+                        >
+                          {item.statusReason}
+                        </div>
+                      )}
                     </td>
                     <td>
                       <div className="swld-row-actions">
@@ -536,16 +582,16 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                               type="button"
                               className="swld-btn swld-btn-ghost swld-btn-sm"
                               style={{ color: "#d97706" }}
-                              onClick={() => setPersonStatus(item, "Suspended")}
-                              title="Suspend account"
+                              onClick={() => openStatusReasonModal(item, "Suspended")}
+                              title="Suspend account with reason"
                             >
                               <Ban size={13} />
                             </button>
                             <button
                               type="button"
                               className="swld-btn swld-btn-danger swld-btn-sm"
-                              onClick={() => setPersonStatus(item, "Blocked")}
-                              title="Block account"
+                              onClick={() => openStatusReasonModal(item, "Blocked")}
+                              title="Block account with reason"
                             >
                               <ShieldOff size={13} />
                             </button>
@@ -565,8 +611,8 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                               <button
                                 type="button"
                                 className="swld-btn swld-btn-danger swld-btn-sm"
-                                onClick={() => setPersonStatus(item, "Blocked")}
-                                title="Block account"
+                                onClick={() => openStatusReasonModal(item, "Blocked")}
+                                title="Block account with reason"
                               >
                                 <ShieldOff size={13} />
                               </button>
@@ -875,6 +921,19 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                     onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}
                   />
                 </div>
+                {(form.status === "Suspended" || form.status === "Blocked") && (
+                  <div className="swld-field swld-col-span-2">
+                    <label className="swld-label">
+                      Reason for {form.status} Status (shown to user)
+                    </label>
+                    <input
+                      className="swld-input"
+                      placeholder={`Enter reason why this account is ${form.status.toLowerCase()}...`}
+                      value={form.statusReason || ""}
+                      onChange={(e) => setForm({ ...form, statusReason: e.target.value })}
+                    />
+                  </div>
+                )}
                 <div className="swld-field swld-col-span-2">
                   <label className="swld-label">Profile Photo (auto-fills ID Card)</label>
                   <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -1107,6 +1166,132 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                 })}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ═══════════ MODAL: SUSPEND / BLOCK REASON ═══════════ */}
+      {statusModal && (
+        <div className="swld-modal-backdrop" onClick={() => setStatusModal(null)}>
+          <div
+            className="swld-modal"
+            style={{ maxWidth: 460 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="swld-modal-head">
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <div
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 10,
+                    background:
+                      statusModal.nextStatus === "Blocked" ? "#fef2f2" : "#fffbeb",
+                    color:
+                      statusModal.nextStatus === "Blocked" ? "#dc2626" : "#d97706",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {statusModal.nextStatus === "Blocked" ? (
+                    <ShieldOff size={17} />
+                  ) : (
+                    <Ban size={17} />
+                  )}
+                </div>
+                <div>
+                  <div className="swld-modal-title" style={{ fontSize: 15.5 }}>
+                    {statusModal.nextStatus === "Blocked" ? "Block" : "Suspend"} Account
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--d-muted)" }}>
+                    {statusModal.item.name} ·{" "}
+                    {isIntern ? statusModal.item.internCode : statusModal.item.empCode}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="swld-icon-btn"
+                onClick={() => setStatusModal(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={confirmStatusModal} style={{ display: "grid", gap: 14 }}>
+              <div style={{ fontSize: 12.5, color: "var(--d-muted)", lineHeight: 1.55 }}>
+                If this user is currently logged in, they will be{" "}
+                <strong>immediately logged out</strong> and shown this reason on their screen and on every login attempt.
+              </div>
+
+              <div>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--d-muted)", marginBottom: 6 }}>
+                  Quick Reasons
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {[
+                    "Policy violation",
+                    "Pending compliance review",
+                    "Security concern",
+                    "Misconduct reported",
+                    "Contract / internship ended",
+                  ].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className="swld-btn swld-btn-ghost swld-btn-sm"
+                      style={{ fontSize: 11.5, padding: "4px 9px" }}
+                      onClick={() => setStatusReason(preset)}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="swld-field">
+                <label className="swld-label">
+                  Reason for {statusModal.nextStatus} *
+                </label>
+                <textarea
+                  className="swld-textarea"
+                  style={{ minHeight: 82 }}
+                  placeholder={`Explain why this account is being ${statusModal.nextStatus.toLowerCase()}...`}
+                  value={statusReason}
+                  onChange={(e) => setStatusReason(e.target.value)}
+                  required
+                  autoFocus
+                />
+              </div>
+
+              <div className="swld-modal-foot" style={{ paddingTop: 10 }}>
+                <button
+                  type="button"
+                  className="swld-btn swld-btn-ghost"
+                  onClick={() => setStatusModal(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className={`swld-btn ${
+                    statusModal.nextStatus === "Blocked"
+                      ? "swld-btn-danger"
+                      : "swld-btn-primary"
+                  }`}
+                  style={
+                    statusModal.nextStatus === "Suspended"
+                      ? { background: "#d97706", borderColor: "#d97706", color: "#fff" }
+                      : undefined
+                  }
+                >
+                  {statusModal.nextStatus === "Blocked"
+                    ? "Block Account"
+                    : "Suspend Account"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

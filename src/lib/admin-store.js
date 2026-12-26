@@ -58,6 +58,35 @@ let memoryMeta = {
   configured: true,
   syncing: false,
   error: "",
+  revoked: null,
+};
+
+const applyRevokedState = (data = {}) => {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  pendingPatch = {};
+  memorySession = null;
+  memoryDb = EMPTY_ADMIN_STATE;
+  memoryMeta = {
+    loaded: true,
+    configured: true,
+    syncing: false,
+    error: "",
+    revoked: {
+      status: data.status || "Suspended",
+      reason: String(data.reason || "").trim(),
+      message: data.error || "Your account is no longer active.",
+    },
+  };
+  notifyListeners();
+};
+
+export const clearRevokedState = () => {
+  if (!memoryMeta.revoked) return;
+  memoryMeta = { ...memoryMeta, revoked: null };
+  notifyListeners();
 };
 
 const listeners = new Set();
@@ -181,6 +210,10 @@ const flushPatchToServer = async () => {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
+      if (data.revoked) {
+        applyRevokedState(data);
+        return;
+      }
       memoryMeta = {
         ...memoryMeta,
         syncing: false,
@@ -267,15 +300,19 @@ export const hydrateAdminSession = async () => {
       return { ok: false, configured: false, session: null };
     }
     if (!res.ok || !data.session) {
+      if (data.revoked) {
+        applyRevokedState(data);
+        return { ok: false, configured: true, revoked: true, session: null };
+      }
       memorySession = null;
       memoryDb = EMPTY_ADMIN_STATE;
-      memoryMeta = { loaded: true, configured: true, syncing: false, error: "" };
+      memoryMeta = { loaded: true, configured: true, syncing: false, error: "", revoked: null };
       notifyListeners();
       return { ok: false, configured: true, session: null };
     }
     memorySession = data.session;
     memoryDb = data.state || EMPTY_ADMIN_STATE;
-    memoryMeta = { loaded: true, configured: true, syncing: false, error: "" };
+    memoryMeta = { loaded: true, configured: true, syncing: false, error: "", revoked: null };
     notifyListeners();
     return { ok: true, configured: true, session: data.session };
   } catch (err) {
@@ -299,8 +336,12 @@ export const refreshAdminState = async () => {
       credentials: "same-origin",
       cache: "no-store",
     });
+    const data = await res.json().catch(() => ({}));
+    if (data?.revoked) {
+      applyRevokedState(data);
+      return;
+    }
     if (!res.ok) return;
-    const data = await res.json();
     if (data.ok && data.state) {
       memoryDb = data.state;
       memorySession = data.session || memorySession;

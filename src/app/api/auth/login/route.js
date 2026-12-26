@@ -94,14 +94,32 @@ export async function POST(request) {
         );
       }
       if (emp.status === "Suspended") {
+        const reason = String(emp.statusReason || "").trim();
         return NextResponse.json(
-          { ok: false, configured: true, error: "Your account has been suspended. Please contact the administrator." },
+          {
+            ok: false,
+            configured: true,
+            status: "Suspended",
+            reason,
+            error: reason
+              ? `Your account has been suspended. Reason: ${reason}`
+              : "Your account has been suspended. Please contact the administrator.",
+          },
           { status: 403 }
         );
       }
       if (emp.status === "Blocked") {
+        const reason = String(emp.statusReason || "").trim();
         return NextResponse.json(
-          { ok: false, configured: true, error: "Your account has been blocked. Please contact the administrator." },
+          {
+            ok: false,
+            configured: true,
+            status: "Blocked",
+            reason,
+            error: reason
+              ? `Your account has been blocked. Reason: ${reason}`
+              : "Your account has been blocked. Please contact the administrator.",
+          },
           { status: 403 }
         );
       }
@@ -159,14 +177,32 @@ export async function POST(request) {
         );
       }
       if (intern.status === "Suspended") {
+        const reason = String(intern.statusReason || "").trim();
         return NextResponse.json(
-          { ok: false, configured: true, error: "Your account has been suspended. Please contact the administrator." },
+          {
+            ok: false,
+            configured: true,
+            status: "Suspended",
+            reason,
+            error: reason
+              ? `Your account has been suspended. Reason: ${reason}`
+              : "Your account has been suspended. Please contact the administrator.",
+          },
           { status: 403 }
         );
       }
       if (intern.status === "Blocked") {
+        const reason = String(intern.statusReason || "").trim();
         return NextResponse.json(
-          { ok: false, configured: true, error: "Your account has been blocked. Please contact the administrator." },
+          {
+            ok: false,
+            configured: true,
+            status: "Blocked",
+            reason,
+            error: reason
+              ? `Your account has been blocked. Reason: ${reason}`
+              : "Your account has been blocked. Please contact the administrator.",
+          },
           { status: 403 }
         );
       }

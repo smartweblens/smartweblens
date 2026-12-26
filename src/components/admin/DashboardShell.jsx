@@ -27,11 +27,14 @@ import {
   X,
   CheckCircle2,
   Lock,
+  Ban,
+  ShieldOff,
 } from "lucide-react";
 import { gsap, useGSAP } from "@/lib/gsap";
 import {
   ADMIN_MODULES,
   canAccess,
+  clearRevokedState,
   getInitials,
   hydrateAdminSession,
   logoutUser,
@@ -117,18 +120,31 @@ export default function DashboardShell({ portalMode = "admin" }) {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  // Hydrate authenticated session & live Supabase state on mount + periodic multi-device sync
+  // Hydrate authenticated session & live Supabase state on mount + fast real-time status/permission sync
   useEffect(() => {
     hydrateAdminSession();
     const interval = setInterval(() => {
       refreshAdminState();
-    }, 15000);
-    return () => clearInterval(interval);
+    }, 3500);
+    const onFocus = () => {
+      refreshAdminState();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refreshAdminState();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
 
-  // Redirect unauthenticated users or cross-portal URL access
+  // Redirect unauthenticated users or cross-portal URL access (keep revoked notice visible until user clicks Login)
   useEffect(() => {
     if (!mounted) return;
+    if (meta.revoked) return;
     if (!session) {
       router.replace(portalMode === "team" ? "/login" : getAdminLoginPath());
       return;
@@ -136,7 +152,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
     if (portalMode === "admin" && session.userType !== "admin") {
       router.replace("/portal");
     }
-  }, [mounted, session, router, portalMode]);
+  }, [mounted, session, meta.revoked, router, portalMode]);
 
   // Global Cmd+K / Ctrl+K shortcut for Command Palette
   useEffect(() => {
@@ -258,6 +274,119 @@ export default function DashboardShell({ portalMode = "admin" }) {
   const toggleTheme = () => {
     setAdminTheme(theme === "dark" ? "light" : "dark");
   };
+
+  if (meta.revoked) {
+    const isBlocked = meta.revoked.status === "Blocked";
+    const isSuspended = meta.revoked.status === "Suspended";
+    const accent = isBlocked ? "#dc2626" : isSuspended ? "#d97706" : "#475569";
+    const accentBg = isBlocked ? "#fef2f2" : isSuspended ? "#fffbeb" : "#f1f5f9";
+    const accentBorder = isBlocked ? "#fecaca" : isSuspended ? "#fde68a" : "#cbd5e1";
+    const Icon = isBlocked ? ShieldOff : isSuspended ? Ban : Lock;
+    const title = isBlocked
+      ? "Logged Out — Account Blocked"
+      : isSuspended
+      ? "Logged Out — Account Suspended"
+      : `Logged Out — Account ${meta.revoked.status || "Inactive"}`;
+
+    return (
+      <div
+        className="swld-app"
+        data-theme={theme}
+        style={{ alignItems: "center", justifyContent: "center", padding: 20 }}
+      >
+        <div
+          className="swld-card"
+          style={{
+            maxWidth: 460,
+            width: "100%",
+            textAlign: "center",
+            padding: "36px 28px",
+            border: `1px solid ${accentBorder}`,
+          }}
+        >
+          <div
+            style={{
+              width: 60,
+              height: 60,
+              borderRadius: "50%",
+              background: accentBg,
+              color: accent,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              margin: "0 auto 16px",
+              border: `1px solid ${accentBorder}`,
+            }}
+          >
+            <Icon size={28} />
+          </div>
+          <h1
+            style={{
+              margin: "0 0 10px",
+              fontSize: 21,
+              fontWeight: 800,
+              color: "var(--d-heading)",
+              fontFamily: "var(--font-head)",
+            }}
+          >
+            {title}
+          </h1>
+          <p
+            style={{
+              margin: "0 0 16px",
+              fontSize: 14,
+              lineHeight: 1.6,
+              color: "var(--d-muted)",
+            }}
+          >
+            {isBlocked
+              ? "You have been immediately logged out because your account was blocked by the administrator."
+              : isSuspended
+              ? "You have been immediately logged out because your account was suspended by the administrator."
+              : meta.revoked.message || "You have been logged out because your account is no longer active."}
+          </p>
+          {meta.revoked.reason && (
+            <div
+              style={{
+                textAlign: "left",
+                padding: "12px 14px",
+                borderRadius: 10,
+                background: accentBg,
+                border: `1px solid ${accentBorder}`,
+                marginBottom: 20,
+                fontSize: 13.5,
+                lineHeight: 1.55,
+                color: accent,
+              }}
+            >
+              <div style={{ fontSize: 11, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>
+                Reason
+              </div>
+              <div style={{ fontWeight: 600, color: "#0f172a" }}>{meta.revoked.reason}</div>
+            </div>
+          )}
+          <button
+            type="button"
+            className="swld-btn swld-btn-primary"
+            style={{ width: "100%", justifyContent: "center" }}
+            onClick={() => {
+              const params = new URLSearchParams();
+              if (meta.revoked.status) params.set("status", meta.revoked.status);
+              if (meta.revoked.reason) params.set("reason", meta.revoked.reason);
+              const target =
+                portalMode === "team"
+                  ? `/login${params.toString() ? `?${params.toString()}` : ""}`
+                  : getAdminLoginPath();
+              clearRevokedState();
+              router.replace(target);
+            }}
+          >
+            Return to Login Page
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!mounted || !session) {
     return (

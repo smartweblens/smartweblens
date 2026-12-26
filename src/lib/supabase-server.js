@@ -297,6 +297,74 @@ export const prepareStatePasswordsForSave = (incoming, existing) => {
   return next;
 };
 
+export const checkLiveAccountStatus = (state, session) => {
+  if (!session || session.userType === "admin") {
+    return { allowed: true, permissions: session?.permissions || [] };
+  }
+  const list = session.userType === "intern" ? state.interns || [] : state.employees || [];
+  const record = list.find((p) => p.id === session.id);
+  if (!record) {
+    return {
+      allowed: false,
+      status: "Removed",
+      reason: "",
+      error: "Your account is no longer active. Please contact the administrator.",
+    };
+  }
+  const status = record.status || "Active";
+  const reason = String(record.statusReason || "").trim();
+  if (status === "Suspended") {
+    return {
+      allowed: false,
+      status: "Suspended",
+      reason,
+      error: reason
+        ? `Your account has been suspended. Reason: ${reason}`
+        : "Your account has been suspended. Please contact the administrator.",
+    };
+  }
+  if (status === "Blocked") {
+    return {
+      allowed: false,
+      status: "Blocked",
+      reason,
+      error: reason
+        ? `Your account has been blocked. Reason: ${reason}`
+        : "Your account has been blocked. Please contact the administrator.",
+    };
+  }
+  if (status === "Pending Verification") {
+    return {
+      allowed: false,
+      status: "Pending Verification",
+      reason,
+      error: "Your account is pending Admin approval.",
+    };
+  }
+  if (status === "Dropped" || (session.userType === "employee" && status !== "Active")) {
+    return {
+      allowed: false,
+      status,
+      reason,
+      error: reason
+        ? `Your account has been deactivated. Reason: ${reason}`
+        : "This account is currently inactive. Please contact the administrator.",
+    };
+  }
+  return {
+    allowed: true,
+    permissions:
+      Array.isArray(record.permissions) && record.permissions.length
+        ? record.permissions
+        : ["overview"],
+    name: record.name,
+    role:
+      session.userType === "intern"
+        ? `Intern · ${record.track}`
+        : record.designation || "Employee",
+  };
+};
+
 // Strip sensitive fields before sending state to the browser
 export const sanitizeStateForSession = (state, session) => {
   const isAdmin = session?.userType === "admin";

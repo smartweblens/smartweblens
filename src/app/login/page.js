@@ -32,7 +32,28 @@ export default function TeamLoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("status");
+    const reason = params.get("reason");
+    if (status === "Suspended") {
+      return reason
+        ? `You have been logged out. Your account has been suspended. Reason: ${reason}`
+        : "You have been logged out. Your account has been suspended. Please contact the administrator.";
+    }
+    if (status === "Blocked") {
+      return reason
+        ? `You have been logged out. Your account has been blocked. Reason: ${reason}`
+        : "You have been logged out. Your account has been blocked. Please contact the administrator.";
+    }
+    if (status === "Removed" || status === "Inactive" || status === "Dropped") {
+      return reason
+        ? `You have been logged out. Your account is inactive. Reason: ${reason}`
+        : "You have been logged out. Your account is currently inactive. Please contact the administrator.";
+    }
+    return "";
+  });
   const [showHint, setShowHint] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const theme = useAdminTheme();
