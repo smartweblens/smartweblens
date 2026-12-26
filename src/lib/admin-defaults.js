@@ -95,6 +95,19 @@ export const normalizeDocRef = (refId, docType, dateStr) => {
   return s || formatDocRef(docType, dateStr, 1);
 };
 
+export const formatClientCode = (dateStr, seqNum = 1) => {
+  const year = extractYear(dateStr);
+  return `CL-${year}-${String(seqNum).padStart(3, "0")}`;
+};
+
+export const replaceClientCodeYear = (code, dateStr) => {
+  const year = extractYear(dateStr);
+  if (/^CL-\d{4}-/.test(String(code || ""))) {
+    return String(code).replace(/^CL-\d{4}-/, `CL-${year}-`);
+  }
+  return code;
+};
+
 export const EMPTY_ADMIN_STATE = {
   settings: {
     companyName: "SmartWebLens",
@@ -130,6 +143,8 @@ export const EMPTY_ADMIN_STATE = {
   attendance: {},
   salaryRecords: [],
   tasks: [],
+  clients: [],
+  onboardingLinks: [],
   documents: [],
   activity: [],
 };

@@ -79,6 +79,8 @@ export async function PUT(request) {
         ["notices", "notices"],
         ["reminders", "reminders"],
         ["work", "tasks"],
+        ["work", "clients"],
+        ["work", "onboardingLinks"],
         ["documents", "documents"],
       ];
 

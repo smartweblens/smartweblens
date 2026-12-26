@@ -17,6 +17,9 @@ import {
   EyeOff,
   Shield,
   Upload,
+  Link2,
+  Check,
+  MessageCircle,
 } from "lucide-react";
 import {
   ADMIN_MODULES,
@@ -30,14 +33,46 @@ import {
   updateAdminDB,
 } from "@/lib/admin-store";
 
+const generateOnboardingToken = () => {
+  if (typeof window !== "undefined" && window.crypto?.getRandomValues) {
+    const bytes = new Uint8Array(8);
+    window.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+};
+
+const getOnboardingUrl = (token) => {
+  if (typeof window !== "undefined" && window.location.hostname.endsWith("localhost")) {
+    return `${window.location.origin}/onboarding/${token}`;
+  }
+  return `https://smartweblens.in/onboarding/${token}`;
+};
+
+const getLinkStatusMeta = (link) => {
+  if (link.used) return { key: "used", label: "Submitted", cls: "swld-badge-success" };
+  const msLeft = link.expiresAt ? new Date(link.expiresAt).getTime() - Date.now() : 0;
+  if (msLeft <= 0) return { key: "expired", label: "Expired", cls: "swld-badge-danger" };
+  const daysLeft = Math.max(1, Math.ceil(msLeft / (1000 * 60 * 60 * 24)));
+  return { key: "active", label: `Active · ${daysLeft}d left`, cls: "swld-badge-info" };
+};
+
 export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
   const isIntern = mode === "interns";
+  const linkKind = isIntern ? "intern" : "employee";
   const key = isIntern ? "interns" : "employees";
   const list = useMemo(() => db[key] || [], [db, key]);
+  const roleLinks = useMemo(
+    () => (db.onboardingLinks || []).filter((l) => l.kind === linkKind),
+    [db.onboardingLinks, linkKind]
+  );
 
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("All");
   const [modalOpen, setModalOpen] = useState(false);
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [linkLabel, setLinkLabel] = useState("");
+  const [copiedToken, setCopiedToken] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [visiblePwd, setVisiblePwd] = useState({});
 
@@ -197,6 +232,62 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
     notify(`Copied login ID for ${item.name}!`);
   };
 
+  const handleCreateOnboardingLink = (e) => {
+    e.preventDefault();
+    const token = generateOnboardingToken();
+    const now = new Date();
+    const expires = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const newLink = {
+      token,
+      kind: linkKind,
+      label: linkLabel.trim(),
+      createdBy: session?.name || "Super Admin",
+      createdAt: now.toISOString(),
+      expiresAt: expires.toISOString(),
+      used: false,
+      usedAt: null,
+      submittedRecordId: null,
+    };
+
+    updateAdminDB(
+      (prev) => ({
+        ...prev,
+        onboardingLinks: [newLink, ...(prev.onboardingLinks || [])],
+      }),
+      {
+        actor: session?.name,
+        type: isIntern ? "Intern" : "Employee",
+        message: `Generated 7-day ${isIntern ? "intern" : "employee"} onboarding link${newLink.label ? ` for ${newLink.label}` : ""}.`,
+      }
+    );
+    setLinkLabel("");
+    const url = getOnboardingUrl(token);
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(url).catch(() => {});
+      setCopiedToken(token);
+      setTimeout(() => setCopiedToken(""), 2500);
+    }
+    notify(`${isIntern ? "Intern" : "Employee"} onboarding link generated & copied!`);
+  };
+
+  const copyOnboardingLink = (token) => {
+    const url = getOnboardingUrl(token);
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(url).catch(() => {});
+    }
+    setCopiedToken(token);
+    setTimeout(() => setCopiedToken(""), 2200);
+    notify("Link copied!");
+  };
+
+  const revokeOnboardingLink = (token) => {
+    updateAdminDB((prev) => ({
+      ...prev,
+      onboardingLinks: (prev.onboardingLinks || []).filter((l) => l.token !== token),
+    }));
+    notify("Link revoked");
+  };
+
   return (
     <div>
       <div className="swld-card">
@@ -209,9 +300,18 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
               Create login ID & password, control exact module permissions, and generate documents in 1 click.
             </div>
           </div>
-          <button type="button" className="swld-btn swld-btn-primary swld-btn-sm" onClick={openNew}>
-            <Plus size={15} /> {isIntern ? "Add Intern" : "Add Employee"}
-          </button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="swld-btn swld-btn-ghost swld-btn-sm"
+              onClick={() => setLinkModalOpen(true)}
+            >
+              <Link2 size={14} /> Generate {isIntern ? "Intern" : "Employee"} Form Link
+            </button>
+            <button type="button" className="swld-btn swld-btn-primary swld-btn-sm" onClick={openNew}>
+              <Plus size={15} /> {isIntern ? "Add Intern" : "Add Employee"}
+            </button>
+          </div>
         </div>
 
         <div className="swld-toolbar">
@@ -225,7 +325,10 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
             />
           </div>
           <div className="swld-tabs">
-            {(isIntern ? ["All", "Active", "Completed", "Dropped"] : ["All", "Active", "Inactive"]).map((st) => (
+            {(isIntern
+              ? ["All", "Pending Verification", "Active", "Completed", "Dropped"]
+              : ["All", "Pending Verification", "Active", "Inactive"]
+            ).map((st) => (
               <button
                 key={st}
                 type="button"
@@ -330,6 +433,8 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                         className={`swld-badge ${
                           item.status === "Active"
                             ? "swld-badge-success"
+                            : item.status === "Pending Verification"
+                            ? "swld-badge-warn"
                             : item.status === "Completed"
                             ? "swld-badge-teal"
                             : "swld-badge-danger"
@@ -616,12 +721,14 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                   >
                     {isIntern ? (
                       <>
+                        <option>Pending Verification</option>
                         <option>Active</option>
                         <option>Completed</option>
                         <option>Dropped</option>
                       </>
                     ) : (
                       <>
+                        <option>Pending Verification</option>
                         <option>Active</option>
                         <option>Inactive</option>
                       </>
@@ -707,6 +814,120 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ═══════════ MODAL: GENERATE ONE-TIME ONBOARDING LINKS ═══════════ */}
+      {linkModalOpen && (
+        <div className="swld-modal-backdrop" onClick={() => setLinkModalOpen(false)}>
+          <div className="swld-modal" style={{ maxWidth: 680 }} onClick={(e) => e.stopPropagation()}>
+            <div className="swld-modal-head">
+              <div>
+                <div className="swld-modal-title">
+                  Generate {isIntern ? "Intern" : "Employee"} Onboarding Link
+                </div>
+                <div style={{ fontSize: 12.5, color: "var(--d-muted)", marginTop: 2 }}>
+                  Har link <strong>one-time use</strong> hai aur <strong>7 days</strong> mein expire ho jata hai. Submit hone par account <strong>Pending Verification</strong> status mein aayega (jab tak aap Approve + Password set na karein, login block rahega).
+                </div>
+              </div>
+              <button type="button" className="swld-icon-btn" onClick={() => setLinkModalOpen(false)}>
+                <X size={16} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleCreateOnboardingLink}
+              style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 18 }}
+            >
+              <input
+                className="swld-input"
+                style={{ flex: 1, minWidth: 220 }}
+                placeholder={`Optional ${isIntern ? "intern" : "employee"} name (e.g. Priya Verma)`}
+                value={linkLabel}
+                onChange={(e) => setLinkLabel(e.target.value)}
+              />
+              <button type="submit" className="swld-btn swld-btn-primary">
+                <Link2 size={14} /> Generate &amp; Copy Link
+              </button>
+            </form>
+
+            {roleLinks.length === 0 ? (
+              <div style={{ padding: 24, textAlign: "center", color: "var(--d-subtle)", fontSize: 13, background: "var(--d-soft)", borderRadius: 12 }}>
+                Abhi koi {isIntern ? "intern" : "employee"} onboarding link generate nahi hua hai.
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10, maxHeight: 360, overflowY: "auto" }}>
+                {roleLinks.map((lnk) => {
+                  const meta = getLinkStatusMeta(lnk);
+                  const url = getOnboardingUrl(lnk.token);
+                  const waText = encodeURIComponent(
+                    `Welcome to SmartWebLens! Kripya apni ${isIntern ? "internship" : "employee"} onboarding details submit karne ke liye ye secure form fill karein (One-time link, 7 days valid):\n${url}`
+                  );
+                  return (
+                    <div
+                      key={lnk.token}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 10,
+                        flexWrap: "wrap",
+                        padding: "12px 14px",
+                        borderRadius: 12,
+                        border: "1px solid var(--d-border)",
+                        background: "var(--d-soft)",
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>
+                          <span className={`swld-badge ${meta.cls}`}>{meta.label}</span>
+                          {(lnk.submittedCompany || lnk.label) && (
+                            <strong style={{ fontSize: 13, color: "var(--d-heading)" }}>
+                              {lnk.submittedCompany || lnk.label}
+                            </strong>
+                          )}
+                        </div>
+                        <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 11.5, color: "var(--d-muted)", wordBreak: "break-all" }}>
+                          {url}
+                        </div>
+                      </div>
+                      <div className="swld-row-actions">
+                        {meta.key === "active" && (
+                          <>
+                            <button
+                              type="button"
+                              className="swld-btn swld-btn-ghost swld-btn-sm"
+                              onClick={() => copyOnboardingLink(lnk.token)}
+                            >
+                              {copiedToken === lnk.token ? <Check size={13} /> : <Copy size={13} />}
+                              {copiedToken === lnk.token ? "Copied" : "Copy"}
+                            </button>
+                            <a
+                              href={`https://wa.me/?text=${waText}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="swld-btn swld-btn-primary swld-btn-sm"
+                              style={{ textDecoration: "none" }}
+                            >
+                              <MessageCircle size={13} /> WhatsApp
+                            </a>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          className="swld-btn swld-btn-danger swld-btn-sm"
+                          onClick={() => revokeOnboardingLink(lnk.token)}
+                          title="Delete / Revoke link"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}

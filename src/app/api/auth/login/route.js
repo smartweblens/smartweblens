@@ -87,6 +87,12 @@ export async function POST(request) {
           { status: 403 }
         );
       }
+      if (emp.status === "Pending Verification") {
+        return NextResponse.json(
+          { ok: false, configured: true, error: "Your onboarding is pending Admin approval." },
+          { status: 403 }
+        );
+      }
       if (emp.status !== "Active") {
         return NextResponse.json(
           { ok: false, configured: true, error: "This employee account is currently inactive." },
@@ -131,6 +137,12 @@ export async function POST(request) {
       if (!canType("intern")) {
         return NextResponse.json(
           { ok: false, configured: true, error: "Interns please use the Team Login portal (/login)." },
+          { status: 403 }
+        );
+      }
+      if (intern.status === "Pending Verification") {
+        return NextResponse.json(
+          { ok: false, configured: true, error: "Your internship onboarding is pending Admin approval." },
           { status: 403 }
         );
       }

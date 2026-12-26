@@ -21,6 +21,8 @@ const STORE_KEYS = [
   "attendance",
   "salaryRecords",
   "tasks",
+  "clients",
+  "onboardingLinks",
   "documents",
   "activity",
 ];
