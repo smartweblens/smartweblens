@@ -9,6 +9,7 @@ import {
 import {
   checkLiveAccountStatus,
   clearServerSessionCookie,
+  deleteChatFileById,
   deleteChatFilesForGroup,
   fetchSupabaseState,
   getServerSession,
@@ -190,26 +191,87 @@ function mergeGroupsSecurely(existingGroups, incomingGroups, session, state) {
   return { groups: [...addedGroups, ...nextGroups], deletedGroupIds };
 }
 
+const UNSEND_GRACE_MS = 65 * 1000; // 1 min window + 5s network grace
+
 function mergeMessagesSecurely(existingMessages, incomingMessages, nextGroups, deletedGroupIds, session, state) {
   const userId = session.id;
+  const isSuperAdmin = session.userType === "admin";
   const deletedSet = new Set(deletedGroupIds);
   const groupMap = new Map(nextGroups.map((g) => [g.id, g]));
 
   const existingList = (existingMessages || []).filter((m) => !deletedSet.has(m.groupId));
   const existingMap = new Map(existingList.map((m) => [m.id, m]));
   const incomingList = Array.isArray(incomingMessages) ? incomingMessages : [];
-  const incomingIds = new Set(incomingList.filter((m) => m && m.id).map((m) => m.id));
+  const incomingMap = new Map(incomingList.filter((m) => m && m.id).map((m) => [m.id, m]));
+  const deletedFileIds = [];
 
-  // Keep messages in non-member groups untouched; allow deleting own messages or group-admin deletions
-  const keptMessages = existingList.filter((m) => {
-    const grp = groupMap.get(m.groupId);
-    if (!grp) return false;
-    if (!isGroupMember(grp, userId, state)) return true; // untouched!
-    if (incomingIds.has(m.id)) return true;
-    // Was removed by client: allow only sender or group admin
-    const isSender = m.senderId ? m.senderId === userId : m.sender === session.name;
-    return !(isSender || isGroupAdmin(grp, userId, state));
-  });
+  const canDeleteForEveryone = (msg, grp) => {
+    if (isSuperAdmin) return true;
+    if (isGroupAdmin(grp, userId, state)) return true;
+    const isSender = msg.senderId ? msg.senderId === userId : msg.sender === session.name;
+    if (!isSender) return false;
+    const sentAt = Date.parse(msg.createdAt || "");
+    if (!Number.isFinite(sentAt)) return false;
+    return Date.now() - sentAt <= UNSEND_GRACE_MS;
+  };
+
+  // Keep messages in non-member groups untouched; support Delete for Me & Delete for Everyone
+  const keptMessages = [];
+  for (const prev of existingList) {
+    const grp = groupMap.get(prev.groupId);
+    if (!grp) continue;
+    if (!isGroupMember(grp, userId, state)) {
+      keptMessages.push(prev);
+      continue;
+    }
+
+    const inc = incomingMap.get(prev.id);
+    if (!inc) {
+      // Legacy hard-delete fallback: allow only if eligible for Delete for Everyone
+      if (canDeleteForEveryone(prev, grp)) {
+        for (const att of prev.attachments || []) {
+          if (att?.id) deletedFileIds.push(att.id);
+        }
+        continue;
+      }
+      keptMessages.push(prev);
+      continue;
+    }
+
+    // Handle "Delete for Everyone" (Unsend within 1 min for sender, anytime for Admin)
+    if (inc.deletedForEveryone && !prev.deletedForEveryone) {
+      if (canDeleteForEveryone(prev, grp)) {
+        for (const att of prev.attachments || []) {
+          if (att?.id) deletedFileIds.push(att.id);
+        }
+        keptMessages.push({
+          ...prev,
+          text: "",
+          tag: null,
+          attachments: [],
+          deletedForEveryone: true,
+          deletedById: userId,
+          deletedByName: session.name || "Member",
+          deletedAt: new Date().toISOString(),
+        });
+        continue;
+      }
+    }
+
+    // Handle "Delete for Me" (strictly scoped to caller's own userId)
+    const prevHidden = Array.isArray(prev.deletedForIds) ? prev.deletedForIds : [];
+    const incHidden = Array.isArray(inc.deletedForIds) ? inc.deletedForIds : [];
+    const callerWantsHide = incHidden.includes(userId);
+    const nextHidden = callerWantsHide
+      ? Array.from(new Set([...prevHidden, userId]))
+      : prevHidden;
+
+    if (nextHidden.length !== prevHidden.length) {
+      keptMessages.push({ ...prev, deletedForIds: nextHidden });
+    } else {
+      keptMessages.push(prev);
+    }
+  }
 
   // Validate newly added messages
   const newMessages = [];
@@ -228,7 +290,7 @@ function mergeMessagesSecurely(existingMessages, incomingMessages, nextGroups, d
     });
   }
 
-  return [...keptMessages, ...newMessages];
+  return { messages: [...keptMessages, ...newMessages], deletedFileIds };
 }
 
 export async function GET() {
@@ -337,6 +399,7 @@ export async function PUT(request) {
     let merged;
     let keysToWrite = [];
     let deletedGroupIds = [];
+    let deletedFileIds = [];
 
     if (isAdmin) {
       merged = prepareStatePasswordsForSave({ ...existing, ...incoming }, existing);
@@ -349,7 +412,7 @@ export async function PUT(request) {
         if (!keysToWrite.includes("groups")) keysToWrite.push("groups");
       }
       if (incoming.messages !== undefined || deletedGroupIds.length > 0) {
-        merged.messages = mergeMessagesSecurely(
+        const msgRes = mergeMessagesSecurely(
           existing.messages,
           incoming.messages !== undefined ? incoming.messages : existing.messages,
           merged.groups || existing.groups || [],
@@ -357,6 +420,8 @@ export async function PUT(request) {
           liveSession,
           merged
         );
+        merged.messages = msgRes.messages;
+        deletedFileIds = msgRes.deletedFileIds;
         if (!keysToWrite.includes("messages")) keysToWrite.push("messages");
       }
     } else {
@@ -393,7 +458,7 @@ export async function PUT(request) {
         keysToWrite.push("groups");
       }
       if (perms.has("chat") && (incoming.messages !== undefined || deletedGroupIds.length > 0)) {
-        merged.messages = mergeMessagesSecurely(
+        const msgRes = mergeMessagesSecurely(
           existing.messages,
           incoming.messages !== undefined ? incoming.messages : existing.messages,
           merged.groups || existing.groups || [],
@@ -401,6 +466,8 @@ export async function PUT(request) {
           liveSession,
           existing
         );
+        merged.messages = msgRes.messages;
+        deletedFileIds = msgRes.deletedFileIds;
         keysToWrite.push("messages");
       }
 
@@ -415,6 +482,9 @@ export async function PUT(request) {
     }
     if (deletedGroupIds.length > 0) {
       await Promise.all(deletedGroupIds.map((gid) => deleteChatFilesForGroup(gid)));
+    }
+    if (deletedFileIds.length > 0) {
+      await Promise.all(Array.from(new Set(deletedFileIds)).map((fid) => deleteChatFileById(fid)));
     }
 
     return NextResponse.json({

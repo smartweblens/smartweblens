@@ -320,6 +320,17 @@ export const deleteChatFilesForGroup = async (groupId) => {
   ).catch(() => {});
 };
 
+export const deleteChatFileById = async (fileId) => {
+  const { url, configured } = getSupabaseConfig();
+  if (!configured || !fileId) return;
+  const safeKey = encodeURIComponent(`chat_file_${fileId}`);
+  await fetch(`${url}/rest/v1/swl_store?key=eq.${safeKey}`, {
+    method: "DELETE",
+    headers: supabaseHeaders(),
+    cache: "no-store",
+  }).catch(() => {});
+};
+
 // Preserve existing password hashes if client sends empty/masked password; hash any new password
 export const prepareStatePasswordsForSave = (incoming, existing) => {
   const next = { ...incoming };

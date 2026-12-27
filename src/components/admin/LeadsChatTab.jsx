@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   Download,
@@ -24,6 +24,10 @@ import {
   Image as ImageIcon,
   FileText,
   Settings,
+  CheckSquare,
+  Square,
+  Eye,
+  Ban,
 } from "lucide-react";
 import {
   compressImageToDataUrl,
@@ -429,6 +433,15 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
   const [infoOpen, setInfoOpen] = useState(false);
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [lightboxImg, setLightboxImg] = useState(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedMsgIds, setSelectedMsgIds] = useState([]);
+  const [deleteTargetIds, setDeleteTargetIds] = useState(null); // array of msg ids for delete modal
+  const [loadedFileIds, setLoadedFileIds] = useState(() => new Set());
+  const [autoDownload, setAutoDownload] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return window.localStorage.getItem("swl-chat-auto-download") === "true";
+  });
+  const [nowTs, setNowTs] = useState(() => Date.now());
   const [grpForm, setGrpForm] = useState({
     name: "",
     description: "",
@@ -437,9 +450,128 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
     memberIds: [userId],
   });
 
+  // Refresh clock every 10s so 1-minute Unsend window updates accurately
+  useEffect(() => {
+    const id = setInterval(() => setNowTs(Date.now()), 10000);
+    return () => clearInterval(id);
+  }, []);
+
+  const toggleAutoDownload = () => {
+    setAutoDownload((prev) => {
+      const next = !prev;
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("swl-chat-auto-download", String(next));
+      }
+      notify(
+        next
+          ? "Auto-download ON — Images will load automatically"
+          : "Auto-download OFF — Tap to load images & files"
+      );
+      return next;
+    });
+  };
+
+  const markFileLoaded = (fileId) => {
+    setLoadedFileIds((prev) => {
+      const next = new Set(prev);
+      next.add(fileId);
+      return next;
+    });
+  };
+
   const imgInputRef = useRef(null);
   const docInputRef = useRef(null);
-  const groupMessages = (db.messages || []).filter((m) => m.groupId === selectedId);
+  const groupMessages = (db.messages || []).filter(
+    (m) =>
+      m.groupId === selectedId &&
+      !(Array.isArray(m.deletedForIds) && m.deletedForIds.includes(userId))
+  );
+
+  const isSuperAdmin = session?.userType === "admin";
+  const UNSEND_WINDOW_MS = 60 * 1000;
+
+  const canUnsendMessage = (msg) => {
+    if (!msg || msg.deletedForEveryone) return false;
+    if (isSuperAdmin || amAdmin) return true;
+    const mine = msg.senderId ? msg.senderId === userId : msg.sender === session?.name;
+    if (!mine) return false;
+    const sentAt = Date.parse(msg.createdAt || "");
+    if (!Number.isFinite(sentAt)) return false;
+    return nowTs - sentAt <= UNSEND_WINDOW_MS;
+  };
+
+  const toggleSelectMsg = (msgId) => {
+    setSelectedMsgIds((prev) =>
+      prev.includes(msgId) ? prev.filter((id) => id !== msgId) : [...prev, msgId]
+    );
+  };
+
+  const exitSelectMode = () => {
+    setSelectMode(false);
+    setSelectedMsgIds([]);
+  };
+
+  const deleteMessagesForMe = (ids) => {
+    if (!ids?.length) return;
+    const idSet = new Set(ids);
+    updateAdminDB((prev) => ({
+      ...prev,
+      messages: (prev.messages || []).map((m) => {
+        if (!idSet.has(m.id)) return m;
+        const hidden = Array.isArray(m.deletedForIds) ? m.deletedForIds : [];
+        return { ...m, deletedForIds: Array.from(new Set([...hidden, userId])) };
+      }),
+    }));
+    setDeleteTargetIds(null);
+    exitSelectMode();
+    notify(ids.length === 1 ? "Message deleted for you" : `${ids.length} messages deleted for you`);
+  };
+
+  const deleteMessagesForEveryone = (ids) => {
+    if (!ids?.length) return;
+    const idSet = new Set(ids);
+    const nowIso = new Date().toISOString();
+    updateAdminDB(
+      (prev) => ({
+        ...prev,
+        messages: (prev.messages || []).map((m) => {
+          if (!idSet.has(m.id)) return m;
+          if (!canUnsendMessage(m)) return m;
+          return {
+            ...m,
+            text: "",
+            tag: null,
+            attachments: [],
+            deletedForEveryone: true,
+            deletedById: userId,
+            deletedByName: session?.name || "Admin",
+            deletedAt: nowIso,
+          };
+        }),
+      }),
+      {
+        actor: session?.name,
+        type: "Chat",
+        message: `Deleted ${ids.length} message${ids.length === 1 ? "" : "s"} for everyone in "${activeGroup?.name || "group"}".`,
+      }
+    );
+    setDeleteTargetIds(null);
+    exitSelectMode();
+    notify(
+      ids.length === 1
+        ? "Message deleted for everyone"
+        : `${ids.length} messages deleted for everyone`
+    );
+  };
+
+  const deleteTargetMsgs = deleteTargetIds
+    ? groupMessages.filter((m) => deleteTargetIds.includes(m.id))
+    : [];
+  const allTargetsCanUnsend =
+    deleteTargetMsgs.length > 0 && deleteTargetMsgs.every((m) => canUnsendMessage(m));
+  const selectedMsgs = groupMessages.filter((m) => selectedMsgIds.includes(m.id));
+  const allSelectedCanUnsend =
+    selectedMsgs.length > 0 && selectedMsgs.every((m) => canUnsendMessage(m));
 
   const revokePreview = (item) => {
     if (item?.previewUrl) {
@@ -885,7 +1017,10 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
                   type="button"
                   className={`swld-chat-group-btn ${grp.id === selectedId ? "active" : ""}`}
                   onClick={() => {
-                    if (grp.id !== selectedId) clearPendingFiles();
+                    if (grp.id !== selectedId) {
+                      clearPendingFiles();
+                      exitSelectMode();
+                    }
                     onSelectGroup(grp.id);
                     setInfoOpen(false);
                   }}
@@ -952,7 +1087,17 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
                 </div>
               </button>
 
-              <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+              <div style={{ display: "flex", gap: 6, flexShrink: 0, alignItems: "center" }}>
+                {groupMessages.length > 0 && (
+                  <button
+                    type="button"
+                    className={`swld-btn swld-btn-sm ${selectMode ? "swld-btn-primary" : "swld-btn-ghost"}`}
+                    onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+                    title="Select multiple messages to delete"
+                  >
+                    <CheckSquare size={13} /> {selectMode ? "Done" : "Select"}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="swld-btn swld-btn-ghost swld-btn-sm"
@@ -974,6 +1119,68 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
               </div>
             </div>
 
+            {selectMode && (
+              <div
+                style={{
+                  padding: "8px 16px",
+                  borderBottom: "1px solid var(--d-border)",
+                  background: "var(--d-teal-soft)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
+                  flexWrap: "wrap",
+                  fontSize: 12.5,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <strong style={{ color: "var(--d-heading)" }}>
+                    {selectedMsgIds.length} selected
+                  </strong>
+                  <button
+                    type="button"
+                    className="swld-btn swld-btn-ghost swld-btn-sm"
+                    style={{ padding: "3px 8px", fontSize: 11.5 }}
+                    onClick={() =>
+                      setSelectedMsgIds(
+                        selectedMsgIds.length === groupMessages.length
+                          ? []
+                          : groupMessages.map((m) => m.id)
+                      )
+                    }
+                  >
+                    {selectedMsgIds.length === groupMessages.length ? "Clear" : "Select All"}
+                  </button>
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    disabled={selectedMsgIds.length === 0}
+                    className="swld-btn swld-btn-ghost swld-btn-sm"
+                    onClick={() => deleteMessagesForMe(selectedMsgIds)}
+                  >
+                    <Trash2 size={12} /> Delete for Me
+                  </button>
+                  {allSelectedCanUnsend && (
+                    <button
+                      type="button"
+                      className="swld-btn swld-btn-danger swld-btn-sm"
+                      onClick={() => deleteMessagesForEveryone(selectedMsgIds)}
+                    >
+                      <Trash2 size={12} /> Delete for Everyone
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="swld-btn swld-btn-ghost swld-btn-sm"
+                    onClick={exitSelectMode}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="swld-chat-messages">
               {groupMessages.length === 0 ? (
                 <div style={{ margin: "auto", color: "var(--d-subtle)", fontSize: 13 }}>
@@ -983,69 +1190,225 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
                 groupMessages.map((msg) => {
                   const mine = msg.senderId ? msg.senderId === userId : msg.sender === session?.name;
                   const attachments = Array.isArray(msg.attachments) ? msg.attachments : [];
+                  const isSelected = selectedMsgIds.includes(msg.id);
+                  const deletedLabel = msg.deletedById === userId
+                    ? "You deleted this message"
+                    : msg.deletedByName && msg.deletedByName !== msg.sender
+                    ? `Deleted by ${msg.deletedByName}`
+                    : "This message was deleted";
+
                   return (
-                    <div key={msg.id} className={`swld-msg ${mine ? "mine" : ""}`}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                        <span className="swld-avatar sm" style={{ width: 22, height: 22, fontSize: 9 }}>
-                          {getInitials(msg.sender)}
-                        </span>
-                        <strong style={{ fontSize: 12, color: "var(--d-heading)" }}>{msg.sender}</strong>
-                        <span style={{ fontSize: 10.5, color: "var(--d-subtle)" }}>{formatTime(msg.createdAt)}</span>
-                        {msg.tag && (
-                          <span className={`swld-badge ${msg.tag === "Urgent" ? "swld-badge-danger" : "swld-badge-teal"}`}>
-                            {msg.tag}
+                    <div
+                      key={msg.id}
+                      className={`swld-msg ${mine ? "mine" : ""}`}
+                      onClick={selectMode ? () => toggleSelectMsg(msg.id) : undefined}
+                      style={{
+                        cursor: selectMode ? "pointer" : "default",
+                        outline: isSelected ? "2px solid var(--d-teal)" : "none",
+                        outlineOffset: 2,
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 4 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+                          {selectMode && (
+                            <span style={{ color: isSelected ? "var(--d-teal-text)" : "var(--d-muted)", display: "inline-flex" }}>
+                              {isSelected ? <CheckSquare size={14} /> : <Square size={14} />}
+                            </span>
+                          )}
+                          <span className="swld-avatar sm" style={{ width: 22, height: 22, fontSize: 9 }}>
+                            {getInitials(msg.sender)}
                           </span>
+                          <strong style={{ fontSize: 12, color: "var(--d-heading)" }}>{msg.sender}</strong>
+                          <span style={{ fontSize: 10.5, color: "var(--d-subtle)" }}>{formatTime(msg.createdAt)}</span>
+                          {msg.tag && !msg.deletedForEveryone && (
+                            <span className={`swld-badge ${msg.tag === "Urgent" ? "swld-badge-danger" : "swld-badge-teal"}`}>
+                              {msg.tag}
+                            </span>
+                          )}
+                        </div>
+                        {!selectMode && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteTargetIds([msg.id]);
+                            }}
+                            title="Delete / Unsend message"
+                            aria-label="Delete message"
+                            style={{
+                              border: "none",
+                              background: "transparent",
+                              color: "var(--d-subtle)",
+                              cursor: "pointer",
+                              padding: 2,
+                              display: "inline-flex",
+                              borderRadius: 6,
+                              opacity: 0.72,
+                            }}
+                          >
+                            <Trash2 size={12} />
+                          </button>
                         )}
                       </div>
 
-                      {attachments.length > 0 && (
-                        <div style={{ display: "grid", gap: 8, marginBottom: msg.text ? 6 : 0 }}>
-                          {attachments.map((att) => {
-                            if (att.kind === "image") {
-                              const viewUrl = att.url || `/api/chat/files/${att.id}`;
-                              const dlUrl = `${viewUrl}?download=1`;
-                              return (
-                                <div key={att.id} style={{ position: "relative", borderRadius: 10, overflow: "hidden", border: "1px solid var(--d-border)" }}>
-                                  <img
-                                    src={viewUrl}
-                                    alt={att.name || "Image attachment"}
-                                    onClick={() => setLightboxImg({ url: viewUrl, name: att.name, dlUrl })}
-                                    style={{
-                                      display: "block",
-                                      maxWidth: 280,
-                                      maxHeight: 240,
-                                      width: "100%",
-                                      objectFit: "cover",
-                                      cursor: "zoom-in",
-                                      background: "#f8fafc",
-                                    }}
-                                  />
-                                  <div
-                                    style={{
-                                      display: "flex",
-                                      alignItems: "center",
-                                      justifyContent: "space-between",
-                                      gap: 8,
-                                      padding: "5px 8px",
-                                      background: "rgba(15, 23, 42, 0.04)",
-                                      fontSize: 11,
-                                    }}
-                                  >
-                                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--d-muted)" }}>
-                                      {att.name} · {formatFileSize(att.size)}
-                                    </span>
-                                    <a
-                                      href={dlUrl}
-                                      download={att.name}
-                                      className="swld-btn swld-btn-ghost swld-btn-sm"
-                                      style={{ padding: "2px 7px", fontSize: 11, textDecoration: "none" }}
+                      {msg.deletedForEveryone ? (
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 6,
+                            fontSize: 12.5,
+                            fontStyle: "italic",
+                            color: "var(--d-muted)",
+                            padding: "2px 0",
+                          }}
+                        >
+                          <Ban size={12} /> {deletedLabel}
+                        </div>
+                      ) : (
+                        <>
+                          {attachments.length > 0 && (
+                            <div style={{ display: "grid", gap: 8, marginBottom: msg.text ? 6 : 0 }}>
+                              {attachments.map((att) => {
+                                if (att.kind === "image") {
+                                  const viewUrl = att.url || `/api/chat/files/${att.id}`;
+                                  const dlUrl = `${viewUrl}?download=1`;
+                                  const isLoaded = autoDownload || loadedFileIds.has(att.id);
+
+                                  if (!isLoaded) {
+                                    return (
+                                      <div
+                                        key={att.id}
+                                        onClick={(e) => e.stopPropagation()}
+                                        style={{
+                                          display: "flex",
+                                          alignItems: "center",
+                                          gap: 10,
+                                          padding: "10px 12px",
+                                          borderRadius: 10,
+                                          background: "var(--d-bg-elev)",
+                                          border: "1px dashed var(--d-border)",
+                                          minWidth: 220,
+                                          maxWidth: 320,
+                                        }}
+                                      >
+                                        <div
+                                          style={{
+                                            width: 40,
+                                            height: 40,
+                                            borderRadius: 8,
+                                            background: "var(--d-teal-soft)",
+                                            color: "var(--d-teal-text)",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            flexShrink: 0,
+                                          }}
+                                        >
+                                          <ImageIcon size={18} />
+                                        </div>
+                                        <div style={{ minWidth: 0, flex: 1 }}>
+                                          <div
+                                            style={{
+                                              fontSize: 12.5,
+                                              fontWeight: 700,
+                                              color: "var(--d-heading)",
+                                              whiteSpace: "nowrap",
+                                              overflow: "hidden",
+                                              textOverflow: "ellipsis",
+                                            }}
+                                            title={att.name}
+                                          >
+                                            {att.name}
+                                          </div>
+                                          <div style={{ fontSize: 11, color: "var(--d-subtle)" }}>
+                                            Image · {formatFileSize(att.size)}
+                                          </div>
+                                        </div>
+                                        <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
+                                          <button
+                                            type="button"
+                                            className="swld-btn swld-btn-primary swld-btn-sm"
+                                            style={{ padding: "5px 8px", fontSize: 11 }}
+                                            onClick={() => markFileLoaded(att.id)}
+                                            title="Load & view image"
+                                          >
+                                            <Eye size={12} /> View
+                                          </button>
+                                          <a
+                                            href={dlUrl}
+                                            download={att.name}
+                                            className="swld-btn swld-btn-ghost swld-btn-sm"
+                                            style={{ padding: "5px 7px", textDecoration: "none" }}
+                                            title="Download image"
+                                          >
+                                            <Download size={12} />
+                                          </a>
+                                        </div>
+                                      </div>
+                                    );
+                                  }
+
+                                  return (
+                                    <div
+                                      key={att.id}
+                                      onClick={(e) => e.stopPropagation()}
+                                      style={{
+                                        position: "relative",
+                                        borderRadius: 10,
+                                        overflow: "hidden",
+                                        border: "1px solid var(--d-border)",
+                                        background: "var(--d-bg-elev)",
+                                      }}
                                     >
-                                      <Download size={11} /> Save
-                                    </a>
-                                  </div>
-                                </div>
-                              );
-                            }
+                                      <img
+                                        src={viewUrl}
+                                        alt={att.name || "Image attachment"}
+                                        onClick={() =>
+                                          setLightboxImg({
+                                            url: viewUrl,
+                                            name: att.name,
+                                            size: att.size,
+                                            dlUrl,
+                                          })
+                                        }
+                                        style={{
+                                          display: "block",
+                                          maxWidth: 280,
+                                          maxHeight: 240,
+                                          width: "100%",
+                                          objectFit: "cover",
+                                          cursor: "zoom-in",
+                                          background: "var(--d-soft)",
+                                        }}
+                                      />
+                                      <div
+                                        style={{
+                                          display: "flex",
+                                          alignItems: "center",
+                                          justifyContent: "space-between",
+                                          gap: 8,
+                                          padding: "5px 8px",
+                                          borderTop: "1px solid var(--d-border)",
+                                          background: "var(--d-bg-elev)",
+                                          fontSize: 11,
+                                        }}
+                                      >
+                                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--d-muted)" }}>
+                                          {att.name} · {formatFileSize(att.size)}
+                                        </span>
+                                        <a
+                                          href={dlUrl}
+                                          download={att.name}
+                                          className="swld-btn swld-btn-ghost swld-btn-sm"
+                                          style={{ padding: "2px 7px", fontSize: 11, textDecoration: "none" }}
+                                        >
+                                          <Download size={11} /> Save
+                                        </a>
+                                      </div>
+                                    </div>
+                                  );
+                                }
 
                             const badge = getFileBadge(att.name, att.mime);
                             const dlUrl = `${att.url || `/api/chat/files/${att.id}`}?download=1`;
@@ -1121,6 +1484,8 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
                         <div style={{ fontSize: 13, lineHeight: 1.55, whiteSpace: "pre-wrap", color: "var(--d-text)" }}>
                           {msg.text}
                         </div>
+                      )}
+                        </>
                       )}
                     </div>
                   );
@@ -1647,6 +2012,41 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
                 )}
               </div>
 
+              {/* Auto-Download Toggle (per user preference) */}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  padding: "12px 14px",
+                  borderRadius: 10,
+                  border: "1px solid var(--d-border)",
+                  background: "var(--d-soft)",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <Download size={16} style={{ color: autoDownload ? "var(--d-teal-text)" : "var(--d-muted)" }} />
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: "var(--d-heading)" }}>
+                      Auto-download images
+                    </div>
+                    <div style={{ fontSize: 11.5, color: "var(--d-muted)" }}>
+                      {autoDownload
+                        ? "ON — Images load automatically when opening chat."
+                        : "OFF — Images only load when you tap View or Download."}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`swld-btn swld-btn-sm ${autoDownload ? "swld-btn-primary" : "swld-btn-ghost"}`}
+                  onClick={toggleAutoDownload}
+                >
+                  {autoDownload ? "ON" : "OFF"}
+                </button>
+              </div>
+
               {/* Members Section */}
               <div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
@@ -1798,7 +2198,67 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
         </div>
       )}
 
-      {/* ═══════════ LIGHTBOX: IMAGE PREVIEW ═══════════ */}
+      {/* ═══════════ MODAL: DELETE / UNSEND MESSAGE ═══════════ */}
+      {deleteTargetIds && deleteTargetMsgs.length > 0 && (
+        <div className="swld-modal-backdrop" onClick={() => setDeleteTargetIds(null)}>
+          <div
+            className="swld-modal"
+            style={{ maxWidth: 420 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="swld-modal-head">
+              <div className="swld-modal-title" style={{ fontSize: 15.5 }}>
+                Delete {deleteTargetMsgs.length === 1 ? "Message" : `${deleteTargetMsgs.length} Messages`}?
+              </div>
+              <button
+                type="button"
+                className="swld-icon-btn"
+                onClick={() => setDeleteTargetIds(null)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div style={{ fontSize: 13, color: "var(--d-muted)", lineHeight: 1.55, marginBottom: 16 }}>
+              {allTargetsCanUnsend
+                ? isSuperAdmin || amAdmin
+                  ? "As a group admin, you can remove this message for everyone or only from your own chat."
+                  : "You can unsend this message for everyone within 1 minute of sending, or delete it only from your own chat."
+                : "The 1-minute unsend window has expired. You can still delete this message from your own chat."}
+            </div>
+            <div style={{ display: "grid", gap: 8 }}>
+              {allTargetsCanUnsend && (
+                <button
+                  type="button"
+                  className="swld-btn swld-btn-danger"
+                  style={{ width: "100%", justifyContent: "center" }}
+                  onClick={() => deleteMessagesForEveryone(deleteTargetIds)}
+                >
+                  <Trash2 size={14} /> Delete for Everyone (Unsend)
+                </button>
+              )}
+              <button
+                type="button"
+                className="swld-btn swld-btn-ghost"
+                style={{ width: "100%", justifyContent: "center" }}
+                onClick={() => deleteMessagesForMe(deleteTargetIds)}
+              >
+                Delete for Me
+              </button>
+              <button
+                type="button"
+                className="swld-btn swld-btn-ghost"
+                style={{ width: "100%", justifyContent: "center", borderColor: "transparent" }}
+                onClick={() => setDeleteTargetIds(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══════════ LIGHTBOX: THEME-MATCHED IMAGE PREVIEW ═══════════ */}
       {lightboxImg && (
         <div
           className="swld-modal-backdrop"
@@ -1807,22 +2267,50 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
         >
           <div
             style={{
-              maxWidth: "90vw",
+              maxWidth: "92vw",
               maxHeight: "90vh",
-              background: "#0f172a",
-              borderRadius: 12,
-              padding: 12,
+              width: "auto",
+              background: "var(--d-bg-elev)",
+              border: "1px solid var(--d-border)",
+              borderRadius: 16,
+              overflow: "hidden",
+              boxShadow: "0 24px 60px rgba(15, 23, 42, 0.28)",
               display: "flex",
               flexDirection: "column",
-              gap: 10,
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, color: "#fff" }}>
-              <span style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {lightboxImg.name}
-              </span>
-              <div style={{ display: "flex", gap: 8 }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 14,
+                padding: "12px 16px",
+                borderBottom: "1px solid var(--d-border)",
+                background: "var(--d-bg-elev)",
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div
+                  style={{
+                    fontSize: 13.5,
+                    fontWeight: 800,
+                    color: "var(--d-heading)",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {lightboxImg.name}
+                </div>
+                {lightboxImg.size ? (
+                  <div style={{ fontSize: 11, color: "var(--d-subtle)" }}>
+                    {formatFileSize(lightboxImg.size)}
+                  </div>
+                ) : null}
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
                 <a
                   href={lightboxImg.dlUrl}
                   download={lightboxImg.name}
@@ -1833,19 +2321,39 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
                 </a>
                 <button
                   type="button"
-                  className="swld-icon-btn"
                   onClick={() => setLightboxImg(null)}
-                  style={{ color: "#fff" }}
+                  aria-label="Close image preview"
+                  title="Close"
+                  className="swld-btn swld-btn-ghost swld-btn-sm"
+                  style={{ padding: "6px 8px", color: "var(--d-heading)" }}
                 >
                   <X size={16} />
                 </button>
               </div>
             </div>
-            <img
-              src={lightboxImg.url}
-              alt={lightboxImg.name}
-              style={{ maxWidth: "85vw", maxHeight: "75vh", objectFit: "contain", borderRadius: 8 }}
-            />
+            <div
+              style={{
+                padding: 16,
+                background: "var(--d-soft)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                overflow: "auto",
+              }}
+            >
+              <img
+                src={lightboxImg.url}
+                alt={lightboxImg.name}
+                style={{
+                  maxWidth: "85vw",
+                  maxHeight: "74vh",
+                  objectFit: "contain",
+                  borderRadius: 10,
+                  border: "1px solid var(--d-border)",
+                  background: "var(--d-bg-elev)",
+                }}
+              />
+            </div>
           </div>
         </div>
       )}
