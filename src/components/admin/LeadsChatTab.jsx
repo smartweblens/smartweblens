@@ -423,6 +423,7 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
 
   const [text, setText] = useState("");
   const [tag, setTag] = useState("");
+  const [pendingFiles, setPendingFiles] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -440,86 +441,108 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
   const docInputRef = useRef(null);
   const groupMessages = (db.messages || []).filter((m) => m.groupId === selectedId);
 
-  const sendMessage = (e) => {
-    e.preventDefault();
-    if (!text.trim() || !selectedId || !canSend) return;
-    updateAdminDB((prev) => ({
-      ...prev,
-      messages: [
-        ...(prev.messages || []),
-        {
-          id: uid("msg"),
-          groupId: selectedId,
-          senderId: userId,
-          sender: session?.name || "Member",
-          role: session?.role || "Member",
-          text: text.trim(),
-          tag: tag || null,
-          attachments: [],
-          createdAt: new Date().toISOString(),
-        },
-      ],
-    }));
-    setText("");
-    setTag("");
+  const revokePreview = (item) => {
+    if (item?.previewUrl) {
+      URL.revokeObjectURL(item.previewUrl);
+    }
   };
 
-  const handleUploadAttachment = async (file, forceImage = false) => {
-    if (!file || !selectedId) return;
+  const clearPendingFiles = () => {
+    setPendingFiles((prev) => {
+      prev.forEach(revokePreview);
+      return [];
+    });
+  };
+
+  const removePendingFile = (id) => {
+    setPendingFiles((prev) => {
+      const target = prev.find((p) => p.id === id);
+      revokePreview(target);
+      return prev.filter((p) => p.id !== id);
+    });
+  };
+
+  const stageFiles = (fileList, forceImage = false) => {
+    if (!fileList || !fileList.length) return;
     if (!canSend) {
       notify("Only group admins can send messages in this group");
       return;
     }
 
-    const isImg = forceImage || ALLOWED_IMAGE_MIMES.includes(file.type);
-    const ext = getFileExtension(file.name);
-    if (!isImg && !ALLOWED_DOC_EXTENSIONS.includes(ext)) {
-      notify("Allowed files: Images, PDF, Word (.doc/.docx), Excel (.xls/.xlsx), PowerPoint (.ppt/.pptx), CSV, TXT");
-      return;
+    const nextItems = [];
+    for (const file of Array.from(fileList)) {
+      const isImg = forceImage || ALLOWED_IMAGE_MIMES.includes(file.type);
+      const ext = getFileExtension(file.name);
+      if (!isImg && !ALLOWED_DOC_EXTENSIONS.includes(ext)) {
+        notify("Allowed files: Images, PDF, Word (.doc/.docx), Excel (.xls/.xlsx), PowerPoint (.ppt/.pptx), CSV, TXT");
+        continue;
+      }
+      if (!isImg && file.size > MAX_CHAT_FILE_BYTES) {
+        notify(`"${file.name}" is too large (max 3 MB).`);
+        continue;
+      }
+      nextItems.push({
+        id: uid("pf"),
+        file,
+        isImg,
+        name: file.name,
+        mime: file.type || "application/octet-stream",
+        size: file.size,
+        previewUrl: isImg ? URL.createObjectURL(file) : "",
+      });
     }
 
-    setUploading(true);
-    try {
-      let base64 = "";
-      let mime = file.type || "application/octet-stream";
-      let uploadName = file.name;
+    if (nextItems.length > 0) {
+      setPendingFiles((prev) => [...prev, ...nextItems]);
+    }
+  };
 
-      if (isImg) {
-        const dataUrl = await compressImageToDataUrl(file, {
-          maxW: 1024,
-          maxH: 1024,
-          mime: "image/jpeg",
-          quality: 0.78,
-        });
-        base64 = String(dataUrl).split(",")[1] || "";
-        mime = "image/jpeg";
-        if (!/\.(jpe?g)$/i.test(uploadName)) {
-          uploadName = `${uploadName.replace(/\.[^.]+$/, "")}.jpg`;
-        }
-      } else {
-        if (file.size > MAX_CHAT_FILE_BYTES) {
-          throw new Error("File is too large. Maximum allowed size is 3 MB.");
-        }
-        base64 = await fileToBase64(file);
-      }
+  const uploadSingleAttachment = async (item) => {
+    let base64 = "";
+    let mime = item.mime;
+    let uploadName = item.name;
 
-      const res = await fetch("/api/chat/files", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          groupId: selectedId,
-          name: uploadName,
-          mime,
-          base64,
-        }),
+    if (item.isImg) {
+      const dataUrl = await compressImageToDataUrl(item.file, {
+        maxW: 1024,
+        maxH: 1024,
+        mime: "image/jpeg",
+        quality: 0.78,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.ok || !data?.attachment) {
-        throw new Error(data?.error || "Failed to upload file.");
+      base64 = String(dataUrl).split(",")[1] || "";
+      mime = "image/jpeg";
+      if (!/\.(jpe?g)$/i.test(uploadName)) {
+        uploadName = `${uploadName.replace(/\.[^.]+$/, "")}.jpg`;
       }
+    } else {
+      base64 = await fileToBase64(item.file);
+    }
 
-      const caption = text.trim();
+    const res = await fetch("/api/chat/files", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        groupId: selectedId,
+        name: uploadName,
+        mime,
+        base64,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok || !data?.attachment) {
+      throw new Error(data?.error || `Failed to upload "${item.name}".`);
+    }
+    return data.attachment;
+  };
+
+  const sendMessage = async (e) => {
+    e.preventDefault();
+    if (!selectedId || !canSend || uploading) return;
+    const caption = text.trim();
+    if (!caption && pendingFiles.length === 0) return;
+
+    if (pendingFiles.length === 0) {
       updateAdminDB((prev) => ({
         ...prev,
         messages: [
@@ -532,14 +555,49 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
             role: session?.role || "Member",
             text: caption,
             tag: tag || null,
-            attachments: [data.attachment],
+            attachments: [],
             createdAt: new Date().toISOString(),
           },
         ],
       }));
-      if (caption) setText("");
+      setText("");
       setTag("");
-      notify(`${isImg ? "Image" : "File"} sent!`);
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const uploadedAttachments = [];
+      for (const item of pendingFiles) {
+        const att = await uploadSingleAttachment(item);
+        uploadedAttachments.push(att);
+      }
+
+      updateAdminDB((prev) => ({
+        ...prev,
+        messages: [
+          ...(prev.messages || []),
+          {
+            id: uid("msg"),
+            groupId: selectedId,
+            senderId: userId,
+            sender: session?.name || "Member",
+            role: session?.role || "Member",
+            text: caption,
+            tag: tag || null,
+            attachments: uploadedAttachments,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      }));
+      clearPendingFiles();
+      setText("");
+      setTag("");
+      notify(
+        uploadedAttachments.length === 1
+          ? "Attachment sent!"
+          : `${uploadedAttachments.length} attachments sent!`
+      );
     } catch (err) {
       notify(err?.message || "Upload failed");
     } finally {
@@ -827,6 +885,7 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
                   type="button"
                   className={`swld-chat-group-btn ${grp.id === selectedId ? "active" : ""}`}
                   onClick={() => {
+                    if (grp.id !== selectedId) clearPendingFiles();
                     onSelectGroup(grp.id);
                     setInfoOpen(false);
                   }}
@@ -1070,71 +1129,254 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
             </div>
 
             {canSend ? (
-              <form className="swld-chat-composer" onSubmit={sendMessage}>
-                <input
-                  ref={imgInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/gif"
-                  style={{ display: "none" }}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleUploadAttachment(file, true);
-                    e.target.value = "";
-                  }}
-                />
-                <input
-                  ref={docInputRef}
-                  type="file"
-                  accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt"
-                  style={{ display: "none" }}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleUploadAttachment(file, false);
-                    e.target.value = "";
-                  }}
-                />
-                <button
-                  type="button"
-                  disabled={uploading}
-                  className="swld-icon-btn"
-                  onClick={() => imgInputRef.current?.click()}
-                  title="Send image"
-                  aria-label="Send image"
+              <div style={{ borderTop: "1px solid var(--d-border)", background: "var(--d-bg-elev)" }}>
+                {pendingFiles.length > 0 && (
+                  <div
+                    style={{
+                      padding: "10px 14px",
+                      borderBottom: "1px solid var(--d-border)",
+                      background: "var(--d-soft)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        marginBottom: 8,
+                        fontSize: 11.5,
+                        color: "var(--d-muted)",
+                        fontWeight: 600,
+                      }}
+                    >
+                      <span>
+                        Preview ({pendingFiles.length}) — Add an optional caption and click Send
+                      </span>
+                      <button
+                        type="button"
+                        disabled={uploading}
+                        className="swld-btn swld-btn-ghost swld-btn-sm"
+                        style={{ padding: "2px 8px", fontSize: 11 }}
+                        onClick={clearPendingFiles}
+                      >
+                        Clear all
+                      </button>
+                    </div>
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                      {pendingFiles.map((item) => {
+                        const badge = getFileBadge(item.name, item.mime);
+                        return (
+                          <div
+                            key={item.id}
+                            style={{
+                              position: "relative",
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 8,
+                              padding: item.isImg ? 4 : "8px 10px",
+                              paddingRight: 28,
+                              borderRadius: 10,
+                              background: "var(--d-bg-elev)",
+                              border: "1px solid var(--d-border)",
+                              maxWidth: 250,
+                            }}
+                          >
+                            {item.isImg ? (
+                              <>
+                                <img
+                                  src={item.previewUrl}
+                                  alt={item.name}
+                                  onClick={() =>
+                                    setLightboxImg({
+                                      url: item.previewUrl,
+                                      name: item.name,
+                                      dlUrl: item.previewUrl,
+                                    })
+                                  }
+                                  style={{
+                                    width: 56,
+                                    height: 56,
+                                    objectFit: "cover",
+                                    borderRadius: 7,
+                                    cursor: "zoom-in",
+                                    flexShrink: 0,
+                                  }}
+                                />
+                                <div style={{ minWidth: 0 }}>
+                                  <div
+                                    style={{
+                                      fontSize: 12,
+                                      fontWeight: 700,
+                                      color: "var(--d-heading)",
+                                      whiteSpace: "nowrap",
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      maxWidth: 140,
+                                    }}
+                                    title={item.name}
+                                  >
+                                    {item.name}
+                                  </div>
+                                  <div style={{ fontSize: 10.5, color: "var(--d-subtle)" }}>
+                                    Image · {formatFileSize(item.size)}
+                                  </div>
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div
+                                  style={{
+                                    width: 38,
+                                    height: 38,
+                                    borderRadius: 8,
+                                    background: badge.bg,
+                                    color: badge.color,
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    fontSize: 8.5,
+                                    fontWeight: 800,
+                                    flexShrink: 0,
+                                    border: `1px solid ${badge.color}22`,
+                                  }}
+                                >
+                                  <FileText size={13} />
+                                  <span>{badge.label}</span>
+                                </div>
+                                <div style={{ minWidth: 0 }}>
+                                  <div
+                                    style={{
+                                      fontSize: 12,
+                                      fontWeight: 700,
+                                      color: "var(--d-heading)",
+                                      whiteSpace: "nowrap",
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      maxWidth: 150,
+                                    }}
+                                    title={item.name}
+                                  >
+                                    {item.name}
+                                  </div>
+                                  <div style={{ fontSize: 10.5, color: "var(--d-subtle)" }}>
+                                    {formatFileSize(item.size)}
+                                  </div>
+                                </div>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              disabled={uploading}
+                              onClick={() => removePendingFile(item.id)}
+                              title="Remove attachment"
+                              aria-label="Remove attachment"
+                              style={{
+                                position: "absolute",
+                                top: 5,
+                                right: 5,
+                                width: 18,
+                                height: 18,
+                                borderRadius: "50%",
+                                border: "none",
+                                background: "rgba(15, 23, 42, 0.72)",
+                                color: "#ffffff",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                cursor: "pointer",
+                                padding: 0,
+                              }}
+                            >
+                              <X size={11} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <form
+                  className="swld-chat-composer"
+                  style={{ borderTop: "none" }}
+                  onSubmit={sendMessage}
                 >
-                  <ImageIcon size={16} />
-                </button>
-                <button
-                  type="button"
-                  disabled={uploading}
-                  className="swld-icon-btn"
-                  onClick={() => docInputRef.current?.click()}
-                  title="Send PDF, Word, Excel, or PowerPoint file (max 3 MB)"
-                  aria-label="Attach document"
-                >
-                  <Paperclip size={16} />
-                </button>
-                <select
-                  className="swld-select"
-                  style={{ width: 98, padding: "9px 8px", fontSize: 12 }}
-                  value={tag}
-                  onChange={(e) => setTag(e.target.value)}
-                >
-                  <option value="">No Tag</option>
-                  <option value="Update">Update</option>
-                  <option value="Task">Task</option>
-                  <option value="Urgent">Urgent</option>
-                </select>
-                <input
-                  className="swld-input"
-                  disabled={uploading}
-                  placeholder={uploading ? "Uploading attachment..." : `Message ${activeGroup.name}...`}
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                />
-                <button type="submit" disabled={uploading} className="swld-btn swld-btn-primary">
-                  <Send size={15} /> {uploading ? "Sending..." : "Send"}
-                </button>
-              </form>
+                  <input
+                    ref={imgInputRef}
+                    type="file"
+                    multiple
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    style={{ display: "none" }}
+                    onChange={(e) => {
+                      stageFiles(e.target.files, true);
+                      e.target.value = "";
+                    }}
+                  />
+                  <input
+                    ref={docInputRef}
+                    type="file"
+                    multiple
+                    accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt"
+                    style={{ display: "none" }}
+                    onChange={(e) => {
+                      stageFiles(e.target.files, false);
+                      e.target.value = "";
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    className="swld-icon-btn"
+                    onClick={() => imgInputRef.current?.click()}
+                    title="Attach image"
+                    aria-label="Attach image"
+                  >
+                    <ImageIcon size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    className="swld-icon-btn"
+                    onClick={() => docInputRef.current?.click()}
+                    title="Attach PDF, Word, Excel, or PowerPoint file (max 3 MB)"
+                    aria-label="Attach document"
+                  >
+                    <Paperclip size={16} />
+                  </button>
+                  <select
+                    className="swld-select"
+                    style={{ width: 98, padding: "9px 8px", fontSize: 12 }}
+                    value={tag}
+                    onChange={(e) => setTag(e.target.value)}
+                  >
+                    <option value="">No Tag</option>
+                    <option value="Update">Update</option>
+                    <option value="Task">Task</option>
+                    <option value="Urgent">Urgent</option>
+                  </select>
+                  <input
+                    className="swld-input"
+                    disabled={uploading}
+                    placeholder={
+                      uploading
+                        ? "Uploading & sending..."
+                        : pendingFiles.length > 0
+                        ? "Add a caption (optional)..."
+                        : `Message ${activeGroup.name}...`
+                    }
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    disabled={uploading || (!text.trim() && pendingFiles.length === 0)}
+                    className="swld-btn swld-btn-primary"
+                  >
+                    <Send size={15} /> {uploading ? "Sending..." : "Send"}
+                  </button>
+                </form>
+              </div>
             ) : (
               <div
                 style={{
