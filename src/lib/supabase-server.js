@@ -5,6 +5,7 @@ import {
   formatPersonCode,
   normalizeDocRef,
 } from "@/lib/admin-defaults";
+import { isGroupMember, normalizeGroup } from "@/lib/chat-utils";
 
 export const SESSION_COOKIE_NAME = "swl_session";
 
@@ -199,7 +200,7 @@ export const fetchSupabaseState = async () => {
     );
   }
 
-  const res = await fetch(`${url}/rest/v1/swl_store?select=key,value`, {
+  const res = await fetch(`${url}/rest/v1/swl_store?select=key,value&key=not.like.chat_file_*`, {
     method: "GET",
     headers: supabaseHeaders(),
     cache: "no-store",
@@ -257,6 +258,66 @@ export const saveSupabaseState = async (state, keysToWrite = STORE_KEYS) => {
     const errText = await res.text();
     throw new Error(`Supabase write failed (${res.status}): ${errText}`);
   }
+};
+
+// ── Chat File Attachment Storage (stored as individual chat_file_<id> rows in swl_store) ──
+export const saveChatFile = async (fileId, payload) => {
+  const { url, configured } = getSupabaseConfig();
+  if (!configured) {
+    throw new Error("SUPABASE_NOT_CONFIGURED");
+  }
+  const key = `chat_file_${fileId}`;
+  const res = await fetch(`${url}/rest/v1/swl_store?on_conflict=key`, {
+    method: "POST",
+    headers: {
+      ...supabaseHeaders(),
+      Prefer: "resolution=merge-duplicates,return=minimal",
+    },
+    body: JSON.stringify([
+      {
+        key,
+        value: payload,
+        updated_at: new Date().toISOString(),
+      },
+    ]),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to store chat attachment (${res.status}): ${errText}`);
+  }
+};
+
+export const getChatFile = async (fileId) => {
+  const { url, configured } = getSupabaseConfig();
+  if (!configured) {
+    throw new Error("SUPABASE_NOT_CONFIGURED");
+  }
+  const safeKey = encodeURIComponent(`chat_file_${fileId}`);
+  const res = await fetch(`${url}/rest/v1/swl_store?select=value&key=eq.${safeKey}&limit=1`, {
+    method: "GET",
+    headers: supabaseHeaders(),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to read chat attachment (${res.status})`);
+  }
+  const rows = await res.json();
+  return Array.isArray(rows) && rows[0]?.value ? rows[0].value : null;
+};
+
+export const deleteChatFilesForGroup = async (groupId) => {
+  const { url, configured } = getSupabaseConfig();
+  if (!configured || !groupId) return;
+  const safeGrp = encodeURIComponent(groupId);
+  await fetch(
+    `${url}/rest/v1/swl_store?key=like.chat_file_*&value->>groupId=eq.${safeGrp}`,
+    {
+      method: "DELETE",
+      headers: supabaseHeaders(),
+      cache: "no-store",
+    }
+  ).catch(() => {});
 };
 
 // Preserve existing password hashes if client sends empty/masked password; hash any new password
@@ -409,6 +470,12 @@ export const sanitizeStateForSession = (state, session) => {
     });
   }
 
+  // Strictly filter chat groups & messages so users ONLY see groups they belong to
+  const normalizedGroups = (state.groups || []).map((g) => normalizeGroup(g, state));
+  const visibleGroups = normalizedGroups.filter((g) => isGroupMember(g, session?.id, state));
+  const visibleGroupIds = new Set(visibleGroups.map((g) => g.id));
+  const visibleMessages = (state.messages || []).filter((m) => visibleGroupIds.has(m.groupId));
+
   return {
     ...state,
     settings: maskedSettings,
@@ -424,5 +491,7 @@ export const sanitizeStateForSession = (state, session) => {
     })),
     attendance,
     documents,
+    groups: visibleGroups,
+    messages: visibleMessages,
   };
 };

@@ -1,7 +1,15 @@
 import { NextResponse } from "next/server";
 import {
+  canSendInGroup,
+  getMemberNamesFromIds,
+  isGroupAdmin,
+  isGroupMember,
+  normalizeGroup,
+} from "@/lib/chat-utils";
+import {
   checkLiveAccountStatus,
   clearServerSessionCookie,
+  deleteChatFilesForGroup,
   fetchSupabaseState,
   getServerSession,
   isSupabaseConfigured,
@@ -9,6 +17,219 @@ import {
   sanitizeStateForSession,
   saveSupabaseState,
 } from "@/lib/supabase-server";
+
+// Safely merge incoming group updates so non-members can NEVER view/edit/delete
+// other groups, regular members can only leave, and nobody can remove/demote the creator.
+function mergeGroupsSecurely(existingGroups, incomingGroups, session, state) {
+  const userId = session.id;
+  const isSuperAdmin = session.userType === "admin";
+  const existingMap = new Map(
+    (existingGroups || []).map((g) => {
+      const norm = normalizeGroup(g, state);
+      return [norm.id, norm];
+    })
+  );
+  const incomingList = Array.isArray(incomingGroups) ? incomingGroups : [];
+  const incomingMap = new Map(incomingList.filter((g) => g && g.id).map((g) => [g.id, g]));
+
+  const nextGroups = [];
+  const deletedGroupIds = [];
+
+  // Process existing groups
+  for (const [gid, prev] of existingMap.entries()) {
+    const memberNow = isGroupMember(prev, userId, state);
+
+    // Non-members cannot touch groups they don't belong to
+    if (!memberNow) {
+      nextGroups.push(prev);
+      continue;
+    }
+
+    const inc = incomingMap.get(gid);
+    const adminNow = isGroupAdmin(prev, userId, state);
+
+    // Group removed from incoming list (delete request)
+    if (!inc) {
+      if (gid === "grp_general") {
+        nextGroups.push(prev);
+        continue;
+      }
+      if (adminNow || isSuperAdmin) {
+        // Creator protection: if creator is someone else, delete is allowed only by creator OR if creator left
+        if (prev.createdBy !== userId && prev.memberIds.includes(prev.createdBy) && !isSuperAdmin) {
+          nextGroups.push(prev);
+          continue;
+        }
+        deletedGroupIds.push(gid);
+      } else {
+        // Regular member cannot delete group
+        nextGroups.push(prev);
+      }
+      continue;
+    }
+
+    const rawNextMembers = Array.isArray(inc.memberIds)
+      ? Array.from(new Set(inc.memberIds.filter(Boolean)))
+      : prev.memberIds;
+    const isLeaving = !rawNextMembers.includes(userId);
+
+    // Voluntary Leave Group (allowed for anyone including creator!)
+    if (isLeaving && !adminNow) {
+      const remaining = prev.memberIds.filter((id) => id !== userId);
+      if (remaining.length === 0) {
+        deletedGroupIds.push(gid);
+      } else {
+        nextGroups.push(
+          normalizeGroup(
+            {
+              ...prev,
+              memberIds: remaining,
+              adminIds: prev.adminIds.filter((id) => id !== userId),
+              members: getMemberNamesFromIds(remaining, state),
+            },
+            state
+          )
+        );
+      }
+      continue;
+    }
+
+    // Only group admins can modify group details/members/admins/settings
+    if (!adminNow) {
+      nextGroups.push(prev);
+      continue;
+    }
+
+    let nextMemberIds = rawNextMembers;
+    let nextAdminIds = Array.isArray(inc.adminIds)
+      ? Array.from(new Set(inc.adminIds.filter(Boolean)))
+      : prev.adminIds;
+    let nextCreatedBy = prev.createdBy;
+    let nextCreatedByName = prev.createdByName;
+
+    // Handle creator voluntarily leaving
+    if (prev.createdBy === userId && isLeaving) {
+      nextMemberIds = prev.memberIds.filter((id) => id !== userId);
+      nextAdminIds = prev.adminIds.filter((id) => id !== userId && nextMemberIds.includes(id));
+      if (nextMemberIds.length === 0) {
+        deletedGroupIds.push(gid);
+        continue;
+      }
+      // Transfer ownership to another admin, else first remaining member
+      nextCreatedBy = nextAdminIds[0] || nextMemberIds[0];
+      if (!nextAdminIds.includes(nextCreatedBy)) {
+        nextAdminIds = [nextCreatedBy, ...nextAdminIds];
+      }
+      nextCreatedByName = getMemberNamesFromIds([nextCreatedBy], state)[0] || "Admin";
+    } else if (prev.createdBy && prev.memberIds.includes(prev.createdBy)) {
+      // STRICT RULE: Nobody can remove or demote the group creator while they haven't left!
+      if (!nextMemberIds.includes(prev.createdBy)) {
+        nextMemberIds = [prev.createdBy, ...nextMemberIds];
+      }
+      if (!nextAdminIds.includes(prev.createdBy)) {
+        nextAdminIds = [prev.createdBy, ...nextAdminIds];
+      }
+    }
+
+    nextAdminIds = nextAdminIds.filter((id) => nextMemberIds.includes(id));
+    if (nextAdminIds.length === 0 && nextMemberIds.length > 0) {
+      nextAdminIds = [nextMemberIds[0]];
+    }
+
+    nextGroups.push(
+      normalizeGroup(
+        {
+          ...prev,
+          name: typeof inc.name === "string" && inc.name.trim() ? inc.name.trim() : prev.name,
+          description: typeof inc.description === "string" ? inc.description.trim() : prev.description,
+          avatar: typeof inc.avatar === "string" ? inc.avatar : prev.avatar,
+          onlyAdminsCanMessage:
+            typeof inc.onlyAdminsCanMessage === "boolean"
+              ? inc.onlyAdminsCanMessage
+              : prev.onlyAdminsCanMessage,
+          createdBy: nextCreatedBy,
+          createdByName: nextCreatedByName,
+          memberIds: nextMemberIds,
+          adminIds: nextAdminIds,
+          members: getMemberNamesFromIds(nextMemberIds, state),
+        },
+        state
+      )
+    );
+  }
+
+  // Handle brand-new groups created by this user
+  const addedGroups = [];
+  for (const inc of incomingList) {
+    if (!inc || !inc.id || existingMap.has(inc.id)) continue;
+    const memberIds = Array.isArray(inc.memberIds)
+      ? Array.from(new Set([userId, ...inc.memberIds.filter(Boolean)]))
+      : [userId];
+    const adminIds = Array.isArray(inc.adminIds)
+      ? Array.from(new Set([userId, ...inc.adminIds.filter((id) => memberIds.includes(id))]))
+      : [userId];
+
+    addedGroups.push(
+      normalizeGroup(
+        {
+          ...inc,
+          createdBy: userId,
+          createdByName: session.name || "Admin",
+          memberIds,
+          adminIds,
+          members: getMemberNamesFromIds(memberIds, state),
+          avatar: typeof inc.avatar === "string" ? inc.avatar : "",
+          onlyAdminsCanMessage: Boolean(inc.onlyAdminsCanMessage),
+          createdAt: inc.createdAt || new Date().toISOString(),
+        },
+        state
+      )
+    );
+  }
+
+  return { groups: [...addedGroups, ...nextGroups], deletedGroupIds };
+}
+
+function mergeMessagesSecurely(existingMessages, incomingMessages, nextGroups, deletedGroupIds, session, state) {
+  const userId = session.id;
+  const deletedSet = new Set(deletedGroupIds);
+  const groupMap = new Map(nextGroups.map((g) => [g.id, g]));
+
+  const existingList = (existingMessages || []).filter((m) => !deletedSet.has(m.groupId));
+  const existingMap = new Map(existingList.map((m) => [m.id, m]));
+  const incomingList = Array.isArray(incomingMessages) ? incomingMessages : [];
+  const incomingIds = new Set(incomingList.filter((m) => m && m.id).map((m) => m.id));
+
+  // Keep messages in non-member groups untouched; allow deleting own messages or group-admin deletions
+  const keptMessages = existingList.filter((m) => {
+    const grp = groupMap.get(m.groupId);
+    if (!grp) return false;
+    if (!isGroupMember(grp, userId, state)) return true; // untouched!
+    if (incomingIds.has(m.id)) return true;
+    // Was removed by client: allow only sender or group admin
+    const isSender = m.senderId ? m.senderId === userId : m.sender === session.name;
+    return !(isSender || isGroupAdmin(grp, userId, state));
+  });
+
+  // Validate newly added messages
+  const newMessages = [];
+  for (const inc of incomingList) {
+    if (!inc || !inc.id || existingMap.has(inc.id)) continue;
+    const grp = groupMap.get(inc.groupId);
+    if (!grp) continue;
+    if (!canSendInGroup(grp, userId, state)) continue; // Strictly block non-members & non-admins when restricted!
+
+    newMessages.push({
+      ...inc,
+      senderId: userId,
+      sender: session.name || inc.sender || "Member",
+      role: session.role || inc.role || "Member",
+      createdAt: inc.createdAt || new Date().toISOString(),
+    });
+  }
+
+  return [...keptMessages, ...newMessages];
+}
 
 export async function GET() {
   if (!isSupabaseConfigured()) {
@@ -114,22 +335,38 @@ export async function PUT(request) {
 
     const isAdmin = liveSession.userType === "admin";
     let merged;
-    let keysToWrite;
+    let keysToWrite = [];
+    let deletedGroupIds = [];
 
     if (isAdmin) {
       merged = prepareStatePasswordsForSave({ ...existing, ...incoming }, existing);
       keysToWrite = Object.keys(incoming);
+
+      if (incoming.groups !== undefined) {
+        const res = mergeGroupsSecurely(existing.groups, incoming.groups, liveSession, merged);
+        merged.groups = res.groups;
+        deletedGroupIds = res.deletedGroupIds;
+        if (!keysToWrite.includes("groups")) keysToWrite.push("groups");
+      }
+      if (incoming.messages !== undefined || deletedGroupIds.length > 0) {
+        merged.messages = mergeMessagesSecurely(
+          existing.messages,
+          incoming.messages !== undefined ? incoming.messages : existing.messages,
+          merged.groups || existing.groups || [],
+          deletedGroupIds,
+          liveSession,
+          merged
+        );
+        if (!keysToWrite.includes("messages")) keysToWrite.push("messages");
+      }
     } else {
       // Server-side RBAC: non-admin can NEVER overwrite attendance, employees, interns, or settings
       const perms = new Set(liveSession.permissions || []);
       merged = { ...existing };
-      keysToWrite = [];
 
       const allowedMap = [
         ["blogs", "blogs"],
         ["leads", "leads"],
-        ["chat", "groups"],
-        ["chat", "messages"],
         ["notices", "notices"],
         ["reminders", "reminders"],
         ["work", "tasks"],
@@ -149,6 +386,24 @@ export async function PUT(request) {
         }
       }
 
+      if (perms.has("chat") && incoming.groups !== undefined) {
+        const res = mergeGroupsSecurely(existing.groups, incoming.groups, liveSession, existing);
+        merged.groups = res.groups;
+        deletedGroupIds = res.deletedGroupIds;
+        keysToWrite.push("groups");
+      }
+      if (perms.has("chat") && (incoming.messages !== undefined || deletedGroupIds.length > 0)) {
+        merged.messages = mergeMessagesSecurely(
+          existing.messages,
+          incoming.messages !== undefined ? incoming.messages : existing.messages,
+          merged.groups || existing.groups || [],
+          deletedGroupIds,
+          liveSession,
+          existing
+        );
+        keysToWrite.push("messages");
+      }
+
       if (incoming.activity !== undefined) {
         merged.activity = incoming.activity;
         keysToWrite.push("activity");
@@ -156,7 +411,10 @@ export async function PUT(request) {
     }
 
     if (keysToWrite.length > 0) {
-      await saveSupabaseState(merged, keysToWrite);
+      await saveSupabaseState(merged, Array.from(new Set(keysToWrite)));
+    }
+    if (deletedGroupIds.length > 0) {
+      await Promise.all(deletedGroupIds.map((gid) => deleteChatFilesForGroup(gid)));
     }
 
     return NextResponse.json({
@@ -172,4 +430,3 @@ export async function PUT(request) {
     );
   }
 }
-
