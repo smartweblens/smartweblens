@@ -289,7 +289,7 @@ export function SettingsTab({ db, session, notify }) {
           </div>
         </div>
 
-        <div className="swld-card" style={{ borderColor: "rgba(0, 184, 156, 0.35)", background: "var(--d-teal-soft)" }}>
+        <div className="swld-card" style={{ borderColor: "var(--d-border)", background: "var(--d-card)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--d-teal-text)", fontWeight: 800, marginBottom: 6 }}>
             <ShieldAlert size={17} /> Supabase Database Connected
           </div>

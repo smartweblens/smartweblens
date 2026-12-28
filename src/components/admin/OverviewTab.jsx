@@ -99,9 +99,8 @@ export default function OverviewTab({ db, session, onNavigate }) {
         className="swld-card"
         style={{
           marginBottom: 20,
-          background:
-            "linear-gradient(135deg, rgba(0, 159, 145, 0.16) 0%, rgba(7, 91, 98, 0.24) 100%)",
-          borderColor: "rgba(0, 184, 156, 0.28)",
+          background: "var(--d-card)",
+          borderColor: "var(--d-border)",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",

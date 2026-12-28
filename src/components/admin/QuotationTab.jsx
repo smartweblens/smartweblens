@@ -1201,7 +1201,7 @@ export default function QuotationTab({
                   type="button"
                   onClick={() => addPreset(p)}
                   className="swld-badge swld-badge-teal"
-                  style={{ cursor: "pointer", border: "1px solid rgba(0, 184, 156, 0.28)" }}
+                  style={{ cursor: "pointer", border: "1px solid var(--d-border)" }}
                 >
                   + {p.title} ({formatINR(p.rate)})
                 </button>
