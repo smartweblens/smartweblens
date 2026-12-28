@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import {
+  appendTrashItem,
   extractYear,
   formatDate,
   formatInvoiceNo,
@@ -24,6 +25,7 @@ import {
 } from "@/lib/admin-store";
 import { downloadElementAsPdf, generateElementPdfBase64 } from "@/lib/pdf-export";
 import SendDocumentEmailModal from "./SendDocumentEmailModal";
+import ConfirmDeleteModal from "./ConfirmDeleteModal";
 
 const A4_W = 794;
 const A4_H = 1123;
@@ -829,6 +831,7 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
   const [downloading, setDownloading] = useState(false);
   const [emailTarget, setEmailTarget] = useState(null);
   const [sendingEmail, setSendingEmail] = useState(false);
+  const [invoiceToDelete, setInvoiceToDelete] = useState(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const previewRef = useRef(null);
@@ -1071,14 +1074,38 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
   };
 
   const deleteInvoice = (inv) => {
-    updateAdminDB((prev) => ({
-      ...prev,
-      invoices: (prev.invoices || []).filter((x) => x.id !== inv.id),
-    }));
+    setInvoiceToDelete(inv);
+  };
+
+  const confirmDeleteInvoice = () => {
+    const inv = invoiceToDelete;
+    if (!inv) return;
+    const t = computeInvoiceTotals(inv);
+    updateAdminDB(
+      (prev) => ({
+        ...prev,
+        invoices: (prev.invoices || []).filter((x) => x.id !== inv.id),
+        trash: appendTrashItem(prev, {
+          entity: "invoices",
+          label: `${inv.invoiceNo || "Invoice"} — ${inv.clientName || "Client"}`,
+          sublabel: [inv.projectRef, formatINR(t.grandTotal), inv.status]
+            .filter(Boolean)
+            .join(" · "),
+          record: inv,
+          deletedBy: session?.name || "Admin",
+        }),
+      }),
+      {
+        actor: session?.name,
+        type: "Invoice",
+        message: `Moved invoice ${inv.invoiceNo} (${inv.clientName}) to Trash.`,
+      }
+    );
     if (form.id === inv.id) {
       setForm(makeEmptyInvoice(invoices.filter((x) => x.id !== inv.id), db.settings));
     }
-    notify("Invoice deleted");
+    setInvoiceToDelete(null);
+    notify(`Moved ${inv.invoiceNo} to Trash (restore anytime in 30 days)`);
   };
 
   const statusBadge = (s) => {
@@ -1661,6 +1688,15 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
           sending={sendingEmail}
           onClose={() => setEmailTarget(null)}
           onSend={handleSendEmail}
+        />
+      )}
+
+      {invoiceToDelete && (
+        <ConfirmDeleteModal
+          title="Move Invoice to Trash?"
+          itemLabel={`${invoiceToDelete.invoiceNo} — ${invoiceToDelete.clientName}`}
+          onConfirm={confirmDeleteInvoice}
+          onCancel={() => setInvoiceToDelete(null)}
         />
       )}
     </div>

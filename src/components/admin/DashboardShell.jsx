@@ -29,6 +29,7 @@ import {
   Lock,
   Ban,
   ShieldOff,
+  Trash2,
 } from "lucide-react";
 import { gsap, useGSAP } from "@/lib/gsap";
 import {
@@ -56,6 +57,7 @@ import WorkTab from "@/components/admin/WorkTab";
 import QuotationTab from "@/components/admin/QuotationTab";
 import InvoiceTab from "@/components/admin/InvoiceTab";
 import { ActivityTab, SettingsTab } from "@/components/admin/ActivitySettingsTab";
+import TrashTab from "@/components/admin/TrashTab";
 import CommandPalette from "@/components/admin/CommandPalette";
 
 const ICONS = {
@@ -75,6 +77,7 @@ const ICONS = {
   quotations: ClipboardList,
   invoices: FileSpreadsheet,
   activity: Activity,
+  trash: Trash2,
   settings: Settings,
 };
 
@@ -231,6 +234,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
     work: (db.tasks || []).filter((t) => t.status !== "Done").length,
     quotations: (db.quotations || []).filter((q) => q.status === "Draft" || q.status === "Sent").length,
     invoices: (db.invoices || []).filter((i) => i.status !== "Paid").length,
+    trash: (db.trash || []).length,
   };
 
   const pushTabUrl = (tab) => {
@@ -656,6 +660,9 @@ export default function DashboardShell({ portalMode = "admin" }) {
             )}
             {effectiveTab === "activity" && (
               <ActivityTab db={db} session={session} notify={notify} />
+            )}
+            {effectiveTab === "trash" && session?.userType === "admin" && (
+              <TrashTab db={db} session={session} notify={notify} />
             )}
             {effectiveTab === "settings" && (
               <SettingsTab db={db} session={session} notify={notify} />

@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import {
   ADMIN_MODULES,
+  appendTrashItem,
   compressImageToDataUrl,
   formatPersonCode,
   generatePassword,
@@ -36,6 +37,7 @@ import {
   uid,
   updateAdminDB,
 } from "@/lib/admin-store";
+import ConfirmDeleteModal from "./ConfirmDeleteModal";
 
 const generateOnboardingToken = () => {
   if (typeof window !== "undefined" && window.crypto?.getRandomValues) {
@@ -83,6 +85,7 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
   const [visiblePwd, setVisiblePwd] = useState({});
   const [statusModal, setStatusModal] = useState(null); // { item, nextStatus }
   const [statusReason, setStatusReason] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const defaultPermissions = isIntern
     ? ["overview", "work", "chat", "notices", "reminders", "attendance"]
@@ -220,18 +223,35 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
   };
 
   const handleDelete = (item) => {
+    setDeleteTarget(item);
+  };
+
+  const confirmDelete = () => {
+    const item = deleteTarget;
+    if (!item) return;
+    const code = isIntern ? item.internCode : item.empCode;
     updateAdminDB(
       (prev) => ({
         ...prev,
         [key]: (prev[key] || []).filter((p) => p.id !== item.id),
+        trash: appendTrashItem(prev, {
+          entity: key,
+          label: item.name || (isIntern ? "Intern" : "Employee"),
+          sublabel: [code, item.email, isIntern ? item.track : item.designation]
+            .filter(Boolean)
+            .join(" · "),
+          record: item,
+          deletedBy: session?.name || "Admin",
+        }),
       }),
       {
         actor: session?.name,
         type: isIntern ? "Intern" : "Employee",
-        message: `Removed ${isIntern ? "intern" : "employee"} "${item.name}".`,
+        message: `Moved ${isIntern ? "intern" : "employee"} "${item.name}" to Trash.`,
       }
     );
-    notify(`${item.name} removed`);
+    setDeleteTarget(null);
+    notify(`Moved "${item.name}" to Trash (restore anytime in 30 days)`);
   };
 
   const setPersonStatus = (item, nextStatus, reason = "") => {
@@ -1294,6 +1314,15 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
             </form>
           </div>
         </div>
+      )}
+
+      {deleteTarget && (
+        <ConfirmDeleteModal
+          title={`Move ${isIntern ? "Intern" : "Employee"} to Trash?`}
+          itemLabel={`${deleteTarget.name} (${isIntern ? deleteTarget.internCode : deleteTarget.empCode})`}
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleteTarget(null)}
+        />
       )}
     </div>
   );

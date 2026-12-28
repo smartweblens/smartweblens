@@ -405,6 +405,56 @@ export async function PUT(request) {
       merged = prepareStatePasswordsForSave({ ...existing, ...incoming }, existing);
       keysToWrite = Object.keys(incoming);
 
+      // Preserve hashed employee/intern passwords inside Trash & on restore
+      if (incoming.trash !== undefined && Array.isArray(incoming.trash)) {
+        const prevTrashMap = new Map((existing.trash || []).map((t) => [t.id, t]));
+        const prevEmpMap = new Map((existing.employees || []).map((e) => [e.id, e]));
+        const prevIntMap = new Map((existing.interns || []).map((i) => [i.id, i]));
+        merged.trash = incoming.trash.map((t) => {
+          if (!t || (t.entity !== "employees" && t.entity !== "interns") || !t.record) return t;
+          if (t.record.password) return t;
+          const fromTrash = prevTrashMap.get(t.id)?.record?.password;
+          const fromLive =
+            t.entity === "employees"
+              ? prevEmpMap.get(t.record.id)?.password
+              : prevIntMap.get(t.record.id)?.password;
+          return {
+            ...t,
+            record: { ...t.record, password: fromTrash || fromLive || "" },
+          };
+        });
+      }
+      if (incoming.employees !== undefined && Array.isArray(existing.trash)) {
+        const trashedEmpPwd = new Map(
+          existing.trash
+            .filter((t) => t?.entity === "employees" && t?.record?.id && t?.record?.password)
+            .map((t) => [t.record.id, t.record.password])
+        );
+        const prevEmpIds = new Set((existing.employees || []).map((e) => e.id));
+        merged.employees = merged.employees.map((e) => {
+          const origClientPwd = (incoming.employees || []).find((x) => x.id === e.id)?.password;
+          if (!prevEmpIds.has(e.id) && !origClientPwd && trashedEmpPwd.has(e.id)) {
+            return { ...e, password: trashedEmpPwd.get(e.id) };
+          }
+          return e;
+        });
+      }
+      if (incoming.interns !== undefined && Array.isArray(existing.trash)) {
+        const trashedIntPwd = new Map(
+          existing.trash
+            .filter((t) => t?.entity === "interns" && t?.record?.id && t?.record?.password)
+            .map((t) => [t.record.id, t.record.password])
+        );
+        const prevIntIds = new Set((existing.interns || []).map((i) => i.id));
+        merged.interns = merged.interns.map((i) => {
+          const origClientPwd = (incoming.interns || []).find((x) => x.id === i.id)?.password;
+          if (!prevIntIds.has(i.id) && !origClientPwd && trashedIntPwd.has(i.id)) {
+            return { ...i, password: trashedIntPwd.get(i.id) };
+          }
+          return i;
+        });
+      }
+
       if (incoming.groups !== undefined) {
         const res = mergeGroupsSecurely(existing.groups, incoming.groups, liveSession, merged);
         merged.groups = res.groups;
@@ -469,6 +519,27 @@ export async function PUT(request) {
         merged.messages = msgRes.messages;
         deletedFileIds = msgRes.deletedFileIds;
         keysToWrite.push("messages");
+      }
+
+      if (incoming.trash !== undefined && Array.isArray(incoming.trash)) {
+        // Non-admins may only append newly deleted records for entities they can edit; never purge existing trash
+        const existingTrash = Array.isArray(existing.trash) ? existing.trash : [];
+        const existingTrashIds = new Set(existingTrash.map((t) => t?.id));
+        const allowedEntities = new Set();
+        if (perms.has("work")) {
+          allowedEntities.add("clients");
+          allowedEntities.add("invoices");
+          allowedEntities.add("quotations");
+        }
+        if (perms.has("quotations")) allowedEntities.add("quotations");
+        if (perms.has("invoices")) allowedEntities.add("invoices");
+        const appended = incoming.trash.filter(
+          (t) => t && t.id && !existingTrashIds.has(t.id) && allowedEntities.has(t.entity) && t.record
+        );
+        if (appended.length > 0) {
+          merged.trash = [...appended, ...existingTrash].slice(0, 120);
+          keysToWrite.push("trash");
+        }
       }
 
       if (incoming.activity !== undefined) {

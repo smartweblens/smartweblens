@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  appendTrashItem,
   extractYear,
   formatDate,
   formatQuotationNo,
@@ -23,6 +24,7 @@ import {
 } from "@/lib/admin-store";
 import { downloadElementAsPdf, generateElementPdfBase64 } from "@/lib/pdf-export";
 import SendDocumentEmailModal from "./SendDocumentEmailModal";
+import ConfirmDeleteModal from "./ConfirmDeleteModal";
 
 const A4_W = 794;
 const A4_H = 1123;
@@ -749,6 +751,7 @@ export default function QuotationTab({
   const [downloading, setDownloading] = useState(false);
   const [emailTarget, setEmailTarget] = useState(null);
   const [sendingEmail, setSendingEmail] = useState(false);
+  const [quoteToDelete, setQuoteToDelete] = useState(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const previewRef = useRef(null);
@@ -956,14 +959,36 @@ export default function QuotationTab({
   };
 
   const deleteQuote = (item) => {
-    updateAdminDB((prev) => ({
-      ...prev,
-      quotations: (prev.quotations || []).filter((x) => x.id !== item.id),
-    }));
+    setQuoteToDelete(item);
+  };
+
+  const confirmDeleteQuote = () => {
+    const item = quoteToDelete;
+    if (!item) return;
+    const t = computeQuoteTotals(item);
+    updateAdminDB(
+      (prev) => ({
+        ...prev,
+        quotations: (prev.quotations || []).filter((x) => x.id !== item.id),
+        trash: appendTrashItem(prev, {
+          entity: "quotations",
+          label: `${item.quoteNo || "Quotation"} — ${item.clientName || "Client"}`,
+          sublabel: [item.projectTitle, formatINR(t.grandTotal)].filter(Boolean).join(" · "),
+          record: item,
+          deletedBy: session?.name || "Admin",
+        }),
+      }),
+      {
+        actor: session?.name,
+        type: "Quotation",
+        message: `Moved quotation ${item.quoteNo} (${item.clientName}) to Trash.`,
+      }
+    );
     if (form.id === item.id) {
       setForm(makeEmptyQuotation(quotations.filter((x) => x.id !== item.id)));
     }
-    notify("Quotation deleted");
+    setQuoteToDelete(null);
+    notify(`Moved ${item.quoteNo} to Trash (restore anytime in 30 days)`);
   };
 
   const statusBadge = (s) => {
@@ -1507,6 +1532,15 @@ export default function QuotationTab({
           sending={sendingEmail}
           onClose={() => setEmailTarget(null)}
           onSend={handleSendEmail}
+        />
+      )}
+
+      {quoteToDelete && (
+        <ConfirmDeleteModal
+          title="Move Quotation to Trash?"
+          itemLabel={`${quoteToDelete.quoteNo} — ${quoteToDelete.clientName}`}
+          onConfirm={confirmDeleteQuote}
+          onCancel={() => setQuoteToDelete(null)}
         />
       )}
     </div>

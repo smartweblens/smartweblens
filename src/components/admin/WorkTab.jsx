@@ -31,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  appendTrashItem,
   extractYear,
   formatClientCode,
   formatDate,
@@ -39,6 +40,7 @@ import {
   uid,
   updateAdminDB,
 } from "@/lib/admin-store";
+import ConfirmDeleteModal from "./ConfirmDeleteModal";
 
 const COLUMNS = ["To Do", "In Progress", "Review", "Done"];
 const CLIENT_STATUSES = [
@@ -187,6 +189,7 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
   const [typeFilter, setTypeFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [tagFilter, setTagFilter] = useState("All");
+  const [clientToDelete, setClientToDelete] = useState(null);
 
   const staffNames = Array.from(
     new Set([
@@ -414,18 +417,34 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
   };
 
   const removeClient = (client) => {
+    setClientToDelete(client);
+  };
+
+  const confirmRemoveClient = () => {
+    const client = clientToDelete;
+    if (!client) return;
     updateAdminDB(
       (prev) => ({
         ...prev,
         clients: (prev.clients || []).filter((c) => c.id !== client.id),
+        trash: appendTrashItem(prev, {
+          entity: "clients",
+          label: client.companyName || "Client",
+          sublabel: [client.clientId, client.contactName, client.contactPhone]
+            .filter(Boolean)
+            .join(" · "),
+          record: client,
+          deletedBy: session?.name || "Admin",
+        }),
       }),
       {
         actor: session?.name,
         type: "Client",
-        message: `Removed client ${client.clientId} — ${client.companyName}.`,
+        message: `Moved client ${client.clientId} — ${client.companyName} to Trash.`,
       }
     );
-    notify("Client removed");
+    setClientToDelete(null);
+    notify(`Moved "${client.companyName}" to Trash (restore anytime in 30 days)`);
   };
 
   const approvePendingClient = (client) => {
@@ -1753,6 +1772,15 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
             )}
           </div>
         </div>
+      )}
+
+      {clientToDelete && (
+        <ConfirmDeleteModal
+          title="Move Client to Trash?"
+          itemLabel={`${clientToDelete.clientId || "Client"} — ${clientToDelete.companyName}`}
+          onConfirm={confirmRemoveClient}
+          onCancel={() => setClientToDelete(null)}
+        />
       )}
     </div>
   );

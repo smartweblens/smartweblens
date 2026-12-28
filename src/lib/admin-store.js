@@ -188,6 +188,49 @@ export const exportToCSV = (filename, rows) => {
 export const readAdminDB = () => memoryDb;
 export const readSession = () => memorySession;
 
+export const TRASH_RETENTION_DAYS = 30;
+const TRASH_MAX_ITEMS = 120;
+
+export const pruneExpiredTrash = (items = []) => {
+  const cutoff = Date.now() - TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+  return (Array.isArray(items) ? items : [])
+    .filter((t) => {
+      if (!t || !t.id || !t.entity || !t.record) return false;
+      const ts = Date.parse(t.deletedAt || "");
+      return !Number.isFinite(ts) || ts >= cutoff;
+    })
+    .slice(0, TRASH_MAX_ITEMS);
+};
+
+export const appendTrashItem = (
+  prev,
+  { entity, label, sublabel = "", record, deletedBy = "Admin" }
+) => {
+  if (!entity || !record) return pruneExpiredTrash(prev?.trash || []);
+  const entry = {
+    id: uid("tr"),
+    entity, // "clients" | "employees" | "interns" | "quotations" | "invoices"
+    label: String(label || "Deleted record"),
+    sublabel: String(sublabel || ""),
+    record,
+    deletedBy: String(deletedBy || "Admin"),
+    deletedAt: new Date().toISOString(),
+  };
+  return pruneExpiredTrash([entry, ...(prev?.trash || [])]);
+};
+
+export const restoreTrashRecord = (prev, trashItem) => {
+  if (!trashItem || !trashItem.entity || !trashItem.record) return prev;
+  const entity = trashItem.entity;
+  const existing = Array.isArray(prev?.[entity]) ? prev[entity] : [];
+  const alreadyExists = existing.some((x) => x?.id === trashItem.record.id);
+  return {
+    ...prev,
+    [entity]: alreadyExists ? existing : [trashItem.record, ...existing],
+    trash: (prev?.trash || []).filter((t) => t.id !== trashItem.id),
+  };
+};
+
 // Debounced sync queue so rapid typing (like bonus/deduction inputs) saves cleanly to Supabase
 let pendingPatch = {};
 let saveTimer = null;

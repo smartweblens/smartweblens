@@ -27,6 +27,7 @@ const STORE_KEYS = [
   "invoices",
   "quotations",
   "documents",
+  "trash",
   "activity",
 ];
 
@@ -502,6 +503,13 @@ export const sanitizeStateForSession = (state, session) => {
     })),
     attendance,
     documents,
+    trash: isAdmin
+      ? (state.trash || []).map((t) =>
+          t && (t.entity === "employees" || t.entity === "interns") && t.record
+            ? { ...t, record: { ...t.record, password: "" } }
+            : t
+        )
+      : [],
     groups: visibleGroups,
     messages: visibleMessages,
   };

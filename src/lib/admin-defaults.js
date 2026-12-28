@@ -14,6 +14,7 @@ export const ADMIN_MODULES = [
   { id: "quotations", label: "Quotations", group: "Finance" },
   { id: "invoices", label: "Invoices", group: "Finance" },
   { id: "activity", label: "Activity Log", group: "System" },
+  { id: "trash", label: "Trash", group: "System" },
   { id: "settings", label: "Settings", group: "System" },
 ];
 
@@ -160,6 +161,7 @@ export const EMPTY_ADMIN_STATE = {
   invoices: [],
   quotations: [],
   documents: [],
+  trash: [],
   activity: [],
 };
 
