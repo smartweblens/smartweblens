@@ -83,26 +83,28 @@
 }
 
 .swld-sidebar-brand {
-  padding: 18px 18px 14px;
+  padding: 16px 18px 14px;
   border-bottom: 1px solid var(--d-border);
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  position: relative;
   gap: 10px;
 }
 
 .swld-brand-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   background: #ffffff;
-  padding: 6px 12px;
+  padding: 7px 18px;
   border-radius: 9999px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
 }
 
 .swld-brand-pill img {
-  height: 24px;
+  height: 28px;
   width: auto;
   display: block;
 }
@@ -1160,6 +1162,10 @@
   }
   .swld-mobile-toggle {
     display: inline-flex;
+  }
+  .swld-sidebar-brand .swld-mobile-toggle {
+    position: absolute;
+    right: 14px;
   }
   .swld-cmd-btn span {
     display: none;
