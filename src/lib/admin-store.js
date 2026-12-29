@@ -6,6 +6,7 @@ import {
   ALL_MODULE_IDS,
   DEFAULT_ADMIN_STATE,
   EMPTY_ADMIN_STATE,
+  EXTRA_PERMISSIONS,
   currentMonthISO,
   docTypeTag,
   extractYear,
@@ -29,6 +30,7 @@ export {
   ALL_MODULE_IDS,
   DEFAULT_ADMIN_STATE,
   EMPTY_ADMIN_STATE,
+  EXTRA_PERMISSIONS,
   currentMonthISO,
   docTypeTag,
   extractYear,
@@ -237,15 +239,26 @@ let saveTimer = null;
 let flushInFlight = false;
 let fullRefreshInFlight = false;
 let chatSyncInFlight = false;
+let noticesSyncInFlight = false;
 let mutationVersion = 0;
 let lastChatVersion = "";
 let lastChatSignature = "";
+let lastNoticesVersion = "";
+let lastNoticesSignature = "";
 
 const computeChatSignature = (groups = [], messages = []) => {
   try {
     return JSON.stringify({ g: groups, m: messages });
   } catch {
     return `${groups.length}:${messages.length}:${Date.now()}`;
+  }
+};
+
+const computeNoticesSignature = (notices = []) => {
+  try {
+    return JSON.stringify(notices);
+  } catch {
+    return `${notices.length}:${Date.now()}`;
   }
 };
 
@@ -258,6 +271,7 @@ const flushPatchToServer = async () => {
   const touchesChat =
     Object.prototype.hasOwnProperty.call(payload, "groups") ||
     Object.prototype.hasOwnProperty.call(payload, "messages");
+  const touchesNotices = Object.prototype.hasOwnProperty.call(payload, "notices");
 
   flushInFlight = true;
   memoryMeta = { ...memoryMeta, syncing: true, error: "" };
@@ -304,6 +318,10 @@ const flushPatchToServer = async () => {
           memoryDb.groups || [],
           memoryDb.messages || []
         );
+      }
+      if (touchesNotices && queuedKeys.length === 0) {
+        lastNoticesVersion = "";
+        lastNoticesSignature = computeNoticesSignature(memoryDb.notices || []);
       }
     }
     memoryMeta = { ...memoryMeta, syncing: false, configured: true, error: "" };
@@ -420,6 +438,8 @@ export const hydrateAdminSession = async () => {
         memoryDb.groups || [],
         memoryDb.messages || []
       );
+      lastNoticesVersion = "";
+      lastNoticesSignature = computeNoticesSignature(memoryDb.notices || []);
     }
     memorySession = data.session;
     memoryMeta = { loaded: true, configured: true, syncing: false, error: "", revoked: null };
@@ -477,6 +497,7 @@ export const refreshAdminState = async () => {
         memoryDb.groups || [],
         memoryDb.messages || []
       );
+      lastNoticesSignature = computeNoticesSignature(memoryDb.notices || []);
       notifyListeners();
     }
   } catch {
@@ -549,6 +570,103 @@ export const syncChatOnly = async () => {
   }
 };
 
+// Ultra-lightweight notices sync (checks 1 timestamp first; only fetches notices on change)
+export const syncNoticesOnly = async () => {
+  if (
+    noticesSyncInFlight ||
+    flushInFlight ||
+    !memorySession ||
+    pendingPatch.notices !== undefined ||
+    memoryMeta.syncing
+  ) {
+    return false;
+  }
+  noticesSyncInFlight = true;
+  const startVer = mutationVersion;
+  try {
+    const qs = lastNoticesVersion
+      ? `?since=${encodeURIComponent(lastNoticesVersion)}`
+      : "";
+    const res = await fetch(`/api/notices/sync${qs}`, {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!res.ok) return false;
+    const data = await res.json().catch(() => ({}));
+    if (!data?.ok) return false;
+
+    if (
+      startVer !== mutationVersion ||
+      flushInFlight ||
+      pendingPatch.notices !== undefined ||
+      memoryMeta.syncing
+    ) {
+      return false;
+    }
+
+    if (typeof data.version === "string" && data.version) {
+      lastNoticesVersion = data.version;
+    }
+    if (data.unchanged) return false;
+
+    const nextNotices = Array.isArray(data.notices) ? data.notices : [];
+    const nextSig = computeNoticesSignature(nextNotices);
+    if (nextSig === lastNoticesSignature) return false;
+
+    lastNoticesSignature = nextSig;
+    memoryDb = {
+      ...memoryDb,
+      notices: nextNotices,
+    };
+    notifyListeners();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    noticesSyncInFlight = false;
+  }
+};
+
+// Safely mark notices as read for the current user (works even for view-only users)
+export const markNoticesReadOnServer = async (noticeIds = [], { all = false } = {}) => {
+  const userId = memorySession?.id;
+  if (!userId) return;
+  const idSet = new Set((noticeIds || []).filter(Boolean));
+  if (!all && idSet.size === 0) return;
+
+  // Optimistic local update (does NOT touch pendingPatch so view-only RBAC is respected)
+  const nextNotices = (memoryDb.notices || []).map((n) => {
+    if (!n || !n.id) return n;
+    if (!all && !idSet.has(n.id)) return n;
+    const readBy = Array.isArray(n.readByIds) ? n.readByIds : [];
+    if (readBy.includes(userId)) return n;
+    return { ...n, readByIds: Array.from(new Set([...readBy, userId])) };
+  });
+  mutationVersion += 1;
+  memoryDb = { ...memoryDb, notices: nextNotices };
+  lastNoticesSignature = computeNoticesSignature(nextNotices);
+  notifyListeners();
+
+  try {
+    const res = await fetch("/api/notices/read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ noticeIds: Array.from(idSet), all }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.ok && Array.isArray(data.notices)) {
+      lastNoticesVersion = "";
+      lastNoticesSignature = computeNoticesSignature(data.notices);
+      memoryDb = { ...memoryDb, notices: data.notices };
+      notifyListeners();
+    }
+  } catch {
+    // Ignore transient network errors; next sync will reconcile
+  }
+};
+
 export const writeSession = (session) => {
   memorySession = session;
   notifyListeners();
@@ -571,6 +689,8 @@ export const logoutUser = async () => {
   pendingPatch = {};
   lastChatVersion = "";
   lastChatSignature = "";
+  lastNoticesVersion = "";
+  lastNoticesSignature = "";
   mutationVersion += 1;
   memorySession = null;
   memoryDb = EMPTY_ADMIN_STATE;

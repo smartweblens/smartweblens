@@ -9,6 +9,7 @@ import {
   makeDmGroupId,
   normalizeGroup,
 } from "@/lib/chat-utils";
+import { canPostNotices, isNoticeVisibleToUser } from "@/lib/notice-utils";
 import {
   checkLiveAccountStatus,
   clearServerSessionCookie,
@@ -538,7 +539,6 @@ export async function PUT(request) {
       const allowedMap = [
         ["blogs", "blogs"],
         ["leads", "leads"],
-        ["notices", "notices"],
         ["reminders", "reminders"],
         ["work", "tasks"],
         ["work", "clients"],
@@ -554,6 +554,31 @@ export async function PUT(request) {
         if (perms.has(perm) && incoming[key] !== undefined) {
           merged[key] = incoming[key];
           keysToWrite.push(key);
+        }
+      }
+
+      // Notice RBAC: Only Admin, HR, or users with "notices_post" permission can create/edit/delete notices.
+      // Preserve notices not visible to this user so they can never wipe someone else's targeted notice.
+      if (incoming.notices !== undefined && Array.isArray(incoming.notices)) {
+        if (canPostNotices(liveSession, existing)) {
+          const hiddenExisting = (existing.notices || []).filter(
+            (n) => !isNoticeVisibleToUser(n, liveSession, existing)
+          );
+          const incomingNormalized = incoming.notices.map((n) => {
+            if (!n || typeof n !== "object") return n;
+            const prevNotice = (existing.notices || []).find((x) => x?.id === n.id);
+            if (prevNotice) return n;
+            return {
+              ...n,
+              authorId: n.authorId || liveSession.id,
+              author: n.author || liveSession.name,
+              readByIds: Array.isArray(n.readByIds)
+                ? Array.from(new Set([...n.readByIds, liveSession.id]))
+                : [liveSession.id],
+            };
+          });
+          merged.notices = [...incomingNormalized, ...hiddenExisting];
+          keysToWrite.push("notices");
         }
       }
 

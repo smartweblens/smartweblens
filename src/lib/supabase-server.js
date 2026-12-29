@@ -6,6 +6,7 @@ import {
   normalizeDocRef,
 } from "@/lib/admin-defaults";
 import { isGroupMember, normalizeGroup } from "@/lib/chat-utils";
+import { isNoticeVisibleToUser } from "@/lib/notice-utils";
 
 export const SESSION_COOKIE_NAME = "swl_session";
 
@@ -332,6 +333,67 @@ export const fetchChatSyncFromSupabase = async (session, sinceVersion = "") => {
     version,
     groups: visibleGroups,
     messages: visibleMessages,
+  };
+};
+
+export const fetchNoticesSyncFromSupabase = async (session, sinceVersion = "") => {
+  const { url, serviceKey, configured } = getSupabaseConfig();
+  if (!configured) {
+    throw new Error("SUPABASE_NOT_CONFIGURED");
+  }
+  if (isPublishableKey(serviceKey)) {
+    throw new Error(
+      "Wrong key in SUPABASE_SERVICE_ROLE_KEY: you used an anon/publishable key. Replace it with the service_role / sb_secret_... secret key from Supabase Settings -> API Keys."
+    );
+  }
+
+  // Step 1: Ultra-lightweight metadata check (single timestamp, ~100 bytes)
+  const metaRes = await fetch(
+    `${url}/rest/v1/swl_store?select=key,updated_at&key=eq.notices&limit=1`,
+    {
+      method: "GET",
+      headers: supabaseHeaders(),
+      cache: "no-store",
+    }
+  );
+  if (!metaRes.ok) {
+    const errText = await metaRes.text();
+    throw new Error(`Supabase notice check failed (${metaRes.status}): ${errText}`);
+  }
+  const metaRows = await metaRes.json();
+  const version =
+    Array.isArray(metaRows) && metaRows[0]
+      ? `notices:${metaRows[0].updated_at || ""}`
+      : "notices:empty";
+
+  if (sinceVersion && version && sinceVersion === version) {
+    return { unchanged: true, version };
+  }
+
+  // Step 2: Fetch ONLY the notices row
+  const dataRes = await fetch(
+    `${url}/rest/v1/swl_store?select=value&key=eq.notices&limit=1`,
+    {
+      method: "GET",
+      headers: supabaseHeaders(),
+      cache: "no-store",
+    }
+  );
+  if (!dataRes.ok) {
+    const errText = await dataRes.text();
+    throw new Error(`Supabase notice read failed (${dataRes.status}): ${errText}`);
+  }
+  const dataRows = await dataRes.json();
+  const rawNotices =
+    Array.isArray(dataRows) && Array.isArray(dataRows[0]?.value)
+      ? dataRows[0].value
+      : [];
+
+  const visibleNotices = rawNotices.filter((n) => isNoticeVisibleToUser(n, session));
+  return {
+    unchanged: false,
+    version,
+    notices: visibleNotices,
   };
 };
 
@@ -667,6 +729,11 @@ export const sanitizeStateForSession = (state, session) => {
   const visibleGroupIds = new Set(visibleGroups.map((g) => g.id));
   const visibleMessages = (state.messages || []).filter((m) => visibleGroupIds.has(m.groupId));
 
+  // Strictly filter notices so targeted/private notices are only visible to recipients, author & Admin
+  const visibleNotices = (state.notices || []).filter((n) =>
+    isNoticeVisibleToUser(n, session, state)
+  );
+
   return {
     ...state,
     settings: maskedSettings,
@@ -691,5 +758,6 @@ export const sanitizeStateForSession = (state, session) => {
       : [],
     groups: visibleGroups,
     messages: visibleMessages,
+    notices: visibleNotices,
   };
 };

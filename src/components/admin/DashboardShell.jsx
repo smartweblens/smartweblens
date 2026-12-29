@@ -30,22 +30,41 @@ import {
   Ban,
   ShieldOff,
   Trash2,
+  Volume2,
+  VolumeX,
+  AlertTriangle,
+  CheckCheck,
+  UserCheck,
 } from "lucide-react";
 import { gsap, useGSAP } from "@/lib/gsap";
 import {
   ADMIN_MODULES,
   canAccess,
   clearRevokedState,
+  formatDate,
+  formatTime,
   getInitials,
   hydrateAdminSession,
   logoutUser,
+  markNoticesReadOnServer,
   refreshAdminState,
   setAdminTheme,
+  syncNoticesOnly,
   useAdminDB,
   useAdminMeta,
   useAdminSession,
   useAdminTheme,
 } from "@/lib/admin-store";
+import {
+  isNoticeReadByUser,
+  isNoticeSoundEnabled,
+  isNoticeTargetedToSpecificPeople,
+  isNoticeVisibleToUser,
+  isUrgentNotice,
+  playNoticeTone,
+  setNoticeSoundEnabled,
+  unlockNoticeAudio,
+} from "@/lib/notice-utils";
 import OverviewTab from "@/components/admin/OverviewTab";
 import BlogTab from "@/components/admin/BlogTab";
 import PeopleTab from "@/components/admin/PeopleTab";
@@ -106,6 +125,11 @@ export default function DashboardShell({ portalMode = "admin" }) {
   const [activeGroupId, setActiveGroupId] = useState("grp_general");
   const [quickDoc, setQuickDoc] = useState(null);
   const [invoicePrefill, setInvoicePrefill] = useState(null);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [soundOn, setSoundOn] = useState(() => isNoticeSoundEnabled());
+  const notifRef = useRef(null);
+  const seenNoticeIdsRef = useRef(null);
+  const initializedNoticesRef = useRef(false);
 
   const mounted = meta.loaded;
 
@@ -132,20 +156,50 @@ export default function DashboardShell({ portalMode = "admin" }) {
         refreshAdminState();
       }
     }, 7000);
+    // Ultra-lightweight 2s notices sync so Bell badge, tone & urgent popup fire on ANY tab
+    const noticeInterval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        syncNoticesOnly();
+      }
+    }, 2000);
     const onFocus = () => {
       refreshAdminState();
+      syncNoticesOnly();
     };
     const onVisibility = () => {
-      if (document.visibilityState === "visible") refreshAdminState();
+      if (document.visibilityState === "visible") {
+        refreshAdminState();
+        syncNoticesOnly();
+      }
+    };
+    const onUnlockAudio = () => {
+      unlockNoticeAudio();
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pointerdown", onUnlockAudio, { once: true });
+    window.addEventListener("keydown", onUnlockAudio, { once: true });
     return () => {
       clearInterval(interval);
+      clearInterval(noticeInterval);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pointerdown", onUnlockAudio);
+      window.removeEventListener("keydown", onUnlockAudio);
     };
   }, []);
+
+  // Close Bell notification popover on outside click
+  useEffect(() => {
+    if (!notifOpen) return;
+    const onClickOutside = (e) => {
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, [notifOpen]);
 
   // Redirect unauthenticated users or cross-portal URL access (keep revoked notice visible until user clicks Login)
   useEffect(() => {
@@ -230,10 +284,72 @@ export default function DashboardShell({ portalMode = "admin" }) {
     return ADMIN_MODULES.find((m) => canAccess(session, m.id))?.id || "overview";
   }, [session, activeTab]);
 
+  const visibleNotices = useMemo(() => {
+    if (!session?.id) return [];
+    return [...(db.notices || [])]
+      .filter((n) => isNoticeVisibleToUser(n, session, db))
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  }, [db, session]);
+
+  const unreadNotices = useMemo(() => {
+    if (!session?.id) return [];
+    return visibleNotices.filter((n) => !isNoticeReadByUser(n, session.id));
+  }, [visibleNotices, session]);
+
+  const unreadUrgentNotices = useMemo(() => {
+    return unreadNotices.filter((n) => isUrgentNotice(n));
+  }, [unreadNotices]);
+
+  const activeUrgentPopup = unreadUrgentNotices[0] || null;
+
+  // Detect newly arrived notices in real time -> play alert tone & show toast
+  useEffect(() => {
+    if (!mounted || !session?.id) {
+      seenNoticeIdsRef.current = null;
+      initializedNoticesRef.current = false;
+      return;
+    }
+
+    const currentIds = new Set(visibleNotices.map((n) => n.id));
+    if (!initializedNoticesRef.current) {
+      seenNoticeIdsRef.current = currentIds;
+      initializedNoticesRef.current = true;
+      return;
+    }
+
+    const prevSeen = seenNoticeIdsRef.current || new Set();
+    const newlyArrivedUnread = visibleNotices.filter(
+      (n) => !prevSeen.has(n.id) && !isNoticeReadByUser(n, session.id)
+    );
+    seenNoticeIdsRef.current = currentIds;
+
+    if (newlyArrivedUnread.length > 0) {
+      const hasUrgent = newlyArrivedUnread.some((n) => isUrgentNotice(n));
+      playNoticeTone({ urgent: hasUrgent });
+      const latest = newlyArrivedUnread[0];
+      setToast(
+        hasUrgent
+          ? `Urgent Notice: ${latest.title}`
+          : `New Notice: ${latest.title}`
+      );
+      setTimeout(() => setToast(""), 4200);
+    }
+  }, [mounted, session, visibleNotices]);
+
+  const toggleNoticeSound = () => {
+    setSoundOn((prev) => {
+      const next = !prev;
+      setNoticeSoundEnabled(next);
+      if (next) playNoticeTone({ urgent: false, force: true });
+      notify(next ? "Notice sound alerts enabled" : "Notice sound alerts muted");
+      return next;
+    });
+  };
+
   const badges = {
     leads: (db.leads || []).filter((l) => l.status === "New").length,
     reminders: (db.reminders || []).filter((r) => !r.done).length,
-    notices: (db.notices || []).length,
+    notices: unreadNotices.length,
     work: (db.tasks || []).filter((t) => t.status !== "Done").length,
     quotations: (db.quotations || []).filter((q) => q.status === "Draft" || q.status === "Sent").length,
     invoices: (db.invoices || []).filter((i) => i.status !== "Paid").length,
@@ -516,17 +632,240 @@ export default function DashboardShell({ portalMode = "admin" }) {
               <kbd>⌘K</kbd>
             </button>
 
-            {canAccess(session, "reminders") && (
+            <div ref={notifRef} style={{ position: "relative" }}>
               <button
                 type="button"
                 className="swld-icon-btn"
-                onClick={() => navigate("reminders")}
-                title="Pending Reminders"
+                onClick={() => setNotifOpen((prev) => !prev)}
+                title={
+                  unreadNotices.length > 0
+                    ? `${unreadNotices.length} unread notice${unreadNotices.length === 1 ? "" : "s"}`
+                    : "Notifications & Notices"
+                }
+                aria-label="Notifications"
               >
                 <Bell size={17} />
-                {dueReminders > 0 && <span className="swld-dot-ping" />}
+                {unreadNotices.length > 0 ? (
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: -4,
+                      right: -4,
+                      minWidth: 18,
+                      height: 18,
+                      padding: "0 5px",
+                      borderRadius: 999,
+                      background: unreadUrgentNotices.length > 0 ? "#dc2626" : "#075b62",
+                      color: "#fff",
+                      fontSize: 10,
+                      fontWeight: 800,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      lineHeight: 1,
+                      border: "2px solid var(--d-bg-elev)",
+                    }}
+                  >
+                    {unreadNotices.length > 9 ? "9+" : unreadNotices.length}
+                  </span>
+                ) : (
+                  dueReminders > 0 && <span className="swld-dot-ping" />
+                )}
               </button>
-            )}
+
+              {notifOpen && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: "calc(100% + 10px)",
+                    right: 0,
+                    width: 350,
+                    maxWidth: "calc(100vw - 24px)",
+                    borderRadius: 14,
+                    background: "var(--d-bg-elev)",
+                    border: "1px solid var(--d-border)",
+                    boxShadow: "0 18px 42px rgba(15, 23, 42, 0.22)",
+                    zIndex: 80,
+                    overflow: "hidden",
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: "12px 14px",
+                      borderBottom: "1px solid var(--d-border)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                      <strong style={{ fontSize: 13.5, color: "var(--d-heading)" }}>
+                        Notifications
+                      </strong>
+                      {unreadNotices.length > 0 && (
+                        <span className="swld-badge swld-badge-danger" style={{ fontSize: 10.5, padding: "2px 7px" }}>
+                          {unreadNotices.length} new
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                      <button
+                        type="button"
+                        className="swld-icon-btn"
+                        style={{ width: 28, height: 28, borderRadius: 7 }}
+                        onClick={toggleNoticeSound}
+                        title={soundOn ? "Mute notice tone" : "Unmute notice tone"}
+                      >
+                        {soundOn ? <Volume2 size={13} /> : <VolumeX size={13} />}
+                      </button>
+                      {unreadNotices.length > 0 && (
+                        <button
+                          type="button"
+                          className="swld-btn swld-btn-ghost swld-btn-sm"
+                          style={{ padding: "4px 8px", fontSize: 11 }}
+                          onClick={() => {
+                            markNoticesReadOnServer([], { all: true });
+                            notify("All notices marked as read");
+                          }}
+                        >
+                          <CheckCheck size={12} /> Read all
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ maxHeight: 330, overflowY: "auto" }}>
+                    {visibleNotices.length === 0 ? (
+                      <div style={{ padding: "28px 16px", textAlign: "center", color: "var(--d-subtle)", fontSize: 12.5 }}>
+                        No notices yet.
+                      </div>
+                    ) : (
+                      visibleNotices.slice(0, 8).map((n) => {
+                        const unread = !isNoticeReadByUser(n, session.id);
+                        const urgent = isUrgentNotice(n);
+                        const targeted = isNoticeTargetedToSpecificPeople(n);
+                        return (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => {
+                              if (unread) markNoticesReadOnServer([n.id]);
+                              setNotifOpen(false);
+                              navigate("notices");
+                            }}
+                            style={{
+                              width: "100%",
+                              textAlign: "left",
+                              border: "none",
+                              borderBottom: "1px solid var(--d-border)",
+                              background: unread ? "var(--d-soft)" : "transparent",
+                              padding: "11px 14px",
+                              cursor: "pointer",
+                              display: "flex",
+                              gap: 10,
+                              alignItems: "flex-start",
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 8,
+                                height: 8,
+                                borderRadius: "50%",
+                                marginTop: 6,
+                                flexShrink: 0,
+                                background: unread
+                                  ? urgent
+                                    ? "#dc2626"
+                                    : "#075b62"
+                                  : "transparent",
+                              }}
+                            />
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 3 }}>
+                                {urgent && (
+                                  <span className="swld-badge swld-badge-danger" style={{ fontSize: 9.5, padding: "1px 6px" }}>
+                                    Urgent
+                                  </span>
+                                )}
+                                {targeted && (
+                                  <span className="swld-badge swld-badge-info" style={{ fontSize: 9.5, padding: "1px 6px" }}>
+                                    <UserCheck size={9} /> Personal
+                                  </span>
+                                )}
+                                <strong
+                                  style={{
+                                    fontSize: 12.5,
+                                    color: "var(--d-heading)",
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {n.title}
+                                </strong>
+                              </div>
+                              <div
+                                style={{
+                                  fontSize: 11.5,
+                                  color: "var(--d-muted)",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {n.body}
+                              </div>
+                              <div style={{ fontSize: 10.5, color: "var(--d-subtle)", marginTop: 3 }}>
+                                {n.author || "Admin"} · {formatDate(n.createdAt)} {formatTime(n.createdAt)}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <div
+                    style={{
+                      padding: "9px 12px",
+                      background: "var(--d-soft)",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 8,
+                    }}
+                  >
+                    {canAccess(session, "reminders") ? (
+                      <button
+                        type="button"
+                        className="swld-btn swld-btn-ghost swld-btn-sm"
+                        style={{ fontSize: 11.5, padding: "4px 8px" }}
+                        onClick={() => {
+                          setNotifOpen(false);
+                          navigate("reminders");
+                        }}
+                      >
+                        Reminders ({dueReminders})
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                    <button
+                      type="button"
+                      className="swld-btn swld-btn-primary swld-btn-sm"
+                      style={{ fontSize: 11.5, padding: "4px 10px" }}
+                      onClick={() => {
+                        setNotifOpen(false);
+                        navigate("notices");
+                      }}
+                    >
+                      View All Notices
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
@@ -684,6 +1023,128 @@ export default function DashboardShell({ portalMode = "admin" }) {
         session={session}
         onNavigate={navigate}
       />
+
+      {/* Full-Screen Centered Urgent Notice Popup with Blurred Backdrop */}
+      {activeUrgentPopup && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="urgent-notice-title"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 9999,
+            background: "rgba(15, 23, 42, 0.58)",
+            backdropFilter: "blur(10px)",
+            WebkitBackdropFilter: "blur(10px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 20,
+          }}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: 500,
+              borderRadius: 18,
+              background: "var(--d-bg-elev)",
+              border: "1px solid rgba(220, 38, 38, 0.45)",
+              boxShadow: "0 28px 70px rgba(0, 0, 0, 0.35)",
+              padding: "26px 26px 22px",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 14 }}>
+              <span
+                className="swld-badge swld-badge-danger"
+                style={{ fontSize: 11.5, padding: "5px 10px", letterSpacing: "0.05em", textTransform: "uppercase" }}
+              >
+                <AlertTriangle size={13} /> Urgent Notice
+              </span>
+              {unreadUrgentNotices.length > 1 && (
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--d-subtle)" }}>
+                  1 of {unreadUrgentNotices.length}
+                </span>
+              )}
+            </div>
+
+            <h2
+              id="urgent-notice-title"
+              style={{
+                fontFamily: "var(--font-head)",
+                fontSize: 21,
+                fontWeight: 800,
+                color: "var(--d-heading)",
+                lineHeight: 1.28,
+                marginBottom: 10,
+              }}
+            >
+              {activeUrgentPopup.title}
+            </h2>
+
+            <div
+              style={{
+                fontSize: 14,
+                lineHeight: 1.65,
+                color: "var(--d-text)",
+                whiteSpace: "pre-wrap",
+                background: "var(--d-soft)",
+                border: "1px solid var(--d-border)",
+                borderRadius: 12,
+                padding: "14px 16px",
+                maxHeight: "42vh",
+                overflowY: "auto",
+                marginBottom: 14,
+              }}
+            >
+              {activeUrgentPopup.body}
+            </div>
+
+            <div
+              style={{
+                fontSize: 12,
+                color: "var(--d-subtle)",
+                marginBottom: 18,
+                display: "flex",
+                justifyContent: "space-between",
+                gap: 8,
+                flexWrap: "wrap",
+              }}
+            >
+              <span>
+                Posted by <strong style={{ color: "var(--d-heading)" }}>{activeUrgentPopup.author || "Admin"}</strong>
+              </span>
+              <span>
+                {formatDate(activeUrgentPopup.createdAt)} · {formatTime(activeUrgentPopup.createdAt)}
+              </span>
+            </div>
+
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="swld-btn swld-btn-primary"
+                style={{ flex: 1, justifyContent: "center", padding: "11px 16px" }}
+                onClick={() => {
+                  markNoticesReadOnServer([activeUrgentPopup.id]);
+                  notify("Urgent notice acknowledged");
+                }}
+              >
+                <CheckCircle2 size={16} /> Acknowledge &amp; Mark as Read
+              </button>
+              <button
+                type="button"
+                className="swld-btn swld-btn-ghost"
+                onClick={() => {
+                  markNoticesReadOnServer([activeUrgentPopup.id]);
+                  navigate("notices");
+                }}
+              >
+                Open Notices
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div className="swld-toast" role="status">

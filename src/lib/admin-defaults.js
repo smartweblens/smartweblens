@@ -20,6 +20,14 @@ export const ADMIN_MODULES = [
 
 export const ALL_MODULE_IDS = ADMIN_MODULES.map((m) => m.id);
 
+export const EXTRA_PERMISSIONS = [
+  {
+    id: "notices_post",
+    label: "Post & Manage Notices",
+    hint: "Super Admin and HR have this access automatically.",
+  },
+];
+
 export const uid = (prefix = "id") =>
   `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 

@@ -16,6 +16,11 @@ import {
 } from "lucide-react";
 import { blogPosts } from "@/data/blog-posts";
 import { formatDate, formatTime, todayISO, canAccess } from "@/lib/admin-store";
+import {
+  canPostNotices,
+  isNoticeVisibleToUser,
+  isUrgentNotice,
+} from "@/lib/notice-utils";
 
 export default function OverviewTab({ db, session, onNavigate }) {
   const isSuperAdmin = session?.userType === "admin";
@@ -87,7 +92,7 @@ export default function OverviewTab({ db, session, onNavigate }) {
     { label: "New Blog Post", tab: "blogs", icon: FileText },
     { label: "Generate Certificate", tab: "documents", icon: Award },
     { label: "Open Team Chat", tab: "chat", icon: MessageSquare },
-    { label: "Post Notice", tab: "notices", icon: Bell },
+    { label: canPostNotices(session, db) ? "Post Notice" : "View Notices", tab: "notices", icon: Bell },
     { label: "Add Employee", tab: "employees", icon: Users },
     { label: "Add Intern", tab: "interns", icon: GraduationCap },
   ].filter((a) => canAccess(session, a.tab));
@@ -243,7 +248,10 @@ export default function OverviewTab({ db, session, onNavigate }) {
               </button>
             )}
           </div>
-          {(db.notices || []).slice(0, 3).map((n) => (
+          {(db.notices || [])
+            .filter((n) => isNoticeVisibleToUser(n, session, db))
+            .slice(0, 3)
+            .map((n) => (
             <div
               key={n.id}
               style={{
@@ -252,7 +260,7 @@ export default function OverviewTab({ db, session, onNavigate }) {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                <span className={`swld-badge ${n.category === "Urgent" ? "swld-badge-danger" : "swld-badge-teal"}`}>
+                <span className={`swld-badge ${isUrgentNotice(n) ? "swld-badge-danger" : "swld-badge-info"}`}>
                   {n.category}
                 </span>
                 <strong style={{ fontSize: 13.5, color: "var(--d-heading)" }}>{n.title}</strong>

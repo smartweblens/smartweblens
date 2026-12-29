@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import {
   ADMIN_MODULES,
+  EXTRA_PERMISSIONS,
   appendTrashItem,
   compressImageToDataUrl,
   formatPersonCode,
@@ -1114,6 +1115,23 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                         <span>{m.label}</span>
                       </label>
                     ))}
+                  </div>
+                  <div style={{ marginTop: 10 }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--d-subtle)", marginBottom: 6 }}>
+                      Special Actions (Super Admin &amp; HR have these automatically)
+                    </div>
+                    <div className="swld-perm-grid">
+                      {EXTRA_PERMISSIONS.map((p) => (
+                        <label key={p.id} className="swld-perm-chip" title={p.hint}>
+                          <input
+                            type="checkbox"
+                            checked={(form.permissions || []).includes(p.id)}
+                            onChange={() => togglePerm(p.id)}
+                          />
+                          <span>{p.label}</span>
+                        </label>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
