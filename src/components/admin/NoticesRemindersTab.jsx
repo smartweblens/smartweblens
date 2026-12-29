@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Pin,
@@ -26,6 +26,7 @@ import {
   getInitials,
   markNoticesReadOnServer,
   todayISO,
+  toggleReminderDoneOnServer,
   uid,
   updateAdminDB,
 } from "@/lib/admin-store";
@@ -40,6 +41,20 @@ import {
   playNoticeTone,
   setNoticeSoundEnabled,
 } from "@/lib/notice-utils";
+import {
+  ALL_ASSIGNEE_ID,
+  ALL_ASSIGNEE_LABEL,
+  canAssignReminders,
+  clearReminderLocalFlags,
+  getReminderDueTimestamp,
+  getReminderPriorityRank,
+  isAllAssignee,
+  isReminderDoneForUser,
+  isReminderSoundEnabled,
+  isReminderVisibleToUser,
+  playReminderAlarm,
+  setReminderSoundEnabled,
+} from "@/lib/reminder-utils";
 
 export function NoticesTab({ db, session, notify }) {
   const userId = session?.id || "super_admin";
@@ -676,51 +691,134 @@ export function NoticesTab({ db, session, notify }) {
   );
 }
 
+const getDefaultTimePlusMinutes = (minutes = 5) => {
+  const d = new Date(Date.now() + minutes * 60 * 1000);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+};
+
 export function RemindersTab({ db, session, notify }) {
+  const userId = session?.id || "super_admin";
+  const canAssign = useMemo(() => canAssignReminders(session, db), [session, db]);
+  const directory = useMemo(() => getDirectoryPeople(db), [db]);
+
   const [filter, setFilter] = useState("Pending");
-  const [form, setForm] = useState({
+  const [alarmSoundOn, setAlarmSoundOn] = useState(() => isReminderSoundEnabled());
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [form, setForm] = useState(() => ({
     title: "",
     date: todayISO(),
-    time: "11:00",
+    time: getDefaultTimePlusMinutes(5),
     priority: "Medium",
     category: "Meeting",
-    assignedTo: session?.name || "Super Admin",
-  });
+    assignedToId: userId,
+  }));
 
-  const staffNames = [
-    db.settings?.adminName || "Super Admin",
-    ...(db.employees || []).map((e) => e.name),
-    ...(db.interns || []).map((i) => i.name),
-  ];
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 15000);
+    return () => clearInterval(id);
+  }, []);
+
+  const directoryMap = useMemo(
+    () => new Map(directory.map((p) => [p.id, p])),
+    [directory]
+  );
+
+  const visibleReminders = useMemo(() => {
+    return (db.reminders || []).filter((r) => isReminderVisibleToUser(r, session, db));
+  }, [db, session]);
 
   const addReminder = (e) => {
     e.preventDefault();
     if (!form.title.trim()) return;
+
+    let assignedToId = userId;
+    let assignedTo = session?.name || "You";
+
+    if (canAssign) {
+      if (form.assignedToId === ALL_ASSIGNEE_ID) {
+        assignedToId = ALL_ASSIGNEE_ID;
+        assignedTo = ALL_ASSIGNEE_LABEL;
+      } else {
+        const picked = directoryMap.get(form.assignedToId);
+        assignedToId = picked?.id || userId;
+        assignedTo = picked?.name || session?.name || "Super Admin";
+      }
+    }
+
+    const newReminder = {
+      id: uid("rem"),
+      title: form.title.trim(),
+      date: form.date,
+      time: form.time,
+      priority: form.priority,
+      category: form.category || "Meeting",
+      assignedToId,
+      assignedTo,
+      createdById: userId,
+      createdByName: session?.name || "Admin",
+      done: false,
+      doneByIds: [],
+      createdAt: new Date().toISOString(),
+    };
+
     updateAdminDB(
       (prev) => ({
         ...prev,
-        reminders: [{ id: uid("rem"), ...form, done: false }, ...(prev.reminders || [])],
+        reminders: [newReminder, ...(prev.reminders || [])],
       }),
-      { actor: session?.name, type: "Reminder", message: `Set reminder "${form.title}" for ${form.date}.` }
+      {
+        actor: session?.name,
+        type: "Reminder",
+        message:
+          assignedToId === ALL_ASSIGNEE_ID
+            ? `Set ${form.priority} reminder "${newReminder.title}" for All.`
+            : `Set ${form.priority} reminder "${newReminder.title}" for ${assignedTo}.`,
+      }
     );
-    setForm({ ...form, title: "" });
-    notify("Reminder scheduled!");
+    flushAdminPatchNow();
+    setForm((prev) => ({
+      ...prev,
+      title: "",
+      time: getDefaultTimePlusMinutes(5),
+    }));
+    notify(
+      assignedToId === ALL_ASSIGNEE_ID
+        ? "Reminder scheduled for everyone!"
+        : "Reminder scheduled!"
+    );
   };
 
-  const toggleDone = (id) => {
-    updateAdminDB((prev) => ({
-      ...prev,
-      reminders: (prev.reminders || []).map((r) =>
-        r.id === id ? { ...r, done: !r.done } : r
-      ),
-    }));
+  const toggleDone = (rem) => {
+    const nextDone = !isReminderDoneForUser(rem, userId);
+    clearReminderLocalFlags(rem);
+    toggleReminderDoneOnServer(rem.id, nextDone);
   };
 
-  const remove = (id) => {
+  const remove = (rem) => {
+    const canDelete = canAssign || (!isAllAssignee(rem) && rem.createdById === userId);
+    if (!canDelete) {
+      notify("Only HR or Admin can delete assigned reminders.");
+      return;
+    }
+    clearReminderLocalFlags(rem);
     updateAdminDB((prev) => ({
       ...prev,
-      reminders: (prev.reminders || []).filter((r) => r.id !== id),
+      reminders: (prev.reminders || []).filter((r) => r.id !== rem.id),
     }));
+    flushAdminPatchNow();
+    notify("Reminder removed");
+  };
+
+  const toggleAlarmSound = () => {
+    setAlarmSoundOn((prev) => {
+      const next = !prev;
+      setReminderSoundEnabled(next);
+      if (next) playReminderAlarm({ priority: form.priority, force: true });
+      notify(next ? "Reminder alarm sound enabled" : "Reminder alarm sound muted");
+      return next;
+    });
   };
 
   const enableDesktopAlerts = async () => {
@@ -733,53 +831,170 @@ export function RemindersTab({ db, session, notify }) {
   };
 
   const today = todayISO();
-  const list = (db.reminders || []).filter((r) => {
-    if (filter === "Pending") return !r.done;
-    if (filter === "Today") return !r.done && r.date === today;
-    if (filter === "Done") return r.done;
-    return true;
-  });
+  const list = [...visibleReminders]
+    .filter((r) => {
+      const done = isReminderDoneForUser(r, userId);
+      if (filter === "Pending") return !done;
+      if (filter === "Today") return !done && r.date === today;
+      if (filter === "Done") return done;
+      return true;
+    })
+    .sort((a, b) => {
+      const da = isReminderDoneForUser(a, userId);
+      const dbDone = isReminderDoneForUser(b, userId);
+      if (da !== dbDone) return Number(da) - Number(dbDone);
+      const pr = getReminderPriorityRank(b.priority) - getReminderPriorityRank(a.priority);
+      const ta = getReminderDueTimestamp(a) || 0;
+      const tb = getReminderDueTimestamp(b) || 0;
+      if (ta !== tb) return ta - tb;
+      return pr;
+    });
+
+  const priorityHint =
+    form.priority === "High"
+      ? "High priority: urgent repeating alarm every 2.5s + full-screen blurred popup."
+      : form.priority === "Medium"
+      ? "Medium priority: repeating chime every 6.5s + floating alert card."
+      : "Low priority: single soft chime + toast notification when due.";
 
   return (
     <div className="swld-grid-split">
       <div className="swld-card">
-        <div className="swld-card-head">
+        <div className="swld-card-head" style={{ flexWrap: "wrap", gap: 8 }}>
           <div className="swld-card-title">Set Reminder</div>
-          <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" onClick={enableDesktopAlerts}>
-            <BellRing size={13} /> Enable Alerts
-          </button>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="swld-btn swld-btn-ghost swld-btn-sm"
+              onClick={toggleAlarmSound}
+              title={alarmSoundOn ? "Mute reminder alarm" : "Enable reminder alarm"}
+            >
+              {alarmSoundOn ? <Volume2 size={13} /> : <VolumeX size={13} />}
+              {alarmSoundOn ? "Alarm On" : "Muted"}
+            </button>
+            <button
+              type="button"
+              className="swld-btn swld-btn-ghost swld-btn-sm"
+              onClick={() => playReminderAlarm({ priority: form.priority, force: true })}
+              title="Preview alarm sound for selected priority"
+            >
+              Test {form.priority}
+            </button>
+            <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" onClick={enableDesktopAlerts}>
+              <BellRing size={13} /> Alerts
+            </button>
+          </div>
         </div>
         <form onSubmit={addReminder} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div className="swld-field">
             <label className="swld-label">Reminder Title *</label>
-            <input className="swld-input" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Client demo call" />
+            <input
+              className="swld-input"
+              required
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              placeholder="e.g. Client demo call"
+            />
           </div>
           <div className="swld-form-grid">
             <div className="swld-field">
               <label className="swld-label">Date</label>
-              <input className="swld-input" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+              <input
+                className="swld-input"
+                type="date"
+                value={form.date}
+                onChange={(e) => setForm({ ...form, date: e.target.value })}
+              />
             </div>
             <div className="swld-field">
               <label className="swld-label">Time</label>
-              <input className="swld-input" type="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} />
+              <input
+                className="swld-input"
+                type="time"
+                value={form.time}
+                onChange={(e) => setForm({ ...form, time: e.target.value })}
+              />
             </div>
             <div className="swld-field">
               <label className="swld-label">Priority</label>
-              <select className="swld-select" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
+              <select
+                className="swld-select"
+                value={form.priority}
+                onChange={(e) => setForm({ ...form, priority: e.target.value })}
+              >
                 <option>Low</option>
                 <option>Medium</option>
                 <option>High</option>
               </select>
             </div>
-            <div className="swld-field">
-              <label className="swld-label">Assigned To</label>
-              <select className="swld-select" value={form.assignedTo} onChange={(e) => setForm({ ...form, assignedTo: e.target.value })}>
-                {Array.from(new Set(staffNames)).map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </div>
+            {canAssign ? (
+              <div className="swld-field">
+                <label className="swld-label">Assigned To</label>
+                <select
+                  className="swld-select"
+                  value={form.assignedToId}
+                  onChange={(e) => setForm({ ...form, assignedToId: e.target.value })}
+                >
+                  <option value={ALL_ASSIGNEE_ID}>All (Everyone)</option>
+                  {directory.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.id === userId ? `${p.name} (You)` : `${p.name} — ${p.role}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="swld-field">
+                <label className="swld-label">Scope</label>
+                <div
+                  style={{
+                    height: 38,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "0 12px",
+                    borderRadius: 10,
+                    border: "1px solid var(--d-border)",
+                    background: "var(--d-soft)",
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    color: "var(--d-muted)",
+                  }}
+                >
+                  <Lock size={13} /> Personal Reminder (Only You)
+                </div>
+              </div>
+            )}
           </div>
+
+          <div
+            style={{
+              fontSize: 11.5,
+              fontWeight: 600,
+              color:
+                form.priority === "High"
+                  ? "var(--d-danger)"
+                  : form.priority === "Medium"
+                  ? "var(--d-warn)"
+                  : "var(--d-subtle)",
+              background:
+                form.priority === "High"
+                  ? "var(--d-danger-soft)"
+                  : "var(--d-soft)",
+              border: `1px solid ${
+                form.priority === "High" ? "rgba(220,38,38,0.25)" : "var(--d-border)"
+              }`,
+              borderRadius: 9,
+              padding: "8px 10px",
+              display: "flex",
+              alignItems: "center",
+              gap: 7,
+            }}
+          >
+            <BellRing size={13} style={{ flexShrink: 0 }} />
+            <span>{priorityHint}</span>
+          </div>
+
           <button type="submit" className="swld-btn swld-btn-primary">
             <Plus size={15} /> Add Reminder
           </button>
@@ -803,46 +1018,116 @@ export function RemindersTab({ db, session, notify }) {
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {list.map((r) => (
-              <div
-                key={r.id}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  padding: "12px 14px",
-                  borderRadius: 12,
-                  background: "var(--d-soft)",
-                  border: "1px solid var(--d-border)",
-                  opacity: r.done ? 0.65 : 1,
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => toggleDone(r.id)}
-                  style={{ background: "none", border: "none", color: r.done ? "var(--d-success)" : "var(--d-muted)", cursor: "pointer" }}
+            {list.map((r) => {
+              const done = isReminderDoneForUser(r, userId);
+              const forAll = isAllAssignee(r);
+              const dueTs = getReminderDueTimestamp(r);
+              const overdue = !done && Number.isFinite(dueTs) && dueTs <= nowMs;
+              const canDelete = canAssign || (!forAll && r.createdById === userId);
+              const doneCount = forAll && Array.isArray(r.doneByIds) ? r.doneByIds.length : 0;
+
+              return (
+                <div
+                  key={r.id}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 12,
+                    padding: "12px 14px",
+                    borderRadius: 12,
+                    background: "var(--d-soft)",
+                    border: `1px solid ${
+                      overdue && r.priority === "High"
+                        ? "rgba(220,38,38,0.45)"
+                        : overdue
+                        ? "var(--d-warn)"
+                        : "var(--d-border)"
+                    }`,
+                    opacity: done ? 0.65 : 1,
+                  }}
                 >
-                  {r.done ? <CheckCircle2 size={20} /> : <Circle size={20} />}
-                </button>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 700, color: "var(--d-heading)", textDecoration: r.done ? "line-through" : "none" }}>
-                    {r.title}
+                  <button
+                    type="button"
+                    onClick={() => toggleDone(r)}
+                    title={done ? "Mark pending" : "Mark done"}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      color: done ? "var(--d-success)" : "var(--d-muted)",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {done ? <CheckCircle2 size={20} /> : <Circle size={20} />}
+                  </button>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        color: "var(--d-heading)",
+                        textDecoration: done ? "line-through" : "none",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 6,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span>{r.title}</span>
+                      {overdue && (
+                        <span className="swld-badge swld-badge-danger" style={{ fontSize: 9.5, padding: "1px 6px" }}>
+                          Due Now
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 11.5,
+                        color: "var(--d-subtle)",
+                        display: "flex",
+                        gap: 10,
+                        marginTop: 3,
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                      }}
+                    >
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        <Clock size={11} /> {formatDate(r.date)} · {r.time}
+                      </span>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        {forAll ? <Users size={11} /> : <UserCheck size={11} />}
+                        {forAll ? "All (Everyone)" : r.assignedTo}
+                      </span>
+                      {r.createdByName && r.createdById && r.createdById !== userId && (
+                        <span>By {r.createdByName}</span>
+                      )}
+                      {canAssign && forAll && doneCount > 0 && (
+                        <span>{doneCount} completed</span>
+                      )}
+                    </div>
                   </div>
-                  <div style={{ fontSize: 11.5, color: "var(--d-subtle)", display: "flex", gap: 10, marginTop: 3 }}>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                      <Clock size={11} /> {formatDate(r.date)} · {r.time}
-                    </span>
-                    <span>{r.assignedTo}</span>
-                  </div>
+                  <span
+                    className={`swld-badge ${
+                      r.priority === "High"
+                        ? "swld-badge-danger"
+                        : r.priority === "Medium"
+                        ? "swld-badge-warn"
+                        : "swld-badge-neutral"
+                    }`}
+                  >
+                    {r.priority}
+                  </span>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      className="swld-btn swld-btn-danger swld-btn-sm"
+                      onClick={() => remove(r)}
+                      title="Delete reminder"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
                 </div>
-                <span className={`swld-badge ${r.priority === "High" ? "swld-badge-danger" : r.priority === "Medium" ? "swld-badge-warn" : "swld-badge-neutral"}`}>
-                  {r.priority}
-                </span>
-                <button type="button" className="swld-btn swld-btn-danger swld-btn-sm" onClick={() => remove(r.id)}>
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

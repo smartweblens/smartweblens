@@ -35,6 +35,7 @@ import {
   AlertTriangle,
   CheckCheck,
   UserCheck,
+  Clock,
 } from "lucide-react";
 import { gsap, useGSAP } from "@/lib/gsap";
 import {
@@ -50,6 +51,8 @@ import {
   refreshAdminState,
   setAdminTheme,
   syncNoticesOnly,
+  syncRemindersOnly,
+  toggleReminderDoneOnServer,
   useAdminDB,
   useAdminMeta,
   useAdminSession,
@@ -65,6 +68,22 @@ import {
   setNoticeSoundEnabled,
   unlockNoticeAudio,
 } from "@/lib/notice-utils";
+import {
+  clearReminderLocalFlags,
+  dismissReminderLocal,
+  getAlarmRepeatMs,
+  getDismissedMap,
+  getReminderAlarmKey,
+  getReminderDueTimestamp,
+  getReminderPriorityRank,
+  getSnoozedMap,
+  isAllAssignee,
+  isReminderDoneForUser,
+  isReminderVisibleToUser,
+  playReminderAlarm,
+  snoozeReminderLocal,
+  unlockReminderAudio,
+} from "@/lib/reminder-utils";
 import OverviewTab from "@/components/admin/OverviewTab";
 import BlogTab from "@/components/admin/BlogTab";
 import PeopleTab from "@/components/admin/PeopleTab";
@@ -130,6 +149,11 @@ export default function DashboardShell({ portalMode = "admin" }) {
   const notifRef = useRef(null);
   const seenNoticeIdsRef = useRef(null);
   const initializedNoticesRef = useRef(false);
+  const [activeAlarm, setActiveAlarm] = useState(null);
+  const lastAlarmRingAtRef = useRef({});
+  const desktopNotifiedAlarmRef = useRef(new Set());
+  const visibleRemindersRef = useRef([]);
+  const sessionIdRef = useRef(null);
 
   const mounted = meta.loaded;
 
@@ -162,18 +186,27 @@ export default function DashboardShell({ portalMode = "admin" }) {
         syncNoticesOnly();
       }
     }, 2000);
+    // Ultra-lightweight 2.5s reminders sync so priority alarms ring on ANY tab
+    const reminderInterval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        syncRemindersOnly();
+      }
+    }, 2500);
     const onFocus = () => {
       refreshAdminState();
       syncNoticesOnly();
+      syncRemindersOnly();
     };
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
         refreshAdminState();
         syncNoticesOnly();
+        syncRemindersOnly();
       }
     };
     const onUnlockAudio = () => {
       unlockNoticeAudio();
+      unlockReminderAudio();
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
@@ -182,6 +215,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
     return () => {
       clearInterval(interval);
       clearInterval(noticeInterval);
+      clearInterval(reminderInterval);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pointerdown", onUnlockAudio);
@@ -346,9 +380,129 @@ export default function DashboardShell({ portalMode = "admin" }) {
     });
   };
 
+  const visibleReminders = useMemo(() => {
+    if (!session?.id) return [];
+    return (db.reminders || []).filter((r) =>
+      isReminderVisibleToUser(r, session, db)
+    );
+  }, [db, session]);
+
+  const pendingRemindersCount = useMemo(() => {
+    if (!session?.id) return 0;
+    return visibleReminders.filter((r) => !isReminderDoneForUser(r, session.id)).length;
+  }, [visibleReminders, session]);
+
+  // Keep refs updated for the 1-second global alarm engine
+  useEffect(() => {
+    visibleRemindersRef.current = visibleReminders;
+    sessionIdRef.current = session?.id || null;
+  }, [visibleReminders, session]);
+
+  // Global Priority-Based Reminder Alarm Engine (runs on every tab)
+  useEffect(() => {
+    if (!mounted || !session?.id) return;
+    const MAX_OVERDUE_ALARM_MS = 24 * 60 * 60 * 1000;
+
+    const alarmTimer = setInterval(() => {
+      const uid = sessionIdRef.current;
+      if (!uid) return;
+      const now = Date.now();
+      const snoozed = getSnoozedMap();
+      const dismissed = getDismissedMap();
+
+      const dueList = visibleRemindersRef.current
+        .filter((r) => {
+          if (!r || !r.id) return false;
+          if (isReminderDoneForUser(r, uid)) return false;
+          const dueTs = getReminderDueTimestamp(r);
+          if (!Number.isFinite(dueTs)) return false;
+          if (dueTs > now) return false;
+          if (now - dueTs > MAX_OVERDUE_ALARM_MS) return false;
+          const key = getReminderAlarmKey(r);
+          if (dismissed[key]) return false;
+          const snoozeUntil = Number(snoozed[key] || 0);
+          if (snoozeUntil > now) return false;
+          return true;
+        })
+        .sort((a, b) => {
+          const pr = getReminderPriorityRank(b.priority) - getReminderPriorityRank(a.priority);
+          if (pr !== 0) return pr;
+          return (getReminderDueTimestamp(a) || 0) - (getReminderDueTimestamp(b) || 0);
+        });
+
+      if (dueList.length === 0) {
+        setActiveAlarm((prev) => (prev ? null : prev));
+        return;
+      }
+
+      const target = dueList[0];
+      const key = getReminderAlarmKey(target);
+      const priority = String(target.priority || "Medium");
+      const repeatMs = getAlarmRepeatMs(priority);
+
+      // Fire native desktop notification once per reminder trigger
+      if (
+        typeof window !== "undefined" &&
+        "Notification" in window &&
+        Notification.permission === "granted" &&
+        !desktopNotifiedAlarmRef.current.has(key)
+      ) {
+        desktopNotifiedAlarmRef.current.add(key);
+        try {
+          new Notification(`${priority} Priority Reminder`, {
+            body: `${target.title} (${target.date} ${target.time})`,
+          });
+        } catch {
+          // Ignore browser notification errors
+        }
+      }
+
+      // Low priority: soft single chime + toast, then auto-mark as triggered
+      if (priority.toLowerCase() === "low") {
+        playReminderAlarm({ priority: "Low" });
+        dismissReminderLocal(target);
+        setToast(`Reminder: ${target.title}`);
+        setTimeout(() => setToast(""), 5000);
+        return;
+      }
+
+      // Medium & High priority: show alert card / full-screen popup & repeat tone by priority
+      setActiveAlarm((prev) => (prev?.key === key ? prev : { key, reminder: target }));
+      const lastRing = Number(lastAlarmRingAtRef.current[key] || 0);
+      if (now - lastRing >= repeatMs) {
+        lastAlarmRingAtRef.current[key] = now;
+        playReminderAlarm({ priority });
+      }
+    }, 1000);
+
+    return () => clearInterval(alarmTimer);
+  }, [mounted, session?.id]);
+
+  const handleDismissAlarm = (reminder) => {
+    if (!reminder) return;
+    dismissReminderLocal(reminder);
+    setActiveAlarm(null);
+  };
+
+  const handleSnoozeAlarm = (reminder, minutes = 5) => {
+    if (!reminder) return;
+    snoozeReminderLocal(reminder, minutes);
+    delete lastAlarmRingAtRef.current[getReminderAlarmKey(reminder)];
+    setActiveAlarm(null);
+    notify(`Alarm snoozed for ${minutes} minutes`);
+  };
+
+  const handleCompleteAlarm = (reminder) => {
+    if (!reminder) return;
+    clearReminderLocalFlags(reminder);
+    toggleReminderDoneOnServer(reminder.id, true);
+    setActiveAlarm(null);
+    notify("Reminder marked as done!");
+  };
+
   const badges = {
     leads: (db.leads || []).filter((l) => l.status === "New").length,
-    reminders: (db.reminders || []).filter((r) => !r.done).length,
+    reminders: pendingRemindersCount,
     notices: unreadNotices.length,
     work: (db.tasks || []).filter((t) => t.status !== "Done").length,
     quotations: (db.quotations || []).filter((q) => q.status === "Draft" || q.status === "Sent").length,
@@ -533,7 +687,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
     effectiveTab === "my_documents"
       ? { id: "my_documents", label: "My Documents" }
       : ADMIN_MODULES.find((m) => m.id === effectiveTab);
-  const dueReminders = (db.reminders || []).filter((r) => !r.done).length;
+  const dueReminders = pendingRemindersCount;
 
   return (
     <div className="swld-app" data-theme={theme} ref={rootRef}>
@@ -1145,6 +1299,180 @@ export default function DashboardShell({ portalMode = "admin" }) {
           </div>
         </div>
       )}
+
+      {/* Priority-Based Reminder Alarm (High = Full-screen blurred popup, Medium = Floating alert card) */}
+      {activeAlarm?.reminder &&
+        (String(activeAlarm.reminder.priority || "Medium").toLowerCase() === "high" ? (
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="high-alarm-title"
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 10001,
+              background: "rgba(15, 23, 42, 0.62)",
+              backdropFilter: "blur(10px)",
+              WebkitBackdropFilter: "blur(10px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 20,
+            }}
+          >
+            <div
+              style={{
+                width: "100%",
+                maxWidth: 460,
+                borderRadius: 18,
+                background: "var(--d-bg-elev)",
+                border: "1px solid rgba(220, 38, 38, 0.55)",
+                boxShadow: "0 28px 70px rgba(0, 0, 0, 0.4)",
+                padding: "26px 26px 22px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+                <span
+                  className="swld-badge swld-badge-danger"
+                  style={{ fontSize: 11.5, padding: "5px 10px", letterSpacing: "0.05em", textTransform: "uppercase" }}
+                >
+                  <AlarmClock size={13} /> High Priority Alarm
+                </span>
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--d-subtle)" }}>
+                  {activeAlarm.reminder.time}
+                </span>
+              </div>
+
+              <h2
+                id="high-alarm-title"
+                style={{
+                  fontFamily: "var(--font-head)",
+                  fontSize: 21,
+                  fontWeight: 800,
+                  color: "var(--d-heading)",
+                  lineHeight: 1.28,
+                  marginBottom: 10,
+                }}
+              >
+                {activeAlarm.reminder.title}
+              </h2>
+
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                  background: "var(--d-soft)",
+                  border: "1px solid var(--d-border)",
+                  borderRadius: 12,
+                  padding: "12px 14px",
+                  marginBottom: 18,
+                  fontSize: 12.5,
+                  color: "var(--d-muted)",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <Clock size={13} /> Scheduled: {formatDate(activeAlarm.reminder.date)} at {activeAlarm.reminder.time}
+                </div>
+                <div>
+                  Scope:{" "}
+                  <strong style={{ color: "var(--d-heading)" }}>
+                    {isAllAssignee(activeAlarm.reminder)
+                      ? "All (Everyone)"
+                      : activeAlarm.reminder.assignedTo || "Personal"}
+                  </strong>
+                </div>
+                {activeAlarm.reminder.createdByName &&
+                  activeAlarm.reminder.createdById !== session.id && (
+                    <div>Assigned by {activeAlarm.reminder.createdByName}</div>
+                  )}
+              </div>
+
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="swld-btn swld-btn-primary"
+                  style={{ flex: 1, justifyContent: "center", padding: "11px 14px" }}
+                  onClick={() => handleCompleteAlarm(activeAlarm.reminder)}
+                >
+                  <CheckCircle2 size={15} /> Mark Done
+                </button>
+                <button
+                  type="button"
+                  className="swld-btn swld-btn-ghost"
+                  onClick={() => handleSnoozeAlarm(activeAlarm.reminder, 5)}
+                >
+                  Snooze 5m
+                </button>
+                <button
+                  type="button"
+                  className="swld-btn swld-btn-danger"
+                  onClick={() => handleDismissAlarm(activeAlarm.reminder)}
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div
+            role="alert"
+            style={{
+              position: "fixed",
+              right: 22,
+              bottom: toast ? 76 : 22,
+              zIndex: 9990,
+              width: 340,
+              maxWidth: "calc(100vw - 32px)",
+              borderRadius: 14,
+              background: "var(--d-bg-elev)",
+              border: "1px solid var(--d-warn)",
+              boxShadow: "0 18px 42px rgba(15, 23, 42, 0.28)",
+              padding: "14px 16px",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
+              <span className="swld-badge swld-badge-warn" style={{ fontSize: 10.5, padding: "2px 8px" }}>
+                <AlarmClock size={11} /> Medium Reminder
+              </span>
+              <span style={{ fontSize: 11, color: "var(--d-subtle)", fontWeight: 600 }}>
+                {activeAlarm.reminder.time}
+              </span>
+            </div>
+            <div style={{ fontSize: 14.5, fontWeight: 800, color: "var(--d-heading)", marginBottom: 4 }}>
+              {activeAlarm.reminder.title}
+            </div>
+            <div style={{ fontSize: 11.5, color: "var(--d-subtle)", marginBottom: 12 }}>
+              {formatDate(activeAlarm.reminder.date)} ·{" "}
+              {isAllAssignee(activeAlarm.reminder)
+                ? "All (Everyone)"
+                : activeAlarm.reminder.assignedTo || "Personal"}
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="swld-btn swld-btn-primary swld-btn-sm"
+                onClick={() => handleCompleteAlarm(activeAlarm.reminder)}
+              >
+                <CheckCircle2 size={12} /> Done
+              </button>
+              <button
+                type="button"
+                className="swld-btn swld-btn-ghost swld-btn-sm"
+                onClick={() => handleSnoozeAlarm(activeAlarm.reminder, 5)}
+              >
+                Snooze 5m
+              </button>
+              <button
+                type="button"
+                className="swld-btn swld-btn-ghost swld-btn-sm"
+                onClick={() => handleDismissAlarm(activeAlarm.reminder)}
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        ))}
 
       {toast && (
         <div className="swld-toast" role="status">

@@ -11,6 +11,11 @@ import {
 } from "@/lib/chat-utils";
 import { canPostNotices, isNoticeVisibleToUser } from "@/lib/notice-utils";
 import {
+  canAssignReminders,
+  isAllAssignee,
+  isReminderVisibleToUser,
+} from "@/lib/reminder-utils";
+import {
   checkLiveAccountStatus,
   clearServerSessionCookie,
   deleteChatFileById,
@@ -539,7 +544,6 @@ export async function PUT(request) {
       const allowedMap = [
         ["blogs", "blogs"],
         ["leads", "leads"],
-        ["reminders", "reminders"],
         ["work", "tasks"],
         ["work", "clients"],
         ["work", "onboardingLinks"],
@@ -554,6 +558,82 @@ export async function PUT(request) {
         if (perms.has(perm) && incoming[key] !== undefined) {
           merged[key] = incoming[key];
           keysToWrite.push(key);
+        }
+      }
+
+      // Reminder RBAC: Only Admin & HR can assign reminders to others or "All".
+      // Regular employees/interns can only create self-reminders and manage their own.
+      if (perms.has("reminders") && incoming.reminders !== undefined && Array.isArray(incoming.reminders)) {
+        const existingReminders = Array.isArray(existing.reminders) ? existing.reminders : [];
+        if (canAssignReminders(liveSession, existing)) {
+          merged.reminders = incoming.reminders.map((r) => {
+            if (!r || typeof r !== "object") return r;
+            const prevRem = existingReminders.find((x) => x?.id === r.id);
+            if (prevRem) return r;
+            return {
+              ...r,
+              createdById: r.createdById || liveSession.id,
+              createdByName: r.createdByName || liveSession.name,
+            };
+          });
+          keysToWrite.push("reminders");
+        } else {
+          const existingMap = new Map(existingReminders.filter((r) => r?.id).map((r) => [r.id, r]));
+          const incomingIds = new Set(incoming.reminders.filter((r) => r?.id).map((r) => r.id));
+          const nextReminders = [];
+
+          // Keep/update existing reminders securely
+          for (const prevRem of existingReminders) {
+            if (!prevRem?.id) continue;
+            const visible = isReminderVisibleToUser(prevRem, liveSession, existing);
+            // Non-HR cannot see or delete reminders belonging to others
+            if (!visible) {
+              nextReminders.push(prevRem);
+              continue;
+            }
+            const incRem = incoming.reminders.find((x) => x?.id === prevRem.id);
+            if (!incomingIds.has(prevRem.id)) {
+              // Only allow deleting reminders this user created themselves (never HR/Admin/All reminders)
+              const ownCreated =
+                !isAllAssignee(prevRem) && prevRem.createdById === liveSession.id;
+              if (!ownCreated) {
+                nextReminders.push(prevRem);
+              }
+              continue;
+            }
+            if (isAllAssignee(prevRem)) {
+              // For "All" reminders, regular user can only toggle their own ID in doneByIds
+              const doneBy = Array.isArray(prevRem.doneByIds) ? prevRem.doneByIds : [];
+              const incHasMe =
+                Array.isArray(incRem?.doneByIds) && incRem.doneByIds.includes(liveSession.id);
+              const nextDoneBy = incHasMe
+                ? Array.from(new Set([...doneBy, liveSession.id]))
+                : doneBy.filter((id) => id !== liveSession.id);
+              nextReminders.push({ ...prevRem, doneByIds: nextDoneBy });
+            } else {
+              nextReminders.push({
+                ...prevRem,
+                done: Boolean(incRem?.done),
+              });
+            }
+          }
+
+          // Newly created reminders by non-HR are strictly forced to self-assignment
+          for (const incRem of incoming.reminders) {
+            if (!incRem?.id || existingMap.has(incRem.id)) continue;
+            nextReminders.unshift({
+              ...incRem,
+              assignedToId: liveSession.id,
+              assignedTo: liveSession.name,
+              createdById: liveSession.id,
+              createdByName: liveSession.name,
+              done: Boolean(incRem.done),
+              doneByIds: [],
+            });
+          }
+
+          merged.reminders = nextReminders;
+          keysToWrite.push("reminders");
         }
       }
 

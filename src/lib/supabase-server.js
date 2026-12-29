@@ -7,6 +7,7 @@ import {
 } from "@/lib/admin-defaults";
 import { isGroupMember, normalizeGroup } from "@/lib/chat-utils";
 import { isNoticeVisibleToUser } from "@/lib/notice-utils";
+import { isReminderVisibleToUser } from "@/lib/reminder-utils";
 
 export const SESSION_COOKIE_NAME = "swl_session";
 
@@ -397,6 +398,69 @@ export const fetchNoticesSyncFromSupabase = async (session, sinceVersion = "") =
   };
 };
 
+export const fetchRemindersSyncFromSupabase = async (session, sinceVersion = "") => {
+  const { url, serviceKey, configured } = getSupabaseConfig();
+  if (!configured) {
+    throw new Error("SUPABASE_NOT_CONFIGURED");
+  }
+  if (isPublishableKey(serviceKey)) {
+    throw new Error(
+      "Wrong key in SUPABASE_SERVICE_ROLE_KEY: you used an anon/publishable key. Replace it with the service_role / sb_secret_... secret key from Supabase Settings -> API Keys."
+    );
+  }
+
+  // Step 1: Ultra-lightweight metadata check (single timestamp, ~100 bytes)
+  const metaRes = await fetch(
+    `${url}/rest/v1/swl_store?select=key,updated_at&key=eq.reminders&limit=1`,
+    {
+      method: "GET",
+      headers: supabaseHeaders(),
+      cache: "no-store",
+    }
+  );
+  if (!metaRes.ok) {
+    const errText = await metaRes.text();
+    throw new Error(`Supabase reminder check failed (${metaRes.status}): ${errText}`);
+  }
+  const metaRows = await metaRes.json();
+  const version =
+    Array.isArray(metaRows) && metaRows[0]
+      ? `reminders:${metaRows[0].updated_at || ""}`
+      : "reminders:empty";
+
+  if (sinceVersion && version && sinceVersion === version) {
+    return { unchanged: true, version };
+  }
+
+  // Step 2: Fetch ONLY the reminders row
+  const dataRes = await fetch(
+    `${url}/rest/v1/swl_store?select=value&key=eq.reminders&limit=1`,
+    {
+      method: "GET",
+      headers: supabaseHeaders(),
+      cache: "no-store",
+    }
+  );
+  if (!dataRes.ok) {
+    const errText = await dataRes.text();
+    throw new Error(`Supabase reminder read failed (${dataRes.status}): ${errText}`);
+  }
+  const dataRows = await dataRes.json();
+  const rawReminders =
+    Array.isArray(dataRows) && Array.isArray(dataRows[0]?.value)
+      ? dataRows[0].value
+      : [];
+
+  const visibleReminders = rawReminders.filter((r) =>
+    isReminderVisibleToUser(r, session)
+  );
+  return {
+    unchanged: false,
+    version,
+    reminders: visibleReminders,
+  };
+};
+
 export const saveSupabaseState = async (state, keysToWrite = STORE_KEYS) => {
   const { url, configured } = getSupabaseConfig();
   if (!configured) {
@@ -734,6 +798,11 @@ export const sanitizeStateForSession = (state, session) => {
     isNoticeVisibleToUser(n, session, state)
   );
 
+  // Strictly filter reminders so regular users only see their own or "All" reminders
+  const visibleReminders = (state.reminders || []).filter((r) =>
+    isReminderVisibleToUser(r, session, state)
+  );
+
   return {
     ...state,
     settings: maskedSettings,
@@ -759,5 +828,6 @@ export const sanitizeStateForSession = (state, session) => {
     groups: visibleGroups,
     messages: visibleMessages,
     notices: visibleNotices,
+    reminders: visibleReminders,
   };
 };

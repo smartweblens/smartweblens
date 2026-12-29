@@ -240,11 +240,14 @@ let flushInFlight = false;
 let fullRefreshInFlight = false;
 let chatSyncInFlight = false;
 let noticesSyncInFlight = false;
+let remindersSyncInFlight = false;
 let mutationVersion = 0;
 let lastChatVersion = "";
 let lastChatSignature = "";
 let lastNoticesVersion = "";
 let lastNoticesSignature = "";
+let lastRemindersVersion = "";
+let lastRemindersSignature = "";
 
 const computeChatSignature = (groups = [], messages = []) => {
   try {
@@ -262,6 +265,14 @@ const computeNoticesSignature = (notices = []) => {
   }
 };
 
+const computeRemindersSignature = (reminders = []) => {
+  try {
+    return JSON.stringify(reminders);
+  } catch {
+    return `${reminders.length}:${Date.now()}`;
+  }
+};
+
 const flushPatchToServer = async () => {
   if (flushInFlight) return;
   const keys = Object.keys(pendingPatch);
@@ -272,6 +283,7 @@ const flushPatchToServer = async () => {
     Object.prototype.hasOwnProperty.call(payload, "groups") ||
     Object.prototype.hasOwnProperty.call(payload, "messages");
   const touchesNotices = Object.prototype.hasOwnProperty.call(payload, "notices");
+  const touchesReminders = Object.prototype.hasOwnProperty.call(payload, "reminders");
 
   flushInFlight = true;
   memoryMeta = { ...memoryMeta, syncing: true, error: "" };
@@ -322,6 +334,10 @@ const flushPatchToServer = async () => {
       if (touchesNotices && queuedKeys.length === 0) {
         lastNoticesVersion = "";
         lastNoticesSignature = computeNoticesSignature(memoryDb.notices || []);
+      }
+      if (touchesReminders && queuedKeys.length === 0) {
+        lastRemindersVersion = "";
+        lastRemindersSignature = computeRemindersSignature(memoryDb.reminders || []);
       }
     }
     memoryMeta = { ...memoryMeta, syncing: false, configured: true, error: "" };
@@ -440,6 +456,8 @@ export const hydrateAdminSession = async () => {
       );
       lastNoticesVersion = "";
       lastNoticesSignature = computeNoticesSignature(memoryDb.notices || []);
+      lastRemindersVersion = "";
+      lastRemindersSignature = computeRemindersSignature(memoryDb.reminders || []);
     }
     memorySession = data.session;
     memoryMeta = { loaded: true, configured: true, syncing: false, error: "", revoked: null };
@@ -498,6 +516,7 @@ export const refreshAdminState = async () => {
         memoryDb.messages || []
       );
       lastNoticesSignature = computeNoticesSignature(memoryDb.notices || []);
+      lastRemindersSignature = computeRemindersSignature(memoryDb.reminders || []);
       notifyListeners();
     }
   } catch {
@@ -667,6 +686,110 @@ export const markNoticesReadOnServer = async (noticeIds = [], { all = false } = 
   }
 };
 
+// Ultra-lightweight reminders sync (checks 1 timestamp first; only fetches reminders on change)
+export const syncRemindersOnly = async () => {
+  if (
+    remindersSyncInFlight ||
+    flushInFlight ||
+    !memorySession ||
+    pendingPatch.reminders !== undefined ||
+    memoryMeta.syncing
+  ) {
+    return false;
+  }
+  remindersSyncInFlight = true;
+  const startVer = mutationVersion;
+  try {
+    const qs = lastRemindersVersion
+      ? `?since=${encodeURIComponent(lastRemindersVersion)}`
+      : "";
+    const res = await fetch(`/api/reminders/sync${qs}`, {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!res.ok) return false;
+    const data = await res.json().catch(() => ({}));
+    if (!data?.ok) return false;
+
+    if (
+      startVer !== mutationVersion ||
+      flushInFlight ||
+      pendingPatch.reminders !== undefined ||
+      memoryMeta.syncing
+    ) {
+      return false;
+    }
+
+    if (typeof data.version === "string" && data.version) {
+      lastRemindersVersion = data.version;
+    }
+    if (data.unchanged) return false;
+
+    const nextReminders = Array.isArray(data.reminders) ? data.reminders : [];
+    const nextSig = computeRemindersSignature(nextReminders);
+    if (nextSig === lastRemindersSignature) return false;
+
+    lastRemindersSignature = nextSig;
+    memoryDb = {
+      ...memoryDb,
+      reminders: nextReminders,
+    };
+    notifyListeners();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    remindersSyncInFlight = false;
+  }
+};
+
+// Toggle reminder Done/Undone safely on server (handles per-user completion for "All" reminders)
+export const toggleReminderDoneOnServer = async (reminderId, done) => {
+  const userId = memorySession?.id;
+  if (!userId || !reminderId) return;
+
+  const nextReminders = (memoryDb.reminders || []).map((r) => {
+    if (!r || r.id !== reminderId) return r;
+    const isAll =
+      String(r.assignedToId || "").toLowerCase() === "all" ||
+      String(r.assignedTo || "").toLowerCase() === "all";
+    if (isAll) {
+      const doneBy = Array.isArray(r.doneByIds) ? r.doneByIds : [];
+      return {
+        ...r,
+        doneByIds: done
+          ? Array.from(new Set([...doneBy, userId]))
+          : doneBy.filter((id) => id !== userId),
+      };
+    }
+    return { ...r, done: Boolean(done) };
+  });
+
+  mutationVersion += 1;
+  memoryDb = { ...memoryDb, reminders: nextReminders };
+  lastRemindersSignature = computeRemindersSignature(nextReminders);
+  notifyListeners();
+
+  try {
+    const res = await fetch("/api/reminders/done", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ id: reminderId, done: Boolean(done) }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.ok && Array.isArray(data.reminders)) {
+      lastRemindersVersion = "";
+      lastRemindersSignature = computeRemindersSignature(data.reminders);
+      memoryDb = { ...memoryDb, reminders: data.reminders };
+      notifyListeners();
+    }
+  } catch {
+    // Next sync will reconcile
+  }
+};
+
 export const writeSession = (session) => {
   memorySession = session;
   notifyListeners();
@@ -691,6 +814,8 @@ export const logoutUser = async () => {
   lastChatSignature = "";
   lastNoticesVersion = "";
   lastNoticesSignature = "";
+  lastRemindersVersion = "";
+  lastRemindersSignature = "";
   mutationVersion += 1;
   memorySession = null;
   memoryDb = EMPTY_ADMIN_STATE;
