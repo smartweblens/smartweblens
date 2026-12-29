@@ -45,12 +45,16 @@ import {
   canSendInGroup,
   formatFileSize,
   getDirectoryPeople,
+  getDmOtherPerson,
   getFileBadge,
   getFileExtension,
   getMemberNamesFromIds,
+  isDmGroup,
   isGroupAdmin,
   isGroupCreator,
   isGroupMember,
+  isHrOrAdminUser,
+  makeDmGroupId,
   normalizeGroup,
 } from "@/lib/chat-utils";
 
@@ -409,18 +413,24 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
     [directory]
   );
 
-  // Strictly show ONLY groups this user belongs to
-  const groups = useMemo(() => {
+  // Strictly show ONLY groups & DMs this user belongs to
+  const allThreads = useMemo(() => {
     return (db.groups || [])
       .map((g) => normalizeGroup(g, db))
       .filter((g) => isGroupMember(g, userId, db));
   }, [db, userId]);
 
+  const groups = useMemo(() => allThreads.filter((g) => !isDmGroup(g)), [allThreads]);
+  const dmThreads = useMemo(() => allThreads.filter((g) => isDmGroup(g)), [allThreads]);
+  const canStartDm = useMemo(() => isHrOrAdminUser(session, db), [session, db]);
+
   const selectedId =
-    activeGroupId && groups.some((g) => g.id === activeGroupId)
+    activeGroupId && allThreads.some((g) => g.id === activeGroupId)
       ? activeGroupId
-      : groups[0]?.id || null;
-  const activeGroup = groups.find((g) => g.id === selectedId) || null;
+      : groups[0]?.id || dmThreads[0]?.id || null;
+  const activeGroup = allThreads.find((g) => g.id === selectedId) || null;
+  const activeIsDm = isDmGroup(activeGroup);
+  const activeDmPerson = activeIsDm ? getDmOtherPerson(activeGroup, userId, db) : null;
   const amAdmin = activeGroup ? isGroupAdmin(activeGroup, userId, db) : false;
   const amCreator = activeGroup ? isGroupCreator(activeGroup, userId, db) : false;
   const canSend = activeGroup ? canSendInGroup(activeGroup, userId, db) : false;
@@ -430,6 +440,8 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
   const [pendingFiles, setPendingFiles] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
+  const [dmModalOpen, setDmModalOpen] = useState(false);
+  const [dmSearch, setDmSearch] = useState("");
   const [infoOpen, setInfoOpen] = useState(false);
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [lightboxImg, setLightboxImg] = useState(null);
@@ -980,33 +992,111 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
     ? directory.filter((p) => !activeGroup.memberIds.includes(p.id))
     : [];
 
+  const startDirectMessage = (person) => {
+    if (!canStartDm || !person || person.id === userId) return;
+    const dmId = makeDmGroupId(userId, person.id);
+    const existing = dmThreads.find((g) => g.id === dmId);
+    if (existing) {
+      if (existing.id !== selectedId) {
+        clearPendingFiles();
+        exitSelectMode();
+      }
+      onSelectGroup(existing.id);
+      setDmModalOpen(false);
+      setDmSearch("");
+      return;
+    }
+
+    const dmMemberIds = [userId, person.id];
+    updateAdminDB(
+      (prev) => ({
+        ...prev,
+        groups: [
+          {
+            id: dmId,
+            type: "dm",
+            name: `${session?.name || "Admin"} & ${person.name}`,
+            description: "Private 1-on-1 conversation",
+            createdBy: userId,
+            createdByName: session?.name || "Admin",
+            adminIds: [userId],
+            memberIds: dmMemberIds,
+            members: getMemberNamesFromIds(dmMemberIds, prev),
+            avatar: "",
+            onlyAdminsCanMessage: false,
+            createdAt: new Date().toISOString(),
+          },
+          ...(prev.groups || []),
+        ],
+      }),
+      {
+        actor: session?.name,
+        type: "Chat",
+        message: `Started private direct message with ${person.name}.`,
+      }
+    );
+    clearPendingFiles();
+    exitSelectMode();
+    onSelectGroup(dmId);
+    setDmModalOpen(false);
+    setDmSearch("");
+    notify(`Direct chat opened with ${person.name}`);
+  };
+
+  const dmCandidates = directory.filter((p) => {
+    if (p.id === userId) return false;
+    const q = dmSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [p.name, p.role, p.userType].filter(Boolean).join(" ").toLowerCase().includes(q);
+  });
+
   return (
     <div className="swld-chat-shell">
-      {/* Left groups list */}
+      {/* Left groups & direct messages list */}
       <div className="swld-chat-list">
-        <div style={{ padding: 14, borderBottom: "1px solid var(--d-border)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <strong style={{ fontSize: 13.5, color: "var(--d-heading)" }}>My Groups</strong>
-          <button
-            type="button"
-            className="swld-btn swld-btn-primary swld-btn-sm"
-            onClick={() => {
-              setGrpForm({
-                name: "",
-                description: "",
-                avatar: "",
-                onlyAdminsCanMessage: false,
-                memberIds: [userId],
-              });
-              setNewOpen(true);
-            }}
-          >
-            <Plus size={13} /> New
-          </button>
+        <div style={{ padding: 14, borderBottom: "1px solid var(--d-border)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+          <strong style={{ fontSize: 13.5, color: "var(--d-heading)" }}>Chats</strong>
+          <div style={{ display: "flex", gap: 5 }}>
+            {canStartDm && (
+              <button
+                type="button"
+                className="swld-btn swld-btn-ghost swld-btn-sm"
+                style={{ padding: "5px 8px", fontSize: 11.5 }}
+                onClick={() => {
+                  setDmSearch("");
+                  setDmModalOpen(true);
+                }}
+                title="Start private 1-on-1 chat (Admin / HR only)"
+              >
+                <MessageSquarePlus size={13} /> DM
+              </button>
+            )}
+            <button
+              type="button"
+              className="swld-btn swld-btn-primary swld-btn-sm"
+              style={{ padding: "5px 9px", fontSize: 11.5 }}
+              onClick={() => {
+                setGrpForm({
+                  name: "",
+                  description: "",
+                  avatar: "",
+                  onlyAdminsCanMessage: false,
+                  memberIds: [userId],
+                });
+                setNewOpen(true);
+              }}
+            >
+              <Plus size={13} /> Group
+            </button>
+          </div>
         </div>
         <div style={{ flex: 1, overflowY: "auto" }}>
+          <div style={{ padding: "10px 14px 4px", fontSize: 10.5, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--d-subtle)" }}>
+            Groups ({groups.length})
+          </div>
           {groups.length === 0 ? (
-            <div style={{ padding: 20, textAlign: "center", fontSize: 12.5, color: "var(--d-subtle)" }}>
-              You are not in any group yet. Create one or ask an admin to add you.
+            <div style={{ padding: "10px 14px 14px", fontSize: 12, color: "var(--d-subtle)" }}>
+              No groups yet.
             </div>
           ) : (
             groups.map((grp) => {
@@ -1043,6 +1133,55 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
               );
             })
           )}
+
+          {(dmThreads.length > 0 || canStartDm) && (
+            <>
+              <div style={{ padding: "14px 14px 4px", fontSize: 10.5, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--d-subtle)", borderTop: "1px solid var(--d-border)", marginTop: 6 }}>
+                Direct Messages ({dmThreads.length})
+              </div>
+              {dmThreads.length === 0 ? (
+                <div style={{ padding: "8px 14px 16px", fontSize: 12, color: "var(--d-subtle)" }}>
+                  Click <strong>DM</strong> above to chat privately with any team member.
+                </div>
+              ) : (
+                dmThreads.map((dm) => {
+                  const other = getDmOtherPerson(dm, userId, db);
+                  const count = (db.messages || []).filter((m) => m.groupId === dm.id).length;
+                  return (
+                    <button
+                      key={dm.id}
+                      type="button"
+                      className={`swld-chat-group-btn ${dm.id === selectedId ? "active" : ""}`}
+                      onClick={() => {
+                        if (dm.id !== selectedId) {
+                          clearPendingFiles();
+                          exitSelectMode();
+                        }
+                        onSelectGroup(dm.id);
+                        setInfoOpen(false);
+                      }}
+                    >
+                      <span className="swld-avatar sm" style={{ width: 34, height: 34, flexShrink: 0, overflow: "hidden" }}>
+                        {other.photo ? (
+                          <img src={other.photo} alt={other.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                        ) : (
+                          getInitials(other.name)
+                        )}
+                      </span>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontWeight: 700, fontSize: 13, color: "var(--d-heading)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {other.name}
+                        </div>
+                        <div style={{ fontSize: 11, color: "var(--d-subtle)" }}>
+                          Direct · {count} msgs
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </>
+          )}
         </div>
       </div>
 
@@ -1051,41 +1190,66 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
         {activeGroup ? (
           <>
             <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--d-border)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, background: "var(--d-bg-elev)" }}>
-              <button
-                type="button"
-                onClick={() => setInfoOpen(true)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  background: "transparent",
-                  border: "none",
-                  padding: 0,
-                  cursor: "pointer",
-                  textAlign: "left",
-                  minWidth: 0,
-                  flex: 1,
-                }}
-                title="View group info & manage members"
-              >
-                <GroupAvatar group={activeGroup} size={38} />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 800, color: "var(--d-heading)", fontSize: 15, display: "flex", alignItems: "center", gap: 6 }}>
-                    <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {activeGroup.name}
-                    </span>
-                    {activeGroup.onlyAdminsCanMessage && (
-                      <span className="swld-badge swld-badge-warn" style={{ fontSize: 10, padding: "2px 7px" }}>
-                        <Lock size={10} /> Admins Only
-                      </span>
+              {activeIsDm && activeDmPerson ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
+                  <span className="swld-avatar sm" style={{ width: 38, height: 38, flexShrink: 0, overflow: "hidden" }}>
+                    {activeDmPerson.photo ? (
+                      <img src={activeDmPerson.photo} alt={activeDmPerson.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    ) : (
+                      getInitials(activeDmPerson.name)
                     )}
-                  </div>
-                  <div style={{ fontSize: 11.5, color: "var(--d-subtle)", display: "flex", alignItems: "center", gap: 5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    <Users size={11} />
-                    <span>{activeGroup.members.join(", ")}</span>
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, color: "var(--d-heading)", fontSize: 15, display: "flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {activeDmPerson.name}
+                      </span>
+                      <span className="swld-badge swld-badge-info" style={{ fontSize: 10, padding: "2px 7px" }}>
+                        Private DM
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: "var(--d-subtle)" }}>
+                      {activeDmPerson.role}
+                    </div>
                   </div>
                 </div>
-              </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setInfoOpen(true)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    background: "transparent",
+                    border: "none",
+                    padding: 0,
+                    cursor: "pointer",
+                    textAlign: "left",
+                    minWidth: 0,
+                    flex: 1,
+                  }}
+                  title="View group info & manage members"
+                >
+                  <GroupAvatar group={activeGroup} size={38} />
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, color: "var(--d-heading)", fontSize: 15, display: "flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {activeGroup.name}
+                      </span>
+                      {activeGroup.onlyAdminsCanMessage && (
+                        <span className="swld-badge swld-badge-warn" style={{ fontSize: 10, padding: "2px 7px" }}>
+                          <Lock size={10} /> Admins Only
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: "var(--d-subtle)", display: "flex", alignItems: "center", gap: 5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      <Users size={11} />
+                      <span>{activeGroup.members.join(", ")}</span>
+                    </div>
+                  </div>
+                </button>
+              )}
 
               <div style={{ display: "flex", gap: 6, flexShrink: 0, alignItems: "center" }}>
                 {groupMessages.length > 0 && (
@@ -1098,20 +1262,22 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
                     <CheckSquare size={13} /> {selectMode ? "Done" : "Select"}
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="swld-btn swld-btn-ghost swld-btn-sm"
-                  onClick={() => setInfoOpen(true)}
-                  title="Group info & settings"
-                >
-                  <Settings size={13} /> Info
-                </button>
+                {!activeIsDm && (
+                  <button
+                    type="button"
+                    className="swld-btn swld-btn-ghost swld-btn-sm"
+                    onClick={() => setInfoOpen(true)}
+                    title="Group info & settings"
+                  >
+                    <Settings size={13} /> Info
+                  </button>
+                )}
                 {amAdmin && activeGroup.id !== "grp_general" && (amCreator || !activeGroup.memberIds.includes(activeGroup.createdBy) || session?.userType === "admin") && (
                   <button
                     type="button"
                     className="swld-btn swld-btn-danger swld-btn-sm"
                     onClick={() => deleteGroup(activeGroup)}
-                    title="Delete group"
+                    title={activeIsDm ? "Delete direct chat" : "Delete group"}
                   >
                     <Trash2 size={13} />
                   </button>
@@ -2353,6 +2519,101 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
                   background: "var(--d-bg-elev)",
                 }}
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══════════ MODAL: START DIRECT MESSAGE (ADMIN / HR ONLY) ═══════════ */}
+      {dmModalOpen && canStartDm && (
+        <div className="swld-modal-backdrop" onClick={() => setDmModalOpen(false)}>
+          <div
+            className="swld-modal"
+            style={{ maxWidth: 460 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="swld-modal-head">
+              <div>
+                <div className="swld-modal-title" style={{ fontSize: 15.5 }}>
+                  Start Direct Message
+                </div>
+                <div style={{ fontSize: 12, color: "var(--d-muted)", marginTop: 2 }}>
+                  Private 1-on-1 chat (only Admin &amp; HR can initiate direct messages).
+                </div>
+              </div>
+              <button
+                type="button"
+                className="swld-icon-btn"
+                onClick={() => setDmModalOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="swld-search-wrap" style={{ marginBottom: 12 }}>
+              <Search size={14} />
+              <input
+                className="swld-input"
+                placeholder="Search employee or intern..."
+                value={dmSearch}
+                onChange={(e) => setDmSearch(e.target.value)}
+                autoFocus
+              />
+            </div>
+
+            <div style={{ display: "grid", gap: 6, maxHeight: 320, overflowY: "auto" }}>
+              {dmCandidates.length === 0 ? (
+                <div style={{ padding: 20, textAlign: "center", fontSize: 12.5, color: "var(--d-subtle)" }}>
+                  No team members found.
+                </div>
+              ) : (
+                dmCandidates.map((person) => {
+                  const hasExisting = dmThreads.some(
+                    (dm) => dm.id === makeDmGroupId(userId, person.id)
+                  );
+                  return (
+                    <button
+                      key={person.id}
+                      type="button"
+                      onClick={() => startDirectMessage(person)}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 10,
+                        padding: "9px 11px",
+                        borderRadius: 10,
+                        border: "1px solid var(--d-border)",
+                        background: "var(--d-bg-elev)",
+                        cursor: "pointer",
+                        textAlign: "left",
+                        width: "100%",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+                        <span className="swld-avatar sm" style={{ width: 34, height: 34, fontSize: 11, overflow: "hidden" }}>
+                          {person.photo ? (
+                            <img src={person.photo} alt={person.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                          ) : (
+                            getInitials(person.name)
+                          )}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: 13, color: "var(--d-heading)" }}>
+                            {person.name}
+                          </div>
+                          <div style={{ fontSize: 11, color: "var(--d-subtle)" }}>
+                            {person.role}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="swld-badge swld-badge-neutral" style={{ fontSize: 10.5 }}>
+                        {hasExisting ? "Open Chat" : "Message"}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>

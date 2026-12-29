@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import {
   canSendInGroup,
   getMemberNamesFromIds,
+  isDmGroup,
   isGroupAdmin,
   isGroupMember,
+  isHrOrAdminUser,
+  makeDmGroupId,
   normalizeGroup,
 } from "@/lib/chat-utils";
 import {
@@ -95,6 +98,12 @@ function mergeGroupsSecurely(existingGroups, incomingGroups, session, state) {
       continue;
     }
 
+    // Direct Messages (1-on-1) stay strictly locked to their 2 participants
+    if (isDmGroup(prev)) {
+      nextGroups.push(prev);
+      continue;
+    }
+
     // Only group admins can modify group details/members/admins/settings
     if (!adminNow) {
       nextGroups.push(prev);
@@ -159,10 +168,47 @@ function mergeGroupsSecurely(existingGroups, incomingGroups, session, state) {
     );
   }
 
-  // Handle brand-new groups created by this user
+  // Handle brand-new groups & private DMs created by this user
   const addedGroups = [];
+  const canStartDm = isHrOrAdminUser(session, state);
   for (const inc of incomingList) {
     if (!inc || !inc.id || existingMap.has(inc.id)) continue;
+
+    if (isDmGroup(inc)) {
+      // STRICT RULE: Only Super Admin or HR can initiate 1-on-1 Direct Messages
+      if (!canStartDm) continue;
+      const otherIds = Array.isArray(inc.memberIds)
+        ? Array.from(new Set(inc.memberIds.filter((id) => id && id !== userId)))
+        : [];
+      if (otherIds.length !== 1) continue;
+      const otherId = otherIds[0];
+      const canonicalDmId = makeDmGroupId(userId, otherId);
+      if (existingMap.has(canonicalDmId) || addedGroups.some((g) => g.id === canonicalDmId)) {
+        continue;
+      }
+      const dmMemberIds = [userId, otherId];
+      addedGroups.push(
+        normalizeGroup(
+          {
+            id: canonicalDmId,
+            type: "dm",
+            name: inc.name || "Direct Message",
+            description: "Private 1-on-1 conversation",
+            createdBy: userId,
+            createdByName: session.name || "Admin",
+            memberIds: dmMemberIds,
+            adminIds: [userId],
+            members: getMemberNamesFromIds(dmMemberIds, state),
+            avatar: "",
+            onlyAdminsCanMessage: false,
+            createdAt: inc.createdAt || new Date().toISOString(),
+          },
+          state
+        )
+      );
+      continue;
+    }
+
     const memberIds = Array.isArray(inc.memberIds)
       ? Array.from(new Set([userId, ...inc.memberIds.filter(Boolean)]))
       : [userId];
@@ -174,6 +220,7 @@ function mergeGroupsSecurely(existingGroups, incomingGroups, session, state) {
       normalizeGroup(
         {
           ...inc,
+          type: "group",
           createdBy: userId,
           createdByName: session.name || "Admin",
           memberIds,

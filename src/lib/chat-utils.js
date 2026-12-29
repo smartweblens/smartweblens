@@ -148,6 +148,7 @@ export const normalizeGroup = (group = {}, state = {}) => {
 
   return {
     ...group,
+    type: group.type === "dm" ? "dm" : "group",
     createdBy,
     createdByName: group.createdByName || dir.get(createdBy) || "Super Admin",
     memberIds,
@@ -156,6 +157,36 @@ export const normalizeGroup = (group = {}, state = {}) => {
     avatar: group.avatar || "",
     onlyAdminsCanMessage: Boolean(group.onlyAdminsCanMessage),
   };
+};
+
+export const isDmGroup = (group) => group?.type === "dm" || String(group?.id || "").startsWith("dm_");
+
+export const isHrOrAdminUser = (session, state = {}) => {
+  if (!session) return false;
+  if (session.userType === "admin") return true;
+  if (session.userType !== "employee") return false;
+  const emp = (state.employees || []).find((e) => e.id === session.id);
+  const roleStr = `${emp?.designation || ""} ${emp?.department || ""} ${session.role || ""}`.toLowerCase();
+  return /\bhr\b|human\s*resource/.test(roleStr);
+};
+
+export const makeDmGroupId = (idA, idB) => {
+  const pair = [String(idA || ""), String(idB || "")].sort();
+  return `dm_${pair[0]}__${pair[1]}`;
+};
+
+export const getDmOtherPerson = (group, currentUserId, state = {}) => {
+  const norm = normalizeGroup(group, state);
+  const otherId = norm.memberIds.find((id) => id !== currentUserId) || norm.memberIds[0];
+  const people = getDirectoryPeople(state);
+  return (
+    people.find((p) => p.id === otherId) || {
+      id: otherId || "member",
+      name: group?.name || "Team Member",
+      role: "Member",
+      photo: "",
+    }
+  );
 };
 
 export const isGroupMember = (group, userId, state = {}) => {
