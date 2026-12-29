@@ -21,6 +21,25 @@ import {
   isNoticeVisibleToUser,
   isUrgentNotice,
 } from "@/lib/notice-utils";
+import {
+  isReminderDoneForUser,
+  isReminderVisibleToUser,
+} from "@/lib/reminder-utils";
+import { mergeBlogPosts } from "@/lib/blog-utils";
+
+const toLocalDateKey = (value) => {
+  if (!value) return "";
+  const str = String(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  const d = new Date(str);
+  if (Number.isNaN(d.getTime())) return "";
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export default function OverviewTab({ db, session, onNavigate }) {
   const isSuperAdmin = session?.userType === "admin";
@@ -30,14 +49,18 @@ export default function OverviewTab({ db, session, onNavigate }) {
   const totalStaff = (db.employees?.length || 0) + (db.interns?.length || 0);
   const myAttendanceStatus = todayMap[session?.id]?.status || "Unmarked";
   const newLeads = (db.leads || []).filter((l) => l.status === "New").length;
-  const totalBlogs = blogPosts.length + (db.blogs?.length || 0);
+  const totalBlogs = mergeBlogPosts(db.blogs || [], blogPosts, { onlyPublished: false }).length;
   const openTasks = (db.tasks || []).filter((t) => t.status !== "Done").length;
   const doneTasks = (db.tasks || []).filter((t) => t.status === "Done").length;
   const taskPct =
     (db.tasks?.length || 0) > 0
       ? Math.round((doneTasks / db.tasks.length) * 100)
       : 0;
-  const pendingReminders = (db.reminders || []).filter((r) => !r.done).length;
+  const pendingReminders = (db.reminders || []).filter(
+    (r) =>
+      isReminderVisibleToUser(r, session, db) &&
+      !isReminderDoneForUser(r, session?.id)
+  ).length;
 
   const kpis = [
     {
@@ -84,9 +107,96 @@ export default function OverviewTab({ db, session, onNavigate }) {
     },
   ];
 
-  // Weekly activity bar distribution
-  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const bars = [48, 65, 58, 86, 74, 92, 62];
+  // Real rolling 7-day workspace productivity calculated live from Supabase records
+  const weeklyProductivity = (() => {
+    const baseParts = today.split("-").map(Number);
+    const baseDate = new Date(baseParts[0], baseParts[1] - 1, baseParts[2], 12, 0, 0);
+
+    const daysList = [];
+    for (let offset = 6; offset >= 0; offset--) {
+      const d = new Date(baseDate);
+      d.setDate(baseDate.getDate() - offset);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const dayNum = String(d.getDate()).padStart(2, "0");
+      const key = `${y}-${m}-${dayNum}`;
+      daysList.push({
+        key,
+        label: WEEKDAY_SHORT[d.getDay()],
+        dateShort: `${dayNum} ${d.toLocaleString("en-US", { month: "short" })}`,
+        isToday: offset === 0,
+        activity: 0,
+        messages: 0,
+        leads: 0,
+        notices: 0,
+        blogs: 0,
+        docs: 0,
+        finance: 0,
+        tasksDone: 0,
+        present: 0,
+        score: 0,
+        totalActions: 0,
+      });
+    }
+
+    const byKey = new Map(daysList.map((d) => [d.key, d]));
+
+    const addCount = (dateValue, field, weight = 1) => {
+      const k = toLocalDateKey(dateValue);
+      const bucket = byKey.get(k);
+      if (!bucket) return;
+      bucket[field] += 1;
+      bucket.totalActions += 1;
+      bucket.score += weight;
+    };
+
+    for (const act of db.activity || []) addCount(act?.createdAt, "activity", 1);
+    for (const msg of db.messages || []) {
+      if (!msg?.deletedForEveryone) addCount(msg?.createdAt, "messages", 1);
+    }
+    for (const lead of db.leads || []) addCount(lead?.createdAt, "leads", 2);
+    for (const not of db.notices || []) addCount(not?.createdAt, "notices", 1);
+    for (const blog of db.blogs || []) addCount(blog?.updatedAt || blog?.createdAt, "blogs", 2);
+    for (const doc of db.documents || []) addCount(doc?.issueDate || doc?.createdAt, "docs", 2);
+    for (const inv of db.invoices || []) addCount(inv?.issueDate || inv?.createdAt, "finance", 2);
+    for (const qt of db.quotations || []) addCount(qt?.issueDate || qt?.createdAt, "finance", 2);
+    for (const t of db.tasks || []) {
+      if (t?.status === "Done") {
+        addCount(t?.completedAt || t?.updatedAt || t?.dueDate || t?.createdAt, "tasksDone", 3);
+      }
+    }
+
+    for (const [dateKey, dayMap] of Object.entries(db.attendance || {})) {
+      const bucket = byKey.get(dateKey);
+      if (!bucket || !dayMap || typeof dayMap !== "object") continue;
+      const presentToday = Object.values(dayMap).filter(
+        (v) => v && (v.status === "Present" || v.status === "Half Day" || v.status === "Late")
+      ).length;
+      if (presentToday > 0) {
+        bucket.present += presentToday;
+        bucket.totalActions += presentToday;
+        bucket.score += presentToday * 2;
+      }
+    }
+
+    const maxScore = Math.max(0, ...daysList.map((d) => d.score));
+    const bars = daysList.map((d) => ({
+      ...d,
+      pct: maxScore > 0 ? Math.round((d.score / maxScore) * 100) : 0,
+    }));
+
+    const totals = bars.reduce(
+      (acc, d) => ({
+        actions: acc.actions + d.totalActions,
+        messages: acc.messages + d.messages,
+        leads: acc.leads + d.leads,
+        docs: acc.docs + d.docs + d.finance,
+      }),
+      { actions: 0, messages: 0, leads: 0, docs: 0 }
+    );
+
+    return { bars, totals, maxScore };
+  })();
 
   const quickActions = [
     { label: "New Blog Post", tab: "blogs", icon: FileText },
@@ -176,22 +286,86 @@ export default function OverviewTab({ db, session, onNavigate }) {
           <div className="swld-card-head">
             <div>
               <div className="swld-card-title">Weekly Workspace Productivity</div>
-              <div className="swld-card-sub">Task completion & team engagement trend</div>
+              <div className="swld-card-sub">
+                Live activity from last 7 days ({weeklyProductivity.totals.actions} total actions)
+              </div>
             </div>
             <span className="swld-badge swld-badge-success">{taskPct}% Tasks Done</span>
           </div>
           <div className="swld-chart-bars">
-            {days.map((day, idx) => (
-              <div key={day} className="swld-bar-col">
-                <div style={{ fontSize: 10.5, color: "var(--d-subtle)", fontWeight: 700 }}>
-                  {bars[idx]}%
+            {weeklyProductivity.bars.map((day) => {
+              const tip = [
+                `${day.label}, ${day.dateShort}`,
+                `${day.totalActions} total actions`,
+                day.messages ? `${day.messages} msgs` : "",
+                day.present ? `${day.present} present` : "",
+                day.tasksDone ? `${day.tasksDone} tasks done` : "",
+                day.leads ? `${day.leads} leads` : "",
+                day.docs + day.finance ? `${day.docs + day.finance} docs/finance` : "",
+                day.activity ? `${day.activity} logs` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <div key={day.key} className="swld-bar-col" title={tip}>
+                  <div
+                    style={{
+                      fontSize: 10.5,
+                      color: day.isToday ? "var(--d-teal-text)" : "var(--d-subtle)",
+                      fontWeight: 700,
+                    }}
+                  >
+                    {day.totalActions > 0 ? `${day.pct}%` : "0%"}
+                  </div>
+                  <div
+                    className="swld-bar"
+                    style={{
+                      height: `${day.pct > 0 ? Math.max(8, day.pct) : 2}%`,
+                      opacity: day.totalActions > 0 ? (day.isToday ? 1 : 0.85) : 0.25,
+                    }}
+                  />
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      color: day.isToday ? "var(--d-heading)" : "var(--d-muted)",
+                      fontWeight: day.isToday ? 800 : 600,
+                    }}
+                  >
+                    {day.label}
+                  </div>
+                  <div style={{ fontSize: 9.5, color: "var(--d-subtle)", marginTop: -2 }}>
+                    {day.dateShort.split(" ")[0]}
+                  </div>
                 </div>
-                <div className="swld-bar" style={{ height: `${bars[idx]}%` }} />
-                <div style={{ fontSize: 11.5, color: "var(--d-muted)", fontWeight: 600 }}>
-                  {day}
-                </div>
-              </div>
-            ))}
+              );
+            })}
+          </div>
+          <div
+            style={{
+              marginTop: 12,
+              paddingTop: 10,
+              borderTop: "1px solid var(--d-border)",
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 14,
+              fontSize: 11.5,
+              color: "var(--d-muted)",
+            }}
+          >
+            <span>
+              <strong style={{ color: "var(--d-heading)" }}>{weeklyProductivity.totals.messages}</strong> chat msgs
+            </span>
+            <span>
+              <strong style={{ color: "var(--d-heading)" }}>{weeklyProductivity.totals.leads}</strong> leads
+            </span>
+            <span>
+              <strong style={{ color: "var(--d-heading)" }}>{weeklyProductivity.totals.docs}</strong> docs/invoices
+            </span>
+            {weeklyProductivity.maxScore === 0 && (
+              <span style={{ color: "var(--d-subtle)" }}>
+                No activity recorded in the last 7 days yet.
+              </span>
+            )}
           </div>
         </div>
 
