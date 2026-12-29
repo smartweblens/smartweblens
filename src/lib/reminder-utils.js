@@ -191,11 +191,32 @@ export const setReminderSoundEnabled = (enabled) => {
   }
 };
 
-// ── Web Audio API Repeating Phone-Alarm Synthesizer (instant stop support) ──
+// ── Custom Reminder Alarm MP3 (/reminder-alarm.mp3) with instant stop & Web Audio fallback ──
+export const REMINDER_ALARM_AUDIO_URL = "/reminder-alarm.mp3";
+
+let alarmAudioEl = null;
+let alarmAudioUnlocked = false;
 let alarmAudioCtx = null;
 let alarmLoopTimer = null;
 let alarmLoopKey = "";
 let activeOscillators = new Set();
+
+const getPriorityVolume = (priority = "Medium") => {
+  const p = String(priority || "Medium").toLowerCase();
+  if (p === "high") return 1.0;
+  if (p === "medium") return 0.72;
+  return 0.42;
+};
+
+const getAlarmAudioElement = () => {
+  if (typeof window === "undefined" || typeof Audio === "undefined") return null;
+  if (!alarmAudioEl) {
+    alarmAudioEl = new Audio(REMINDER_ALARM_AUDIO_URL);
+    alarmAudioEl.preload = "auto";
+    alarmAudioEl.loop = true;
+  }
+  return alarmAudioEl;
+};
 
 const getAlarmAudioCtx = () => {
   if (typeof window === "undefined") return null;
@@ -209,6 +230,26 @@ const getAlarmAudioCtx = () => {
 
 export const unlockReminderAudio = () => {
   try {
+    const el = getAlarmAudioElement();
+    if (el && !alarmAudioUnlocked) {
+      alarmAudioUnlocked = true;
+      const prevMuted = el.muted;
+      el.muted = true;
+      const p = el.play();
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          el.pause();
+          el.currentTime = 0;
+          el.muted = prevMuted;
+        }).catch(() => {
+          el.muted = prevMuted;
+        });
+      } else {
+        el.pause();
+        el.currentTime = 0;
+        el.muted = prevMuted;
+      }
+    }
     const ctx = getAlarmAudioCtx();
     if (ctx && ctx.state === "suspended") {
       ctx.resume().catch(() => {});
@@ -239,34 +280,23 @@ const playTone = (ctx, freq, startOffset, duration, volume, type = "sine") => {
   osc.stop(start + duration + 0.03);
 };
 
-export const playReminderAlarm = ({ priority = "Medium", force = false } = {}) => {
-  if (typeof window === "undefined") return false;
-  if (!force && !isReminderSoundEnabled()) return false;
+const playSynthFallback = (priority = "Medium") => {
   try {
     const ctx = getAlarmAudioCtx();
     if (!ctx) return false;
     if (ctx.state === "suspended") {
       ctx.resume().catch(() => {});
     }
-
     const p = String(priority || "Medium").toLowerCase();
     if (p === "high") {
-      // Classic urgent double ring-ring phone alarm pattern
       playTone(ctx, 1046.5, 0.0, 0.11, 0.28, "triangle");
       playTone(ctx, 1396.91, 0.11, 0.11, 0.3, "triangle");
       playTone(ctx, 1046.5, 0.23, 0.11, 0.28, "triangle");
       playTone(ctx, 1396.91, 0.34, 0.13, 0.3, "triangle");
-      playTone(ctx, 1046.5, 0.62, 0.11, 0.28, "triangle");
-      playTone(ctx, 1396.91, 0.73, 0.11, 0.3, "triangle");
-      playTone(ctx, 1046.5, 0.85, 0.11, 0.28, "triangle");
-      playTone(ctx, 1567.98, 0.96, 0.16, 0.3, "triangle");
     } else if (p === "medium") {
-      // Clear repeating reminder chime melody
       playTone(ctx, 659.25, 0.0, 0.16, 0.22, "triangle");
       playTone(ctx, 880, 0.15, 0.2, 0.24, "sine");
-      playTone(ctx, 1046.5, 0.32, 0.24, 0.22, "sine");
     } else {
-      // Soft calm repeating ding-ding (low priority)
       playTone(ctx, 523.25, 0.0, 0.26, 0.14, "sine");
       playTone(ctx, 659.25, 0.22, 0.32, 0.15, "sine");
     }
@@ -276,12 +306,44 @@ export const playReminderAlarm = ({ priority = "Medium", force = false } = {}) =
   }
 };
 
+export const playReminderAlarm = ({ priority = "Medium", force = false } = {}) => {
+  if (typeof window === "undefined") return false;
+  if (!force && !isReminderSoundEnabled()) return false;
+  try {
+    const el = getAlarmAudioElement();
+    if (el) {
+      el.loop = false;
+      el.muted = false;
+      el.volume = getPriorityVolume(priority);
+      el.currentTime = 0;
+      const p = el.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => {
+          playSynthFallback(priority);
+        });
+      }
+      return true;
+    }
+    return playSynthFallback(priority);
+  } catch {
+    return playSynthFallback(priority);
+  }
+};
+
 export const stopAlarmLoop = () => {
   if (alarmLoopTimer) {
     clearInterval(alarmLoopTimer);
     alarmLoopTimer = null;
   }
   alarmLoopKey = "";
+  if (alarmAudioEl) {
+    try {
+      alarmAudioEl.pause();
+      alarmAudioEl.currentTime = 0;
+    } catch {
+      // Ignore audio pause errors
+    }
+  }
   activeOscillators.forEach((osc) => {
     try {
       osc.stop();
@@ -293,6 +355,19 @@ export const stopAlarmLoop = () => {
   activeOscillators.clear();
 };
 
+const startSynthFallbackLoop = (priority, force) => {
+  if (alarmLoopTimer) return;
+  playSynthFallback(priority);
+  const repeatMs = getAlarmRepeatMs(priority);
+  alarmLoopTimer = setInterval(() => {
+    if (!force && !isReminderSoundEnabled()) {
+      stopAlarmLoop();
+      return;
+    }
+    playSynthFallback(priority);
+  }, repeatMs);
+};
+
 export const startAlarmLoop = ({ key = "default", priority = "Medium", force = false } = {}) => {
   if (typeof window === "undefined") return false;
   if (!force && !isReminderSoundEnabled()) {
@@ -300,19 +375,38 @@ export const startAlarmLoop = ({ key = "default", priority = "Medium", force = f
     return false;
   }
   const loopId = `${key}::${priority}::${force ? "force" : "auto"}`;
-  if (alarmLoopTimer && alarmLoopKey === loopId) return true;
+  if (alarmLoopKey === loopId) {
+    // Already actively ringing for this alarm
+    if (alarmAudioEl && !alarmAudioEl.paused) return true;
+    if (alarmLoopTimer) return true;
+  }
 
   stopAlarmLoop();
   alarmLoopKey = loopId;
-  playReminderAlarm({ priority, force });
 
-  const repeatMs = getAlarmRepeatMs(priority);
-  alarmLoopTimer = setInterval(() => {
-    if (!force && !isReminderSoundEnabled()) {
-      stopAlarmLoop();
-      return;
+  const el = getAlarmAudioElement();
+  if (el) {
+    try {
+      el.loop = true;
+      el.muted = false;
+      el.volume = getPriorityVolume(priority);
+      el.currentTime = 0;
+      const playPromise = el.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {
+          // Only fall back if this alarm loop is still the active one
+          if (alarmLoopKey === loopId) {
+            startSynthFallbackLoop(priority, force);
+          }
+        });
+      }
+      return true;
+    } catch {
+      startSynthFallbackLoop(priority, force);
+      return true;
     }
-    playReminderAlarm({ priority, force });
-  }, repeatMs);
+  }
+
+  startSynthFallbackLoop(priority, force);
   return true;
 };
