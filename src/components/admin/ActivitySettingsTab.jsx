@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Download, Upload, RotateCcw, Save, Trash2, ShieldAlert, PenTool } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Download, Upload, RotateCcw, Save, Trash2, ShieldAlert, PenTool, KeyRound, Mail, CheckCircle2 } from "lucide-react";
 import {
   DEFAULT_ADMIN_STATE,
   compressImageToDataUrl,
@@ -87,13 +87,125 @@ export function ActivityTab({ db, session, notify }) {
 export function SettingsTab({ db, session, notify }) {
   const [form, setForm] = useState(db.settings || DEFAULT_ADMIN_STATE.settings);
 
+  // Super Admin Email OTP state
+  const [newAdminEmail, setNewAdminEmail] = useState(db.settings?.adminEmail || "");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpMaskedEmail, setOtpMaskedEmail] = useState("");
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpError, setOtpError] = useState("");
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const t = setTimeout(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [otpCooldown]);
+
   const saveSettings = (e) => {
     e.preventDefault();
+    const safeBranding = { ...form };
+    delete safeBranding.adminPassword;
+    delete safeBranding.adminEmail;
     updateAdminDB(
-      (prev) => ({ ...prev, settings: { ...prev.settings, ...form } }),
-      { actor: session?.name, type: "System", message: "Updated company branding & admin settings." }
+      (prev) => ({ ...prev, settings: { ...prev.settings, ...safeBranding } }),
+      { actor: session?.name, type: "System", message: "Updated company branding & signature settings." }
     );
     notify("Settings saved! Certificates, offer letters & ID cards updated.");
+  };
+
+  const handleRequestOtp = async () => {
+    setOtpError("");
+    const emailTrim = newAdminEmail.trim().toLowerCase();
+    const emailChanged =
+      emailTrim && emailTrim !== String(db.settings?.adminEmail || "").toLowerCase();
+
+    if (!newPassword && !emailChanged) {
+      setOtpError("Enter a new password (or modify the login email) first.");
+      return;
+    }
+    if (newPassword && newPassword.length < 8) {
+      setOtpError("New password must be at least 8 characters long.");
+      return;
+    }
+    if (newPassword && newPassword !== confirmPassword) {
+      setOtpError("New password and confirm password do not match.");
+      return;
+    }
+    if (emailTrim && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
+      setOtpError("Please enter a valid login email address.");
+      return;
+    }
+
+    setOtpBusy(true);
+    try {
+      const res = await fetch("/api/admin/password-otp/request", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        setOtpError(data?.error || "Failed to send OTP email.");
+        return;
+      }
+      setOtpMaskedEmail(data.maskedEmail || "your admin email");
+      setOtpCooldown(data.cooldownSeconds || 60);
+      setOtpStep(true);
+      setOtpCode("");
+      notify(`OTP sent to ${data.maskedEmail || "your admin email"}`);
+    } catch {
+      setOtpError("Network error while sending OTP.");
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    setOtpError("");
+    const cleanOtp = otpCode.replace(/\D/g, "").trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setOtpError("Please enter the 6-digit OTP code.");
+      return;
+    }
+
+    const emailTrim = newAdminEmail.trim().toLowerCase();
+    const emailChanged =
+      emailTrim && emailTrim !== String(db.settings?.adminEmail || "").toLowerCase();
+
+    setOtpBusy(true);
+    try {
+      const res = await fetch("/api/admin/password-otp/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          otp: cleanOtp,
+          newPassword: newPassword || "",
+          newAdminEmail: emailChanged ? emailTrim : "",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        setOtpError(data?.error || "OTP verification failed.");
+        return;
+      }
+      setOtpStep(false);
+      setOtpCode("");
+      setNewPassword("");
+      setConfirmPassword("");
+      if (data.adminEmail) {
+        setNewAdminEmail(data.adminEmail);
+        setForm((prev) => ({ ...prev, adminEmail: data.adminEmail }));
+      }
+      notify("Super Admin credentials updated securely via Email OTP!");
+    } catch {
+      setOtpError("Network error while verifying OTP.");
+    } finally {
+      setOtpBusy(false);
+    }
   };
 
   const exportBackup = () => {
@@ -242,24 +354,6 @@ export function SettingsTab({ db, session, notify }) {
                 </div>
               </div>
             </div>
-            {session?.userType === "admin" && (
-              <>
-                <div className="swld-field">
-                  <label className="swld-label">Super Admin Login Email</label>
-                  <input className="swld-input" value={form.adminEmail} onChange={(e) => setForm({ ...form, adminEmail: e.target.value })} />
-                </div>
-                <div className="swld-field">
-                  <label className="swld-label">New Super Admin Password (optional)</label>
-                  <input
-                    className="swld-input"
-                    type="password"
-                    placeholder="Leave blank to keep current"
-                    value={form.adminPassword || ""}
-                    onChange={(e) => setForm({ ...form, adminPassword: e.target.value })}
-                  />
-                </div>
-              </>
-            )}
           </div>
           <div style={{ marginTop: 18 }}>
             <button type="submit" className="swld-btn swld-btn-primary">
@@ -270,6 +364,155 @@ export function SettingsTab({ db, session, notify }) {
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        {session?.userType === "admin" && (
+          <div className="swld-card">
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+              <KeyRound size={17} style={{ color: "var(--d-heading)" }} />
+              <div className="swld-card-title">Super Admin Security (Email OTP)</div>
+            </div>
+            <p style={{ fontSize: 12.5, color: "var(--d-muted)", marginBottom: 14, lineHeight: 1.55 }}>
+              Changing the Super Admin password or login email requires a <strong>6-digit OTP</strong> sent to your registered admin email.
+            </p>
+
+            {!otpStep ? (
+              <div style={{ display: "grid", gap: 12 }}>
+                <div className="swld-field">
+                  <label className="swld-label">Super Admin Login Email</label>
+                  <input
+                    className="swld-input"
+                    type="email"
+                    value={newAdminEmail}
+                    onChange={(e) => {
+                      setNewAdminEmail(e.target.value);
+                      if (otpError) setOtpError("");
+                    }}
+                  />
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">New Password (min 8 characters)</label>
+                  <input
+                    className="swld-input"
+                    type="password"
+                    placeholder="Enter new password"
+                    value={newPassword}
+                    onChange={(e) => {
+                      setNewPassword(e.target.value);
+                      if (otpError) setOtpError("");
+                    }}
+                  />
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Confirm New Password</label>
+                  <input
+                    className="swld-input"
+                    type="password"
+                    placeholder="Re-enter new password"
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (otpError) setOtpError("");
+                    }}
+                  />
+                </div>
+
+                {otpError && (
+                  <div style={{ fontSize: 12.5, color: "var(--d-danger)", fontWeight: 600 }}>
+                    {otpError}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={otpBusy}
+                  className="swld-btn swld-btn-primary"
+                  style={{ width: "100%", justifyContent: "center" }}
+                  onClick={handleRequestOtp}
+                >
+                  <Mail size={14} /> {otpBusy ? "Sending OTP..." : "Send OTP to Admin Email"}
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleVerifyOtp} style={{ display: "grid", gap: 12 }}>
+                <div
+                  style={{
+                    padding: "10px 12px",
+                    borderRadius: 10,
+                    background: "var(--d-soft)",
+                    border: "1px solid var(--d-border)",
+                    fontSize: 12.5,
+                    color: "var(--d-text)",
+                    lineHeight: 1.5,
+                  }}
+                >
+                  <CheckCircle2 size={14} style={{ display: "inline", marginRight: 6, color: "var(--d-success)" }} />
+                  We sent a 6-digit code to <strong>{otpMaskedEmail}</strong>. Valid for 10 minutes.
+                </div>
+
+                <div className="swld-field">
+                  <label className="swld-label">Enter 6-Digit OTP *</label>
+                  <input
+                    className="swld-input"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="123456"
+                    value={otpCode}
+                    onChange={(e) => {
+                      setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                      if (otpError) setOtpError("");
+                    }}
+                    style={{
+                      fontFamily: "ui-monospace, monospace",
+                      fontSize: 18,
+                      fontWeight: 700,
+                      letterSpacing: "0.24em",
+                      textAlign: "center",
+                    }}
+                    autoFocus
+                    required
+                  />
+                </div>
+
+                {otpError && (
+                  <div style={{ fontSize: 12.5, color: "var(--d-danger)", fontWeight: 600 }}>
+                    {otpError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={otpBusy}
+                  className="swld-btn swld-btn-primary"
+                  style={{ width: "100%", justifyContent: "center" }}
+                >
+                  <KeyRound size={14} /> {otpBusy ? "Verifying..." : "Verify OTP & Update Password"}
+                </button>
+
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                  <button
+                    type="button"
+                    disabled={otpBusy || otpCooldown > 0}
+                    className="swld-btn swld-btn-ghost swld-btn-sm"
+                    onClick={handleRequestOtp}
+                  >
+                    {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : "Resend OTP"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={otpBusy}
+                    className="swld-btn swld-btn-ghost swld-btn-sm"
+                    onClick={() => {
+                      setOtpStep(false);
+                      setOtpCode("");
+                      setOtpError("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
         <div className="swld-card">
           <div className="swld-card-title" style={{ marginBottom: 6 }}>Backup & Data Export</div>
           <p style={{ fontSize: 12.5, color: "var(--d-muted)", marginBottom: 14 }}>

@@ -534,3 +534,74 @@ export async function sendDocumentEmail({
 
   return { ok: true, messageId: info?.messageId || "", filename: finalFilename };
 }
+
+export async function sendAdminOtpEmail({
+  to,
+  recipientName = "Super Admin",
+  otp,
+  expiresMinutes = 10,
+  action = "Super Admin Password Change",
+}) {
+  if (!isEmailConfigured()) {
+    throw new Error("SMTP_NOT_CONFIGURED");
+  }
+
+  const fromEmail = cleanEnv(process.env.SMTP_USER);
+  const from = resolveFromAddress(process.env.SMTP_FROM, fromEmail);
+  const subject = `${otp} is your SmartWebLens verification code`;
+  const spacedOtp = String(otp || "").split("").join(" ");
+
+  const bodyHtml = `
+    <p style="margin:0 0 12px; font-size:14.5px; color:#334155; line-height:1.65;">
+      Hello ${escapeHtml(recipientName || "Super Admin")},
+    </p>
+    <p style="margin:0 0 18px; font-size:14.5px; color:#334155; line-height:1.65;">
+      We received a request for <strong>${escapeHtml(action)}</strong> on your SmartWebLens Admin Console. Use the one-time verification code below to confirm this change:
+    </p>
+    <div style="margin:0 0 20px; padding:20px 18px; border-radius:12px; background:#f8fafc; border:1px solid #cbd5e1; text-align:center;">
+      <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.12em; color:#64748b; margin-bottom:8px;">
+        One-Time Verification Code (OTP)
+      </div>
+      <div style="font-family: 'Courier New', Courier, monospace; font-size:32px; font-weight:800; letter-spacing:0.18em; color:#0f172a;">
+        ${escapeHtml(spacedOtp)}
+      </div>
+      <div style="font-size:12px; color:#64748b; margin-top:8px;">
+        Expires in <strong>${escapeHtml(String(expiresMinutes))} minutes</strong> &middot; Single use only
+      </div>
+    </div>
+    <div style="padding:11px 14px; border-radius:9px; background:#fffbeb; border:1px solid #fde68a; font-size:12.5px; color:#92400e; line-height:1.55;">
+      <strong>Security Warning:</strong> Never share this code with anyone. If you did not request this change, ignore this email and keep your account secure.
+    </div>
+  `;
+
+  const html = wrapEmailLayout({
+    subject,
+    badge: "SECURITY VERIFICATION",
+    heading: "Verify Your Admin Request",
+    bodyHtml,
+  });
+
+  const text = [
+    `Hello ${recipientName || "Super Admin"},`,
+    "",
+    `Your one-time verification code (OTP) for ${action} is: ${otp}`,
+    "",
+    `This code expires in ${expiresMinutes} minutes and can only be used once.`,
+    "If you did not request this change, please ignore this email.",
+    "",
+    "Regards,",
+    "Team SmartWebLens",
+  ].join("\n");
+
+  const transporter = buildTransporter();
+  const info = await transporter.sendMail({
+    from,
+    replyTo: fromEmail,
+    to,
+    subject,
+    text,
+    html,
+  });
+
+  return { ok: true, messageId: info?.messageId || "" };
+}

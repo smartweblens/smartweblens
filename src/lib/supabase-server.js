@@ -201,7 +201,7 @@ export const fetchSupabaseState = async () => {
     );
   }
 
-  const res = await fetch(`${url}/rest/v1/swl_store?select=key,value&key=not.like.chat_file_*`, {
+  const res = await fetch(`${url}/rest/v1/swl_store?select=key,value&key=not.like.chat_file_*&key=neq.admin_pwd_otp`, {
     method: "GET",
     headers: supabaseHeaders(),
     cache: "no-store",
@@ -326,6 +326,59 @@ export const deleteChatFileById = async (fileId) => {
   if (!configured || !fileId) return;
   const safeKey = encodeURIComponent(`chat_file_${fileId}`);
   await fetch(`${url}/rest/v1/swl_store?key=eq.${safeKey}`, {
+    method: "DELETE",
+    headers: supabaseHeaders(),
+    cache: "no-store",
+  }).catch(() => {});
+};
+
+// ── Super Admin Password Change Email OTP Storage (server-only row in swl_store) ──
+const ADMIN_OTP_KEY = "admin_pwd_otp";
+
+export const saveAdminOtp = async (payload) => {
+  const { url, configured } = getSupabaseConfig();
+  if (!configured) throw new Error("SUPABASE_NOT_CONFIGURED");
+  const res = await fetch(`${url}/rest/v1/swl_store?on_conflict=key`, {
+    method: "POST",
+    headers: {
+      ...supabaseHeaders(),
+      Prefer: "resolution=merge-duplicates,return=minimal",
+    },
+    body: JSON.stringify([
+      {
+        key: ADMIN_OTP_KEY,
+        value: payload,
+        updated_at: new Date().toISOString(),
+      },
+    ]),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to store OTP (${res.status}): ${errText}`);
+  }
+};
+
+export const getAdminOtp = async () => {
+  const { url, configured } = getSupabaseConfig();
+  if (!configured) throw new Error("SUPABASE_NOT_CONFIGURED");
+  const res = await fetch(
+    `${url}/rest/v1/swl_store?select=value&key=eq.${ADMIN_OTP_KEY}&limit=1`,
+    {
+      method: "GET",
+      headers: supabaseHeaders(),
+      cache: "no-store",
+    }
+  );
+  if (!res.ok) throw new Error(`Failed to read OTP (${res.status})`);
+  const rows = await res.json();
+  return Array.isArray(rows) && rows[0]?.value ? rows[0].value : null;
+};
+
+export const clearAdminOtp = async () => {
+  const { url, configured } = getSupabaseConfig();
+  if (!configured) return;
+  await fetch(`${url}/rest/v1/swl_store?key=eq.${ADMIN_OTP_KEY}`, {
     method: "DELETE",
     headers: supabaseHeaders(),
     cache: "no-store",

@@ -405,6 +405,15 @@ export async function PUT(request) {
       merged = prepareStatePasswordsForSave({ ...existing, ...incoming }, existing);
       keysToWrite = Object.keys(incoming);
 
+      // Security lock: Super Admin login email & password can ONLY be changed via verified Email OTP API
+      if (merged.settings && existing.settings) {
+        merged.settings = {
+          ...merged.settings,
+          adminEmail: existing.settings.adminEmail,
+          adminPassword: existing.settings.adminPassword,
+        };
+      }
+
       // Preserve hashed employee/intern passwords inside Trash & on restore
       if (incoming.trash !== undefined && Array.isArray(incoming.trash)) {
         const prevTrashMap = new Map((existing.trash || []).map((t) => [t.id, t]));
