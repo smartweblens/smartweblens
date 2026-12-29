@@ -16,6 +16,13 @@ import {
 } from "@/lib/admin-store";
 import { downloadElementAsPdf, generateElementPdfBase64 } from "@/lib/pdf-export";
 import SendDocumentEmailModal from "./SendDocumentEmailModal";
+import {
+  DEFAULT_EMPLOYEE_TASKS,
+  DEFAULT_INTERN_TASKS,
+  OfferLetterDocument,
+  computeSalaryBreakdown,
+  formatINR,
+} from "./OfferLetterSheets";
 
 // Real scannable QR code with embedded SmartWebLens logo (vector SVG for crisp PDF/print)
 function MiniQr({ value, size = 90 }) {
@@ -441,260 +448,12 @@ function DocumentPreviewSheet({ docType, form, settings }) {
   }
 
   if (docType === "offer") {
-    const isIntern = form.roleType === "Intern";
-    const companyUpper = (s.companyName || "SMART WEB LENS").toUpperCase();
-    const taskLines = String(form.offerTasks || DEFAULT_OFFER_TASKS)
-      .split("\n")
-      .map((l) => l.replace(/^[-•*]\s*/, "").trim())
-      .filter(Boolean);
-    const hoursText = form.hoursPerWeek || "30 hours per week";
-    const durationText = form.duration || "3 months";
-    const noticeText = form.noticePeriod || "6-day";
-    const skillText = form.skillArea || form.department || "software development";
-    const refShown = displayRef;
-
     return (
-      <div
-        className="swld-letter-sheet"
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          minHeight: 740,
-          padding: "30px 36px 20px",
-          background: "#ffffff",
-          color: "#1e293b",
-          fontFamily: "var(--font-body), Arial, sans-serif",
-          fontSize: 12.8,
-          lineHeight: 1.68,
-        }}
-      >
-        {/* Top Letterhead */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 16,
-            borderBottom: "2.5px solid #0b3d5c",
-            paddingBottom: 14,
-            marginBottom: 16,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-            <img
-              src="/swl2.PNG?v=3"
-              alt={s.companyName || "Smart Web Lens"}
-              style={{ height: 48, width: "auto", objectFit: "contain", display: "block" }}
-            />
-            <div>
-              <div
-                style={{
-                  fontFamily: "var(--font-head)",
-                  fontSize: 19,
-                  fontWeight: 900,
-                  letterSpacing: "0.03em",
-                  color: "#0b3d5c",
-                  lineHeight: 1.15,
-                }}
-              >
-                {companyUpper}
-              </div>
-              <div
-                style={{
-                  fontSize: 10.5,
-                  fontWeight: 800,
-                  letterSpacing: "0.08em",
-                  color: "#00897b",
-                  marginTop: 2,
-                }}
-              >
-                DIGITAL SOLUTIONS
-              </div>
-              <div style={{ fontSize: 10, color: "#475569", marginTop: 2 }}>
-                Web Development | App Development | SEO
-              </div>
-            </div>
-          </div>
-
-          <div style={{ textAlign: "right", fontSize: 10.5, color: "#334155", lineHeight: 1.55 }}>
-            <div style={{ fontWeight: 800, color: "#0b3d5c", letterSpacing: "0.04em" }}>CONTACT</div>
-            <div>Phone: {s.phone || "+91 7070174487"}</div>
-            <div>Email: {s.email || "info@smartweblens.in"}</div>
-            <div>Website: {s.website || "www.smartweblens.in"}</div>
-          </div>
-        </div>
-
-        {/* Ref & Date Row */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            fontSize: 12,
-            marginBottom: 18,
-            color: "#1e293b",
-          }}
-        >
-          <span>
-            <strong>Ref. No.:</strong>{" "}
-            <span style={{ fontFamily: "ui-monospace, monospace" }}>{refShown}</span>
-          </span>
-          <span>
-            <strong>Date:</strong> <OrdinalDate iso={form.issueDate} />
-          </span>
-        </div>
-
-        {/* Subject */}
-        <div
-          style={{
-            fontSize: 14.5,
-            fontWeight: 800,
-            color: "#075b62",
-            textDecoration: "underline",
-            textUnderlineOffset: "3px",
-            textAlign: "center",
-            marginBottom: 16,
-          }}
-        >
-          Subject: {isIntern ? "Internship Offer Letter" : "Employment Offer Letter"}
-        </div>
-
-        {/* Body Content */}
-        <div style={{ flex: 1 }}>
-          <p style={{ marginBottom: 12 }}>
-            Dear <strong>{form.name || "Candidate Name"}</strong>,
-          </p>
-
-          <p style={{ marginBottom: 12 }}>
-            We are pleased to offer you the position of{" "}
-            <strong>{form.designation || (isIntern ? "Developer Intern" : "Developer")}</strong> at{" "}
-            <strong>{s.companyName || "Smart Web Lens"}</strong> with a start date of{" "}
-            <strong>
-              <OrdinalDate iso={form.joinDate} />
-            </strong>
-            . We believe your skills in {skillText} are an excellent match for our company.
-          </p>
-
-          <p style={{ marginBottom: 12 }}>
-            This position requires you to work for at least <strong>{hoursText}</strong>, either
-            remotely or via in-office visits on certain days that will be pre-communicated to you.
-            You will be required to have a computer system appropriately configured with an
-            internet connection and required software to work.
-          </p>
-
-          <p style={{ marginBottom: 8 }}>
-            The tasks for this {form.designation || "position"} position include, though are not
-            limited to:
-          </p>
-
-          <ul
-            style={{
-              margin: "0 0 14px 20px",
-              padding: 0,
-              listStyleType: "disc",
-              display: "flex",
-              flexDirection: "column",
-              gap: 5,
-            }}
-          >
-            {taskLines.map((line, i) => (
-              <li key={i} style={{ paddingLeft: 2 }}>
-                {line}
-              </li>
-            ))}
-          </ul>
-
-          <p style={{ marginBottom: 12 }}>
-            We look forward to bringing you on board and hope you will use this opportunity to make
-            a positive impact on our business while enhancing your skills. The{" "}
-            {isIntern ? "internship" : "employment"} will be for a total duration of{" "}
-            <strong>{durationText}</strong>. Any changes to the terms of engagement will be at the
-            sole discretion of the Director. If you wish to discontinue the{" "}
-            {isIntern ? "internship" : "employment"}, a <strong>{noticeText} prior notice</strong>{" "}
-            is expected as a matter of professional courtesy.
-          </p>
-
-          <p style={{ marginBottom: 12 }}>
-            Please confirm your acceptance of this offer by signing and returning this letter.
-          </p>
-
-          <p style={{ marginBottom: 22 }}>
-            We are excited to have you join our team! If you have any questions, please feel free to
-            reach out at any time.
-          </p>
-        </div>
-
-        {/* Dual Signature Section */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr",
-            gap: 40,
-            alignItems: "start",
-            marginTop: 18,
-            paddingBottom: 22,
-          }}
-        >
-          {/* Left: Director */}
-          <div>
-            <div style={{ marginBottom: 8 }}>Sincerely,</div>
-            <div style={{ fontWeight: 800, color: "#0b3d5c", fontSize: 13 }}>
-              {s.signatoryName || "Director"}
-            </div>
-            <div style={{ fontSize: 12, color: "#334155" }}>
-              {s.signatoryTitle || "Director"}
-            </div>
-            <div style={{ fontSize: 12, color: "#334155", marginBottom: 10 }}>
-              {s.companyName || "Smart Web Lens"}
-            </div>
-            <div style={{ minHeight: 40, display: "flex", alignItems: "flex-end" }}>
-              {s.signatorySignature && (
-                <img
-                  src={s.signatorySignature}
-                  alt={s.signatoryName || "Director Signature"}
-                  className="swld-sig-img"
-                  style={{ maxHeight: 40 }}
-                />
-              )}
-            </div>
-            <div style={{ borderTop: "1.5px solid #0f172a", width: 170, marginTop: 4 }} />
-          </div>
-
-          {/* Right: Acknowledgement */}
-          <div>
-            <div style={{ fontWeight: 800, color: "#0b3d5c", marginBottom: 18 }}>
-              Acknowledgement by {isIntern ? "Intern" : "Employee"}:
-            </div>
-            <div style={{ fontSize: 12, color: "#334155", marginBottom: 26 }}>
-              <div>Signature:</div>
-              <div style={{ borderBottom: "1px solid #334155", height: 22, width: "100%" }} />
-            </div>
-            <div style={{ fontSize: 12, color: "#334155" }}>
-              <div>Date:</div>
-              <div style={{ borderBottom: "1px solid #334155", height: 22, width: "100%" }} />
-            </div>
-          </div>
-        </div>
-
-        {/* Footer Bar */}
-        <div
-          style={{
-            borderTop: "1px solid #cbd5e1",
-            paddingTop: 10,
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            fontSize: 10.5,
-            color: "#475569",
-          }}
-        >
-          <span>
-            <strong>{companyUpper}</strong> | {s.website || "www.smartweblens.in"} |{" "}
-            {s.email || "info@smartweblens.in"}
-          </span>
-          <span>Page 1 of 1</span>
-        </div>
-      </div>
+      <OfferLetterDocument
+        form={form}
+        settings={s}
+        displayRef={displayRef}
+      />
     );
   }
 
@@ -848,7 +607,7 @@ export function MyDocumentsView({ db, session }) {
       await downloadElementAsPdf(myPreviewRef.current, {
         filename: `SmartWebLens-${kind}-${cleanRef}.pdf`,
         orientation,
-        marginMm: doc.type === "certificate" ? 0 : doc.type === "idcard" ? 8 : 3,
+        marginMm: doc.type === "certificate" || doc.type === "offer" ? 0 : 8,
         captureWidth: doc.type === "certificate" ? 1122 : null,
         captureHeight: doc.type === "certificate" ? 793 : null,
       });
@@ -955,7 +714,13 @@ export function MyDocumentsView({ db, session }) {
                     </td>
                     <td>
                       <span className="swld-badge swld-badge-teal" style={{ textTransform: "capitalize" }}>
-                        {doc.type === "idcard" ? "ID Card" : doc.type === "offer" ? "Offer Letter" : "Certificate"}
+                        {doc.type === "idcard"
+                          ? "ID Card"
+                          : doc.type === "offer"
+                          ? doc.roleType === "Employee"
+                            ? "Employee Offer (3p)"
+                            : "Intern Offer (2p)"
+                          : "Certificate"}
                       </span>
                     </td>
                     <td>{doc.designation}</td>
@@ -1048,10 +813,30 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
     issueDate: initialDate,
     validThru: "Dec 2027",
     workMode: "Onsite · Patna, Bihar",
-    hoursPerWeek: "30 hours per week",
-    noticePeriod: "6-day",
+    hoursPerWeek: initialDoc?.roleType === "Employee"
+      ? "Monday – Saturday, 10:00 AM – 6:30 PM IST (45 hrs/week)"
+      : "30 hours per week",
+    noticePeriod: initialDoc?.roleType === "Employee" ? "30 Days" : "7 days",
+    probationNotice: "15 Days",
+    probationPeriod: "3 Months",
+    employmentType: "Full-Time (Permanent)",
+    reportingManager: "Director / Engineering Lead",
+    annualLeaves: "12 Paid Leaves / year + Declared Public Holidays",
+    offerValidUntil: "",
+    endDate: initialPerson?.endDate || "",
+    candidateAddress: initialPerson?.address || "",
+    stipendType: initialPerson?.stipend && Number(initialPerson.stipend) === 0 ? "Unpaid" : "Paid",
+    ppoEligible: true,
+    monthlySalary: initialPerson?.salary ? String(initialPerson.salary) : "25000",
+    basicSalary: "",
+    hraAmount: "",
+    specialAllowance: "",
+    employerPf: "",
+    monthlyBonus: "",
+    bonusNote: "",
     skillArea: initialPerson?.track || initialPerson?.department || "web & mobile app development",
-    offerTasks: DEFAULT_OFFER_TASKS,
+    offerTasks:
+      initialDoc?.roleType === "Employee" ? DEFAULT_EMPLOYEE_TASKS : DEFAULT_INTERN_TASKS,
     bloodGroup: initialPerson?.bloodGroup || "O+",
     empCode: initialPerson?.internCode || initialPerson?.empCode || "SWL/INT/2026/260",
     summary:
@@ -1071,6 +856,7 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
   const loadPerson = (personId) => {
     const p = allPeople.find((x) => x.id === personId);
     if (!p) return;
+    const isEmp = p._kind === "Employee";
     setForm((prev) => ({
       ...prev,
       recipientId: p.id,
@@ -1082,10 +868,26 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
       designation: p.designation || p.track || "",
       department: p.department || p.track || "",
       college: p.college || "",
+      candidateAddress: p.address || prev.candidateAddress || "",
       empCode: p.empCode || p.internCode || prev.empCode,
       bloodGroup: p.bloodGroup || "O+",
-      compensation: `₹${Number(p.salary || p.stipend || 0).toLocaleString("en-IN")} / month`,
+      compensation: isEmp
+        ? `₹${Number(p.salary || 0).toLocaleString("en-IN")} / month`
+        : Number(p.stipend || 0) > 0
+        ? `₹${Number(p.stipend).toLocaleString("en-IN")} / month`
+        : "Unpaid",
+      monthlySalary: isEmp ? String(p.salary || 0) : prev.monthlySalary,
+      basicSalary: "",
+      hraAmount: "",
+      specialAllowance: "",
+      stipendType: !isEmp && !(Number(p.stipend || 0) > 0) ? "Unpaid" : "Paid",
       joinDate: p.joinDate || p.startDate || todayISO(),
+      endDate: !isEmp ? p.endDate || "" : "",
+      hoursPerWeek: isEmp
+        ? "Monday – Saturday, 10:00 AM – 6:30 PM IST (45 hrs/week)"
+        : "30 hours per week",
+      noticePeriod: isEmp ? "30 Days" : "7 days",
+      offerTasks: isEmp ? DEFAULT_EMPLOYEE_TASKS : DEFAULT_INTERN_TASKS,
       duration:
         p._kind === "Intern" && p.startDate
           ? `${formatDate(p.startDate)} – ${p.endDate ? formatDate(p.endDate) : "Present"}`
@@ -1162,7 +964,7 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
       const savedName = await downloadElementAsPdf(previewRef.current, {
         filename: `SmartWebLens-${kind}-${cleanRef}.pdf`,
         orientation,
-        marginMm: docType === "certificate" ? 0 : docType === "idcard" ? 8 : 3,
+        marginMm: docType === "certificate" || docType === "offer" ? 0 : 8,
         captureWidth: docType === "certificate" ? 1122 : null,
         captureHeight: docType === "certificate" ? 793 : null,
       });
@@ -1207,7 +1009,7 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
       const { base64, filename } = await generateElementPdfBase64(previewRef.current, {
         filename: `SmartWebLens-${kind}-${cleanRef}.pdf`,
         orientation,
-        marginMm: activeType === "certificate" ? 0 : 3,
+        marginMm: activeType === "certificate" || activeType === "offer" ? 0 : 3,
         captureWidth: activeType === "certificate" ? 1122 : null,
         captureHeight: activeType === "certificate" ? 793 : null,
       });
@@ -1434,17 +1236,32 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
 
             {docType === "offer" && (
               <>
-                <div className="swld-field">
-                  <label className="swld-label">Offer Type</label>
+                <div className="swld-field swld-col-span-2">
+                  <label className="swld-label">Offer Letter Format</label>
                   <select
                     className="swld-select"
                     value={form.roleType}
-                    onChange={(e) => setForm({ ...form, roleType: e.target.value })}
+                    onChange={(e) => {
+                      const nextRole = e.target.value;
+                      const isNextEmp = nextRole === "Employee";
+                      setForm((prev) => ({
+                        ...prev,
+                        roleType: nextRole,
+                        hoursPerWeek: isNextEmp
+                          ? "Monday – Saturday, 10:00 AM – 6:30 PM IST (45 hrs/week)"
+                          : "30 hours per week",
+                        noticePeriod: isNextEmp ? "30 Days" : "7 days",
+                        offerTasks: isNextEmp
+                          ? DEFAULT_EMPLOYEE_TASKS
+                          : DEFAULT_INTERN_TASKS,
+                      }));
+                    }}
                   >
-                    <option value="Intern">Internship Offer Letter</option>
-                    <option value="Employee">Employment Offer Letter</option>
+                    <option value="Employee">Employee Offer Letter (3-Page Corporate + CTC &amp; Policies)</option>
+                    <option value="Intern">Internship Offer Letter (2-Page Track, Stipend &amp; Policies)</option>
                   </select>
                 </div>
+
                 <div className="swld-field">
                   <label className="swld-label">Letter Issue Date (updates ref year)</label>
                   <input
@@ -1461,7 +1278,7 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
                   />
                 </div>
                 <div className="swld-field">
-                  <label className="swld-label">Start / Joining Date</label>
+                  <label className="swld-label">Joining / Start Date</label>
                   <input
                     className="swld-input"
                     type="date"
@@ -1470,39 +1287,21 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
                   />
                 </div>
                 <div className="swld-field">
-                  <label className="swld-label">Total Duration</label>
+                  <label className="swld-label">Offer Valid Until</label>
                   <input
                     className="swld-input"
-                    placeholder="e.g. 3 months"
-                    value={form.duration}
-                    onChange={(e) => setForm({ ...form, duration: e.target.value })}
+                    type="date"
+                    value={form.offerValidUntil || ""}
+                    onChange={(e) => setForm({ ...form, offerValidUntil: e.target.value })}
                   />
                 </div>
                 <div className="swld-field">
-                  <label className="swld-label">Hours per Week</label>
+                  <label className="swld-label">Work Location / Mode</label>
                   <input
                     className="swld-input"
-                    placeholder="e.g. 30 hours per week"
-                    value={form.hoursPerWeek}
-                    onChange={(e) => setForm({ ...form, hoursPerWeek: e.target.value })}
-                  />
-                </div>
-                <div className="swld-field">
-                  <label className="swld-label">Prior Notice Period</label>
-                  <input
-                    className="swld-input"
-                    placeholder="e.g. 6-day"
-                    value={form.noticePeriod}
-                    onChange={(e) => setForm({ ...form, noticePeriod: e.target.value })}
-                  />
-                </div>
-                <div className="swld-field">
-                  <label className="swld-label">Skill Area (in intro paragraph)</label>
-                  <input
-                    className="swld-input"
-                    placeholder="e.g. mobile app development and Flutter"
-                    value={form.skillArea}
-                    onChange={(e) => setForm({ ...form, skillArea: e.target.value })}
+                    placeholder="e.g. Onsite · Patna, Bihar"
+                    value={form.workMode || ""}
+                    onChange={(e) => setForm({ ...form, workMode: e.target.value })}
                   />
                 </div>
                 <div className="swld-field">
@@ -1513,11 +1312,299 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
                   />
                 </div>
+                <div className="swld-field">
+                  <label className="swld-label">Recipient Phone</label>
+                  <input
+                    className="swld-input"
+                    value={form.phone || ""}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  />
+                </div>
                 <div className="swld-field swld-col-span-2">
-                  <label className="swld-label">Tasks / Responsibilities (one bullet per line)</label>
+                  <label className="swld-label">Candidate Address (optional)</label>
+                  <input
+                    className="swld-input"
+                    placeholder="e.g. Boring Road, Patna, Bihar - 800001"
+                    value={form.candidateAddress || ""}
+                    onChange={(e) => setForm({ ...form, candidateAddress: e.target.value })}
+                  />
+                </div>
+
+                {form.roleType === "Employee" ? (
+                  <>
+                    <div className="swld-field">
+                      <label className="swld-label">Employment Type</label>
+                      <select
+                        className="swld-select"
+                        value={form.employmentType || "Full-Time (Permanent)"}
+                        onChange={(e) => setForm({ ...form, employmentType: e.target.value })}
+                      >
+                        <option>Full-Time (Permanent)</option>
+                        <option>Fixed-Term Contract</option>
+                        <option>Part-Time</option>
+                      </select>
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Reporting Manager</label>
+                      <input
+                        className="swld-input"
+                        placeholder="e.g. Director / Engineering Lead"
+                        value={form.reportingManager || ""}
+                        onChange={(e) => setForm({ ...form, reportingManager: e.target.value })}
+                      />
+                    </div>
+                    <div className="swld-field swld-col-span-2" style={{ background: "var(--d-soft)", border: "1px solid var(--d-border)", borderRadius: 10, padding: 12 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                        <strong style={{ fontSize: 12.5, color: "var(--d-heading)" }}>
+                          Salary &amp; CTC Structure (Annexure A — Auto-Calculated)
+                        </strong>
+                        <span style={{ fontSize: 12, fontWeight: 800, color: "var(--d-teal-text)" }}>
+                          Annual CTC: {formatINR(computeSalaryBreakdown(form).totalAnnualCtc)}
+                        </span>
+                      </div>
+                      <div className="swld-form-grid">
+                        <div className="swld-field">
+                          <label className="swld-label">Monthly Gross Salary (INR)</label>
+                          <input
+                            className="swld-input"
+                            type="number"
+                            min="0"
+                            placeholder="e.g. 25000"
+                            value={form.monthlySalary || ""}
+                            onChange={(e) =>
+                              setForm({
+                                ...form,
+                                monthlySalary: e.target.value,
+                                basicSalary: "",
+                                hraAmount: "",
+                                specialAllowance: "",
+                                compensation: `₹${Number(e.target.value || 0).toLocaleString("en-IN")} / month`,
+                              })
+                            }
+                          />
+                        </div>
+                        <div className="swld-field">
+                          <label className="swld-label">Basic Salary (default 50%)</label>
+                          <input
+                            className="swld-input"
+                            type="number"
+                            min="0"
+                            placeholder="Auto"
+                            value={form.basicSalary || ""}
+                            onChange={(e) => setForm({ ...form, basicSalary: e.target.value })}
+                          />
+                        </div>
+                        <div className="swld-field">
+                          <label className="swld-label">HRA (default 25%)</label>
+                          <input
+                            className="swld-input"
+                            type="number"
+                            min="0"
+                            placeholder="Auto"
+                            value={form.hraAmount || ""}
+                            onChange={(e) => setForm({ ...form, hraAmount: e.target.value })}
+                          />
+                        </div>
+                        <div className="swld-field">
+                          <label className="swld-label">Special Allowance (remaining)</label>
+                          <input
+                            className="swld-input"
+                            type="number"
+                            min="0"
+                            placeholder="Auto"
+                            value={form.specialAllowance || ""}
+                            onChange={(e) => setForm({ ...form, specialAllowance: e.target.value })}
+                          />
+                        </div>
+                        <div className="swld-field">
+                          <label className="swld-label">Employer PF / Statutory (monthly)</label>
+                          <input
+                            className="swld-input"
+                            type="number"
+                            min="0"
+                            placeholder="Optional (0)"
+                            value={form.employerPf || ""}
+                            onChange={(e) => setForm({ ...form, employerPf: e.target.value })}
+                          />
+                        </div>
+                        <div className="swld-field">
+                          <label className="swld-label">Variable / Incentive (monthly)</label>
+                          <input
+                            className="swld-input"
+                            type="number"
+                            min="0"
+                            placeholder="Optional (0)"
+                            value={form.monthlyBonus || ""}
+                            onChange={(e) => setForm({ ...form, monthlyBonus: e.target.value })}
+                          />
+                        </div>
+                      </div>
+                      <div className="swld-field" style={{ marginTop: 8 }}>
+                        <label className="swld-label">Bonus / Perks Note (optional)</label>
+                        <input
+                          className="swld-input"
+                          placeholder="e.g. Performance bonus up to 15% annually"
+                          value={form.bonusNote || ""}
+                          onChange={(e) => setForm({ ...form, bonusNote: e.target.value })}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="swld-field">
+                      <label className="swld-label">Probation Period</label>
+                      <input
+                        className="swld-input"
+                        placeholder="e.g. 3 Months"
+                        value={form.probationPeriod || ""}
+                        onChange={(e) => setForm({ ...form, probationPeriod: e.target.value })}
+                      />
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Annual Leave Policy</label>
+                      <input
+                        className="swld-input"
+                        placeholder="e.g. 12 Paid Leaves / year"
+                        value={form.annualLeaves || ""}
+                        onChange={(e) => setForm({ ...form, annualLeaves: e.target.value })}
+                      />
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Notice Period (Confirmed)</label>
+                      <input
+                        className="swld-input"
+                        placeholder="e.g. 30 Days"
+                        value={form.noticePeriod || ""}
+                        onChange={(e) => setForm({ ...form, noticePeriod: e.target.value })}
+                      />
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Notice Period (Probation)</label>
+                      <input
+                        className="swld-input"
+                        placeholder="e.g. 15 Days"
+                        value={form.probationNotice || ""}
+                        onChange={(e) => setForm({ ...form, probationNotice: e.target.value })}
+                      />
+                    </div>
+                    <div className="swld-field swld-col-span-2">
+                      <label className="swld-label">Working Hours Schedule</label>
+                      <input
+                        className="swld-input"
+                        placeholder="e.g. Monday – Saturday, 10:00 AM – 6:30 PM IST (45 hrs/week)"
+                        value={form.hoursPerWeek || ""}
+                        onChange={(e) => setForm({ ...form, hoursPerWeek: e.target.value })}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="swld-field">
+                      <label className="swld-label">College / University</label>
+                      <input
+                        className="swld-input"
+                        placeholder="e.g. Patna University"
+                        value={form.college || ""}
+                        onChange={(e) => setForm({ ...form, college: e.target.value })}
+                      />
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Mentor / Supervisor</label>
+                      <input
+                        className="swld-input"
+                        placeholder="e.g. Senior Lead, Engineering"
+                        value={form.reportingManager || ""}
+                        onChange={(e) => setForm({ ...form, reportingManager: e.target.value })}
+                      />
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Stipend Type</label>
+                      <select
+                        className="swld-select"
+                        value={form.stipendType || "Paid"}
+                        onChange={(e) => setForm({ ...form, stipendType: e.target.value })}
+                      >
+                        <option value="Paid">Paid Internship</option>
+                        <option value="Unpaid">Unpaid (Skill &amp; Project-Based)</option>
+                      </select>
+                    </div>
+                    {form.stipendType !== "Unpaid" && (
+                      <div className="swld-field">
+                        <label className="swld-label">Monthly Stipend</label>
+                        <input
+                          className="swld-input"
+                          placeholder="e.g. ₹8,000 / month"
+                          value={form.compensation || ""}
+                          onChange={(e) => setForm({ ...form, compensation: e.target.value })}
+                        />
+                      </div>
+                    )}
+                    <div className="swld-field">
+                      <label className="swld-label">Expected End Date</label>
+                      <input
+                        className="swld-input"
+                        type="date"
+                        value={form.endDate || ""}
+                        onChange={(e) => setForm({ ...form, endDate: e.target.value })}
+                      />
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Total Duration</label>
+                      <input
+                        className="swld-input"
+                        placeholder="e.g. 3 Months"
+                        value={form.duration || ""}
+                        onChange={(e) => setForm({ ...form, duration: e.target.value })}
+                      />
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Hours per Week</label>
+                      <input
+                        className="swld-input"
+                        placeholder="e.g. 30 hours per week"
+                        value={form.hoursPerWeek || ""}
+                        onChange={(e) => setForm({ ...form, hoursPerWeek: e.target.value })}
+                      />
+                    </div>
+                    <div className="swld-field">
+                      <label className="swld-label">Prior Notice Period</label>
+                      <input
+                        className="swld-input"
+                        placeholder="e.g. 7 days"
+                        value={form.noticePeriod || ""}
+                        onChange={(e) => setForm({ ...form, noticePeriod: e.target.value })}
+                      />
+                    </div>
+                    <div className="swld-field swld-col-span-2">
+                      <label className="swld-perm-chip" style={{ width: "fit-content" }}>
+                        <input
+                          type="checkbox"
+                          checked={form.ppoEligible !== false}
+                          onChange={(e) => setForm({ ...form, ppoEligible: e.target.checked })}
+                        />
+                        <span>Include Pre-Placement Offer (PPO) / Full-Time Conversion eligibility</span>
+                      </label>
+                    </div>
+                  </>
+                )}
+
+                <div className="swld-field swld-col-span-2">
+                  <label className="swld-label">Skill Area (in intro paragraph)</label>
+                  <input
+                    className="swld-input"
+                    placeholder="e.g. full-stack web & mobile app development"
+                    value={form.skillArea || ""}
+                    onChange={(e) => setForm({ ...form, skillArea: e.target.value })}
+                  />
+                </div>
+                <div className="swld-field swld-col-span-2">
+                  <label className="swld-label">
+                    {form.roleType === "Employee"
+                      ? "Roles & Responsibilities (one bullet per line)"
+                      : "Learning Scope & Responsibilities (one bullet per line)"}
+                  </label>
                   <textarea
                     className="swld-textarea"
-                    style={{ minHeight: 130 }}
+                    style={{ minHeight: 140 }}
                     value={form.offerTasks}
                     onChange={(e) => setForm({ ...form, offerTasks: e.target.value })}
                   />
@@ -1709,7 +1796,13 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
                     </td>
                     <td>
                       <span className="swld-badge swld-badge-teal" style={{ textTransform: "capitalize" }}>
-                        {doc.type === "idcard" ? "ID Card" : doc.type === "offer" ? "Offer Letter" : "Certificate"}
+                        {doc.type === "idcard"
+                          ? "ID Card"
+                          : doc.type === "offer"
+                          ? doc.roleType === "Employee"
+                            ? "Employee Offer (3p)"
+                            : "Intern Offer (2p)"
+                          : "Certificate"}
                       </span>
                     </td>
                     <td>

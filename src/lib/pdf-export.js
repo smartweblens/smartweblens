@@ -26,6 +26,96 @@ const renderElementToPdf = async (
     throw new Error("Document preview is not ready yet.");
   }
 
+  const pdf = new jsPDF({
+    orientation,
+    unit: "mm",
+    format: "a4",
+    compress: true,
+  });
+
+  const finalName = filename.toLowerCase().endsWith(".pdf")
+    ? `${sanitizeFilename(filename.slice(0, -4))}.pdf`
+    : `${sanitizeFilename(filename)}.pdf`;
+
+  const waitForImages = async (container) => {
+    const imgs = Array.from(container.querySelectorAll("img"));
+    await Promise.all(
+      imgs.map((img) => {
+        if (img.complete) return Promise.resolve();
+        return new Promise((res) => {
+          img.addEventListener("load", res, { once: true });
+          img.addEventListener("error", res, { once: true });
+        });
+      })
+    );
+  };
+
+  // Multi-page A4 export support (e.g. 3-page Employee Offer Letter / 2-page Intern Offer Letter)
+  const pageNodes = Array.from(element.querySelectorAll(".swld-pdf-page"));
+  if (pageNodes.length > 0) {
+    const pageW = pdf.internal.pageSize.getWidth();
+    const pageH = pdf.internal.pageSize.getHeight();
+    const a4W = orientation === "landscape" ? 1122 : 794;
+    const a4H = orientation === "landscape" ? 793 : 1123;
+    const useJpeg = imageFormat === "jpeg";
+
+    for (let i = 0; i < pageNodes.length; i++) {
+      const host = document.createElement("div");
+      host.style.position = "fixed";
+      host.style.left = "-99999px";
+      host.style.top = "0";
+      host.style.width = `${a4W}px`;
+      host.style.height = `${a4H}px`;
+      host.style.background = "#ffffff";
+      host.style.zIndex = "-1";
+      host.style.overflow = "hidden";
+
+      const clone = pageNodes[i].cloneNode(true);
+      clone.style.width = `${a4W}px`;
+      clone.style.height = `${a4H}px`;
+      clone.style.minHeight = `${a4H}px`;
+      clone.style.maxHeight = `${a4H}px`;
+      clone.style.boxShadow = "none";
+      clone.style.border = "none";
+      clone.style.borderRadius = "0";
+      clone.style.margin = "0";
+      clone.style.transform = "none";
+
+      host.appendChild(clone);
+      document.body.appendChild(host);
+
+      try {
+        await waitForImages(clone);
+        const commonOpts = {
+          pixelRatio,
+          backgroundColor: "#ffffff",
+          cacheBust: true,
+          width: a4W,
+          height: a4H,
+        };
+        const dataUrl = useJpeg
+          ? await toJpeg(clone, { ...commonOpts, quality: jpegQuality })
+          : await toPng(clone, { ...commonOpts, quality: 1 });
+
+        if (i > 0) pdf.addPage("a4", orientation);
+        pdf.addImage(
+          dataUrl,
+          useJpeg ? "JPEG" : "PNG",
+          0,
+          0,
+          pageW,
+          pageH,
+          undefined,
+          "FAST"
+        );
+      } finally {
+        if (host.parentNode) host.parentNode.removeChild(host);
+      }
+    }
+
+    return { pdf, finalName };
+  }
+
   let targetEl = element;
   let wrapper = null;
 
@@ -80,16 +170,7 @@ const renderElementToPdf = async (
 
   try {
     // Wait briefly for embedded images/SVG/QR to settle
-    const imgs = Array.from(targetEl.querySelectorAll("img"));
-    await Promise.all(
-      imgs.map((img) => {
-        if (img.complete) return Promise.resolve();
-        return new Promise((res) => {
-          img.addEventListener("load", res, { once: true });
-          img.addEventListener("error", res, { once: true });
-        });
-      })
-    );
+    await waitForImages(targetEl);
 
     const commonOpts = {
       pixelRatio,
@@ -103,13 +184,6 @@ const renderElementToPdf = async (
     const dataUrl = useJpeg
       ? await toJpeg(targetEl, { ...commonOpts, quality: jpegQuality })
       : await toPng(targetEl, { ...commonOpts, quality: 1 });
-
-    const pdf = new jsPDF({
-      orientation,
-      unit: "mm",
-      format: "a4",
-      compress: true,
-    });
 
     const pageW = pdf.internal.pageSize.getWidth();
     const pageH = pdf.internal.pageSize.getHeight();
@@ -133,10 +207,6 @@ const renderElementToPdf = async (
       undefined,
       "FAST"
     );
-
-    const finalName = filename.toLowerCase().endsWith(".pdf")
-      ? `${sanitizeFilename(filename.slice(0, -4))}.pdf`
-      : `${sanitizeFilename(filename)}.pdf`;
 
     return { pdf, finalName };
   } finally {
