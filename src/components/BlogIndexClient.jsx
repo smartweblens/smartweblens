@@ -4,10 +4,11 @@ import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { Search, Calendar, Clock, ArrowRight, FilterX } from "lucide-react";
 import { blogPosts } from "../data/blog-posts";
-import { usePublicBlogs } from "@/lib/admin-store";
+import { usePublicBlogsState } from "@/lib/admin-store";
+import { mergeBlogPosts } from "@/lib/blog-utils";
 
 export default function BlogIndexPage() {
-  const customPublished = usePublicBlogs();
+  const { blogs: customPublished } = usePublicBlogsState();
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [email, setEmail] = useState("");
@@ -20,14 +21,18 @@ export default function BlogIndexPage() {
     "All",
     "Web Development",
     "App Development",
+    "E-Commerce",
+    "Custom Software / ERP",
     "SEO",
     "Design Tips",
-    "Business Growth"
+    "Business Growth",
+    "Case Study",
+    "Announcement",
   ];
 
-  // Merge published Supabase blog posts with static posts
+  // Merge published Supabase blog posts with static posts (admin edits override built-in posts by slug)
   const allPosts = useMemo(() => {
-    return [...customPublished, ...blogPosts];
+    return mergeBlogPosts(customPublished, blogPosts, { onlyPublished: true });
   }, [customPublished]);
 
   // Filter and search logic
@@ -135,7 +140,7 @@ export default function BlogIndexPage() {
                       loading="lazy"
                     />
                     <span className="blog-card-category-badge">
-                      {post.category}
+                      {post.featured ? `Featured · ${post.category}` : post.category}
                     </span>
                   </div>
 

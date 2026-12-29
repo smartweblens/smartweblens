@@ -543,6 +543,7 @@ export async function PUT(request) {
 
       const allowedMap = [
         ["blogs", "blogs"],
+        ["blogs", "blogTemplates"],
         ["leads", "leads"],
         ["work", "tasks"],
         ["work", "clients"],

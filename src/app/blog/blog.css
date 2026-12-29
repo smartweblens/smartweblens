@@ -308,6 +308,60 @@
 }
 
 /* Reading Progress Bar top-edge */
+/* Pro blog callouts, inline images & structured blocks */
+.prose-custom img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 14px;
+  margin: 24px 0;
+  border: 1px solid var(--border);
+  display: block;
+}
+
+.prose-custom figure {
+  margin: 24px 0;
+}
+
+.prose-custom figcaption {
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-light);
+  margin-top: 8px;
+}
+
+.swl-blog-callout {
+  margin: 28px 0;
+  padding: 20px 22px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--teal);
+}
+
+.swl-blog-callout strong {
+  display: block;
+  font-family: var(--font-head);
+  font-size: 16px;
+  color: var(--text-dark);
+  margin-bottom: 6px;
+}
+
+.swl-blog-callout p {
+  margin: 0 !important;
+  font-size: 14px;
+  color: var(--text-light);
+}
+
+.prose-custom ol {
+  padding-left: 22px;
+  margin: 16px 0;
+}
+
+.prose-custom ol li {
+  margin-bottom: 8px;
+  line-height: 1.7;
+}
+
 .reading-bar {
     position: fixed;
     top: 0;

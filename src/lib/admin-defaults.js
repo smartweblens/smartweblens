@@ -147,6 +147,7 @@ export const EMPTY_ADMIN_STATE = {
   employees: [],
   interns: [],
   blogs: [],
+  blogTemplates: [],
   leads: [],
   groups: [
     {

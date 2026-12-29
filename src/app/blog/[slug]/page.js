@@ -13,7 +13,8 @@ import {
   CheckCircle2
 } from "lucide-react";
 import { blogPosts } from "../../../data/blog-posts";
-import { usePublicBlogs } from "@/lib/admin-store";
+import { usePublicBlogsState } from "@/lib/admin-store";
+import { mergeBlogPosts, sanitizeBlogHtml } from "@/lib/blog-utils";
 
 const TwitterIcon = (props) => (
   <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
@@ -32,12 +33,12 @@ export default function BlogPostPage() {
   const router = useRouter();
   const slug = params.slug;
 
-  const customPublished = usePublicBlogs();
+  const { blogs: customPublished, loaded: publicLoaded } = usePublicBlogsState();
   const [scrollProgress, setScrollProgress] = useState(0);
   const [copied, setCopied] = useState(false);
 
   const allPosts = useMemo(() => {
-    return [...customPublished, ...blogPosts];
+    return mergeBlogPosts(customPublished, blogPosts, { onlyPublished: true });
   }, [customPublished]);
 
   // Find current post
@@ -45,12 +46,12 @@ export default function BlogPostPage() {
     return allPosts.find((p) => p.slug === slug);
   }, [allPosts, slug]);
 
-  // Handle redirect if post not found
+  // Wait for Supabase blogs to finish loading before redirecting unknown slugs
   useEffect(() => {
-    if (!post) {
-      router.push("/blog");
+    if (publicLoaded && !post) {
+      router.replace("/blog");
     }
-  }, [post, router]);
+  }, [publicLoaded, post, router]);
 
   // Reading progress scroll tracker
   useEffect(() => {
@@ -66,20 +67,17 @@ export default function BlogPostPage() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Related posts calculation
+  // Related posts calculation (includes custom published articles)
   const relatedPosts = useMemo(() => {
     if (!post) return [];
-    // Filter out current post
-    const filtered = blogPosts.filter((p) => p.slug !== post.slug);
-    // Sort so posts of same category come first
+    const filtered = allPosts.filter((p) => p.slug !== post.slug);
     const sorted = [...filtered].sort((a, b) => {
       if (a.category === post.category && b.category !== post.category) return -1;
       if (a.category !== post.category && b.category === post.category) return 1;
       return 0;
     });
-    // Return top 3
     return sorted.slice(0, 3);
-  }, [post]);
+  }, [allPosts, post]);
 
   // Copy Link to clipboard action
   const handleCopyLink = () => {
@@ -99,12 +97,15 @@ export default function BlogPostPage() {
   }
 
   // Schema.org Structured Data
+  const parsedPubDate = Date.parse(post.createdAt || post.publishDate || "");
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
-    "headline": post.title,
+    "headline": post.metaTitle || post.title,
     "image": post.image,
-    "datePublished": "2026-05-28T00:00:00Z",
+    "datePublished": Number.isFinite(parsedPubDate)
+      ? new Date(parsedPubDate).toISOString()
+      : "2026-05-28T00:00:00Z",
     "author": {
       "@type": "Person",
       "name": post.author
@@ -117,7 +118,7 @@ export default function BlogPostPage() {
         "url": "https://smartweblens.in/swl2.PNG"
       }
     },
-    "description": post.excerpt
+    "description": post.metaDescription || post.excerpt
   };
 
   return (
@@ -208,8 +209,27 @@ export default function BlogPostPage() {
           <div style={{ gridColumn: "span 3" }}>
             <div 
               className="prose-custom" 
-              dangerouslySetInnerHTML={{ __html: post.content }} 
+              dangerouslySetInnerHTML={{ __html: sanitizeBlogHtml(post.content) }} 
             />
+            {Array.isArray(post.tags) && post.tags.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 28, paddingTop: 20, borderTop: "1px solid var(--border)" }}>
+                {post.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    style={{
+                      padding: "4px 11px",
+                      borderRadius: 999,
+                      background: "var(--teal-light)",
+                      color: "var(--teal)",
+                      fontSize: 12,
+                      fontWeight: 600,
+                    }}
+                  >
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            )}
 
             {/* Mobile Sharing widget */}
             <div className="flex md:hidden items-center justify-center gap-6 border-t border-b border-slate-200/80 dark:border-slate-800/80 py-4 my-10 text-xs text-slate-500 dark:text-slate-400">

@@ -915,24 +915,31 @@ export const savePublicLead = async ({
 };
 
 // Fetch published admin blogs from Supabase for /blog and /blog/[slug]
-export const usePublicBlogs = () => {
-  const [blogs, setBlogs] = useState([]);
+export const usePublicBlogsState = () => {
+  const [state, setState] = useState({ blogs: [], loaded: false });
   useEffect(() => {
     let active = true;
     fetch("/api/public/blogs", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
-        if (active && d?.ok && Array.isArray(d.blogs)) {
-          setBlogs(d.blogs);
+        if (active) {
+          setState({
+            blogs: d?.ok && Array.isArray(d.blogs) ? d.blogs : [],
+            loaded: true,
+          });
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setState((prev) => ({ ...prev, loaded: true }));
+      });
     return () => {
       active = false;
     };
   }, []);
-  return blogs;
+  return state;
 };
+
+export const usePublicBlogs = () => usePublicBlogsState().blogs;
 
 export const canAccess = (session, moduleId) => {
   if (!session) return false;

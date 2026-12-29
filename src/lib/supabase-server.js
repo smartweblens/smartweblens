@@ -16,6 +16,7 @@ const STORE_KEYS = [
   "employees",
   "interns",
   "blogs",
+  "blogTemplates",
   "leads",
   "groups",
   "messages",
