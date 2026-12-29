@@ -47,6 +47,16 @@ export default function TeamLoginPage() {
         ? `You have been logged out. Your account has been blocked. Reason: ${reason}`
         : "You have been logged out. Your account has been blocked. Please contact the administrator.";
     }
+    if (status === "Blacklisted") {
+      return reason
+        ? `You have been logged out. Your account has been blacklisted. Reason: ${reason}`
+        : "You have been logged out. Your account has been blacklisted. Please contact the administrator.";
+    }
+    if (status === "Ex-Employee") {
+      return reason
+        ? `You have been logged out. This account is marked as Ex-Employee. Reason: ${reason}`
+        : "You have been logged out. This account is marked as Ex-Employee.";
+    }
     if (status === "Removed" || status === "Inactive" || status === "Dropped") {
       return reason
         ? `You have been logged out. Your account is inactive. Reason: ${reason}`

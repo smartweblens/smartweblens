@@ -280,13 +280,16 @@ export default function DashboardShell({ portalMode = "admin" }) {
   };
 
   if (meta.revoked) {
-    const isBlocked = meta.revoked.status === "Blocked";
+    const isBlocked = meta.revoked.status === "Blocked" || meta.revoked.status === "Blacklisted";
+    const isBlacklisted = meta.revoked.status === "Blacklisted";
     const isSuspended = meta.revoked.status === "Suspended";
     const accent = isBlocked ? "#dc2626" : isSuspended ? "#d97706" : "#475569";
     const accentBg = isBlocked ? "#fef2f2" : isSuspended ? "#fffbeb" : "#f1f5f9";
     const accentBorder = isBlocked ? "#fecaca" : isSuspended ? "#fde68a" : "#cbd5e1";
     const Icon = isBlocked ? ShieldOff : isSuspended ? Ban : Lock;
-    const title = isBlocked
+    const title = isBlacklisted
+      ? "Logged Out — Account Blacklisted"
+      : isBlocked
       ? "Logged Out — Account Blocked"
       : isSuspended
       ? "Logged Out — Account Suspended"

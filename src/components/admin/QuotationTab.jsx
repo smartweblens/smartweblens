@@ -799,7 +799,13 @@ export default function QuotationTab({
       clientAddress: found.address || "",
       projectTitle: found.projectName || found.projectType || prev.projectTitle,
     }));
-    notify(`Loaded client: ${found.companyName}`);
+    if (found.status === "Blacklisted") {
+      notify(
+        `Warning: ${found.companyName} is BLACKLISTED${found.blacklistReason ? ` (${found.blacklistReason})` : ""}`
+      );
+    } else {
+      notify(`Loaded client: ${found.companyName}`);
+    }
   };
 
   const addPreset = (preset) => {

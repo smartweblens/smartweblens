@@ -459,6 +459,26 @@ export const checkLiveAccountStatus = (state, session) => {
         : "Your account has been blocked. Please contact the administrator.",
     };
   }
+  if (status === "Blacklisted") {
+    return {
+      allowed: false,
+      status: "Blacklisted",
+      reason,
+      error: reason
+        ? `Your account has been blacklisted. Reason: ${reason}`
+        : "Your account has been blacklisted. Please contact the administrator.",
+    };
+  }
+  if (status === "Ex-Employee") {
+    return {
+      allowed: false,
+      status: "Ex-Employee",
+      reason,
+      error: reason
+        ? `This account is marked as Ex-Employee. Reason: ${reason}`
+        : "This account is marked as Ex-Employee and login access has been deactivated.",
+    };
+  }
   if (status === "Pending Verification") {
     return {
       allowed: false,

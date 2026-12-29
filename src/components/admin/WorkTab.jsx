@@ -25,6 +25,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShieldAlert,
   Tag,
   Trash2,
   User,
@@ -49,6 +50,7 @@ const CLIENT_STATUSES = [
   "Completed",
   "On Hold",
   "Archived",
+  "Blacklisted",
 ];
 
 const generateOnboardingToken = () => {
@@ -190,6 +192,8 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
   const [statusFilter, setStatusFilter] = useState("All");
   const [tagFilter, setTagFilter] = useState("All");
   const [clientToDelete, setClientToDelete] = useState(null);
+  const [blacklistModal, setBlacklistModal] = useState(null);
+  const [blacklistReason, setBlacklistReason] = useState("");
 
   const staffNames = Array.from(
     new Set([
@@ -274,6 +278,7 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
       Completed: 0,
       "On Hold": 0,
       Archived: 0,
+      Blacklisted: 0,
     };
     for (const c of clients) {
       if (counts[c.status] !== undefined) counts[c.status] += 1;
@@ -408,12 +413,63 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
   };
 
   const updateClientStatus = (id, status) => {
+    if (status === "Blacklisted") {
+      const target = clients.find((c) => c.id === id);
+      if (target) {
+        setBlacklistReason(target.blacklistReason || "");
+        setBlacklistModal(target);
+        return;
+      }
+    }
     updateAdminDB((prev) => ({
       ...prev,
       clients: (prev.clients || []).map((c) =>
-        c.id === id ? { ...c, status, updatedAt: new Date().toISOString() } : c
+        c.id === id
+          ? {
+              ...c,
+              status,
+              blacklistReason: status === "Blacklisted" ? c.blacklistReason || "" : "",
+              updatedAt: new Date().toISOString(),
+            }
+          : c
       ),
     }));
+  };
+
+  const confirmBlacklistClient = (e) => {
+    e.preventDefault();
+    const target = blacklistModal;
+    const clean = blacklistReason.trim();
+    if (!target) return;
+    if (!clean) {
+      notify("Please enter a reason to blacklist this company");
+      return;
+    }
+    updateAdminDB(
+      (prev) => ({
+        ...prev,
+        clients: (prev.clients || []).map((c) =>
+          c.id === target.id
+            ? {
+                ...c,
+                status: "Blacklisted",
+                blacklistReason: clean,
+                blacklistedAt: new Date().toISOString(),
+                blacklistedBy: session?.name || "Admin",
+                updatedAt: new Date().toISOString(),
+              }
+            : c
+        ),
+      }),
+      {
+        actor: session?.name,
+        type: "Client",
+        message: `Blacklisted company ${target.clientId} — ${target.companyName} (Reason: ${clean}).`,
+      }
+    );
+    setBlacklistModal(null);
+    setBlacklistReason("");
+    notify(`${target.companyName} marked as Blacklisted`);
   };
 
   const removeClient = (client) => {
@@ -595,6 +651,7 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
     if (s === "Active") return "swld-badge-info";
     if (s === "Completed") return "swld-badge-success";
     if (s === "On Hold") return "swld-badge-warn";
+    if (s === "Blacklisted") return "swld-badge-danger";
     return "swld-badge-neutral";
   };
 
@@ -949,7 +1006,12 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
                             >
                               {c.clientId}
                             </span>
-                            <span className={`swld-badge ${statusBadgeClass(c.status)}`}>{c.status}</span>
+                            <span
+                              className={`swld-badge ${statusBadgeClass(c.status)}`}
+                              style={c.status === "Blacklisted" ? { background: "#7f1d1d", color: "#fff" } : undefined}
+                            >
+                              {c.status}
+                            </span>
                           </div>
                           <div style={{ fontFamily: "var(--font-head)", fontSize: 16.5, fontWeight: 800, color: "var(--d-heading)" }}>
                             {c.companyName}
@@ -977,6 +1039,20 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
                         <button type="button" className="swld-icon-btn" style={{ width: 32, height: 32 }} onClick={() => openEditClient(c)} title="Edit">
                           <Pencil size={14} />
                         </button>
+                        {c.status !== "Blacklisted" && (
+                          <button
+                            type="button"
+                            className="swld-btn swld-btn-sm"
+                            style={{ padding: "6px 8px", background: "#7f1d1d", color: "#fff" }}
+                            onClick={() => {
+                              setBlacklistReason(c.blacklistReason || "");
+                              setBlacklistModal(c);
+                            }}
+                            title="Blacklist company"
+                          >
+                            <ShieldAlert size={13} />
+                          </button>
+                        )}
                         <button type="button" className="swld-btn swld-btn-danger swld-btn-sm" style={{ padding: "6px 8px" }} onClick={() => removeClient(c)} title="Delete">
                           <Trash2 size={14} />
                         </button>
@@ -1060,6 +1136,22 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
                       {c.gstNumber && (
                         <div style={{ fontSize: 12, color: "var(--d-muted)", fontFamily: "ui-monospace, monospace" }}>
                           GST: <strong style={{ color: "var(--d-text)" }}>{c.gstNumber}</strong>
+                        </div>
+                      )}
+                      {c.status === "Blacklisted" && c.blacklistReason && (
+                        <div
+                          style={{
+                            padding: "8px 10px",
+                            borderRadius: 8,
+                            background: "#fef2f2",
+                            border: "1px solid #fecaca",
+                            color: "#991b1b",
+                            fontSize: 12,
+                            fontWeight: 600,
+                          }}
+                        >
+                          <ShieldAlert size={12} style={{ display: "inline", marginRight: 5 }} />
+                          Blacklisted: {c.blacklistReason}
                         </div>
                       )}
                       {c.address && (
@@ -1488,6 +1580,17 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
                     ))}
                   </select>
                 </div>
+                {clientForm.status === "Blacklisted" && (
+                  <div className="swld-field swld-col-span-2">
+                    <label className="swld-label">Blacklist Reason</label>
+                    <input
+                      className="swld-input"
+                      placeholder="e.g. Non-payment, fraud, dispute..."
+                      value={clientForm.blacklistReason || ""}
+                      onChange={(e) => setClientForm({ ...clientForm, blacklistReason: e.target.value })}
+                    />
+                  </div>
+                )}
                 <div className="swld-field">
                   <label className="swld-label">GitHub Code Link</label>
                   <input
@@ -1781,6 +1884,108 @@ export default function WorkTab({ db, session, notify, onCreateInvoice }) {
           onConfirm={confirmRemoveClient}
           onCancel={() => setClientToDelete(null)}
         />
+      )}
+
+      {blacklistModal && (
+        <div className="swld-modal-backdrop" onClick={() => setBlacklistModal(null)}>
+          <div
+            className="swld-modal"
+            style={{ maxWidth: 460 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="swld-modal-head">
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <div
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 10,
+                    background: "#7f1d1d",
+                    color: "#ffffff",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <ShieldAlert size={17} />
+                </div>
+                <div>
+                  <div className="swld-modal-title" style={{ fontSize: 15.5 }}>
+                    Blacklist Company
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--d-muted)" }}>
+                    {blacklistModal.companyName} · {blacklistModal.clientId}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="swld-icon-btn"
+                onClick={() => setBlacklistModal(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={confirmBlacklistClient} style={{ display: "grid", gap: 14 }}>
+              <div style={{ fontSize: 12.5, color: "var(--d-muted)", lineHeight: 1.55 }}>
+                This company will be flagged with a red <strong>Blacklisted</strong> alert across Client records, Quotations, and Invoices.
+              </div>
+              <div>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--d-muted)", marginBottom: 6 }}>
+                  Quick Reasons
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {[
+                    "Non-payment / defaulted",
+                    "Fraud / scam",
+                    "Abusive behavior",
+                    "Chargeback / legal dispute",
+                    "Unethical request",
+                  ].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className="swld-btn swld-btn-ghost swld-btn-sm"
+                      style={{ fontSize: 11.5, padding: "4px 9px" }}
+                      onClick={() => setBlacklistReason(preset)}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="swld-field">
+                <label className="swld-label">Reason for Blacklisting *</label>
+                <textarea
+                  className="swld-textarea"
+                  style={{ minHeight: 82 }}
+                  placeholder="Describe why this company is blacklisted..."
+                  value={blacklistReason}
+                  onChange={(e) => setBlacklistReason(e.target.value)}
+                  required
+                  autoFocus
+                />
+              </div>
+              <div className="swld-modal-foot" style={{ paddingTop: 10 }}>
+                <button
+                  type="button"
+                  className="swld-btn swld-btn-ghost"
+                  onClick={() => setBlacklistModal(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="swld-btn swld-btn-danger"
+                  style={{ background: "#7f1d1d", borderColor: "#7f1d1d", color: "#fff" }}
+                >
+                  Blacklist Company
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -23,6 +23,8 @@ import {
   MessageCircle,
   Ban,
   ShieldOff,
+  ShieldAlert,
+  UserX,
   CheckCircle2,
 } from "lucide-react";
 import {
@@ -85,6 +87,8 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
   const [visiblePwd, setVisiblePwd] = useState({});
   const [statusModal, setStatusModal] = useState(null); // { item, nextStatus }
   const [statusReason, setStatusReason] = useState("");
+  const [statusExitDate, setStatusExitDate] = useState(todayISO());
+  const [statusRehire, setStatusRehire] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   const defaultPermissions = isIntern
@@ -119,6 +123,8 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
       bloodGroup: "O+",
       status: "Active",
       statusReason: "",
+      exitDate: "",
+      eligibleForRehire: true,
       permissions: defaultPermissions,
       ...(isIntern
         ? {
@@ -254,12 +260,32 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
     notify(`Moved "${item.name}" to Trash (restore anytime in 30 days)`);
   };
 
-  const setPersonStatus = (item, nextStatus, reason = "") => {
-    const cleanReason =
-      nextStatus === "Suspended" || nextStatus === "Blocked"
-        ? String(reason || "").trim()
-        : "";
+  const setPersonStatus = (
+    item,
+    nextStatus,
+    reason = "",
+    { exitDate = "", eligibleForRehire = true } = {}
+  ) => {
+    const needsReason =
+      nextStatus === "Suspended" ||
+      nextStatus === "Blocked" ||
+      nextStatus === "Blacklisted" ||
+      nextStatus === "Ex-Employee";
+    const cleanReason = needsReason ? String(reason || "").trim() : "";
     const nowIso = new Date().toISOString();
+    const resolvedExitDate =
+      nextStatus === "Ex-Employee" || nextStatus === "Blacklisted"
+        ? exitDate || item.exitDate || todayISO()
+        : nextStatus === "Active"
+        ? ""
+        : item.exitDate || "";
+    const resolvedRehire =
+      nextStatus === "Blacklisted"
+        ? false
+        : nextStatus === "Ex-Employee"
+        ? Boolean(eligibleForRehire)
+        : true;
+
     updateAdminDB(
       (prev) => ({
         ...prev,
@@ -269,6 +295,8 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                 ...p,
                 status: nextStatus,
                 statusReason: cleanReason,
+                exitDate: resolvedExitDate,
+                eligibleForRehire: resolvedRehire,
                 statusChangedAt: nowIso,
                 statusChangedBy: session?.name || "Admin",
                 pendingApproval: nextStatus === "Pending Verification",
@@ -287,6 +315,8 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
 
   const openStatusReasonModal = (item, nextStatus) => {
     setStatusReason(item.statusReason || "");
+    setStatusExitDate(item.exitDate || todayISO());
+    setStatusRehire(nextStatus === "Blacklisted" ? false : item.eligibleForRehire !== false);
     setStatusModal({ item, nextStatus });
   };
 
@@ -295,10 +325,13 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
     if (!statusModal) return;
     const clean = statusReason.trim();
     if (!clean) {
-      notify(`Please enter a reason to ${statusModal.nextStatus.toLowerCase()} this account`);
+      notify(`Please enter a reason to mark this account as ${statusModal.nextStatus}`);
       return;
     }
-    setPersonStatus(statusModal.item, statusModal.nextStatus, clean);
+    setPersonStatus(statusModal.item, statusModal.nextStatus, clean, {
+      exitDate: statusExitDate,
+      eligibleForRehire: statusRehire,
+    });
     setStatusModal(null);
     setStatusReason("");
   };
@@ -460,8 +493,8 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
           </div>
           <div className="swld-tabs">
             {(isIntern
-              ? ["All", "Active", "Pending Verification", "Suspended", "Blocked", "Completed", "Dropped"]
-              : ["All", "Active", "Pending Verification", "Suspended", "Blocked", "Inactive"]
+              ? ["All", "Active", "Pending Verification", "Suspended", "Blocked", "Blacklisted", "Completed", "Dropped"]
+              : ["All", "Active", "Pending Verification", "Ex-Employee", "Inactive", "Suspended", "Blocked", "Blacklisted"]
             ).map((st) => (
               <button
                 key={st}
@@ -571,19 +604,39 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                             ? "swld-badge-warn"
                             : item.status === "Completed"
                             ? "swld-badge-teal"
+                            : item.status === "Ex-Employee" || item.status === "Inactive"
+                            ? "swld-badge-neutral"
                             : "swld-badge-danger"
                         }`}
+                        style={
+                          item.status === "Blacklisted"
+                            ? { background: "#7f1d1d", color: "#ffffff" }
+                            : undefined
+                        }
                         title={item.statusReason || ""}
                       >
                         {item.status}
                       </span>
-                      {(item.status === "Suspended" || item.status === "Blocked") && item.statusReason && (
+                      {item.exitDate && (item.status === "Ex-Employee" || item.status === "Blacklisted") && (
+                        <div style={{ fontSize: 10.5, color: "var(--d-subtle)", marginTop: 3 }}>
+                          Left: {item.exitDate}
+                          {item.status === "Ex-Employee" && (
+                            <span> · {item.eligibleForRehire === false ? "No Rehire" : "Rehire OK"}</span>
+                          )}
+                        </div>
+                      )}
+                      {(item.status === "Suspended" || item.status === "Blocked" || item.status === "Blacklisted" || item.status === "Ex-Employee") && item.statusReason && (
                         <div
                           style={{
                             fontSize: 10.5,
-                            color: item.status === "Blocked" ? "#dc2626" : "#b45309",
-                            marginTop: 4,
-                            maxWidth: 150,
+                            color:
+                              item.status === "Blocked" || item.status === "Blacklisted"
+                                ? "#dc2626"
+                                : item.status === "Suspended"
+                                ? "#b45309"
+                                : "var(--d-muted)",
+                            marginTop: 2,
+                            maxWidth: 160,
                             whiteSpace: "nowrap",
                             overflow: "hidden",
                             textOverflow: "ellipsis",
@@ -598,6 +651,16 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                       <div className="swld-row-actions">
                         {item.status === "Active" ? (
                           <>
+                            {!isIntern && (
+                              <button
+                                type="button"
+                                className="swld-btn swld-btn-ghost swld-btn-sm"
+                                onClick={() => openStatusReasonModal(item, "Ex-Employee")}
+                                title="Mark as Ex-Employee (with exit details)"
+                              >
+                                <UserX size={13} />
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="swld-btn swld-btn-ghost swld-btn-sm"
@@ -615,6 +678,15 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                             >
                               <ShieldOff size={13} />
                             </button>
+                            <button
+                              type="button"
+                              className="swld-btn swld-btn-sm"
+                              style={{ background: "#7f1d1d", color: "#fff" }}
+                              onClick={() => openStatusReasonModal(item, "Blacklisted")}
+                              title="Blacklist account"
+                            >
+                              <ShieldAlert size={13} />
+                            </button>
                           </>
                         ) : (
                           <>
@@ -627,14 +699,15 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                             >
                               <CheckCircle2 size={13} />
                             </button>
-                            {item.status !== "Blocked" && (
+                            {item.status !== "Blacklisted" && (
                               <button
                                 type="button"
-                                className="swld-btn swld-btn-danger swld-btn-sm"
-                                onClick={() => openStatusReasonModal(item, "Blocked")}
-                                title="Block account with reason"
+                                className="swld-btn swld-btn-sm"
+                                style={{ background: "#7f1d1d", color: "#fff" }}
+                                onClick={() => openStatusReasonModal(item, "Blacklisted")}
+                                title="Blacklist account"
                               >
-                                <ShieldOff size={13} />
+                                <ShieldAlert size={13} />
                               </button>
                             )}
                           </>
@@ -919,6 +992,7 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                         <option>Pending Verification</option>
                         <option>Suspended</option>
                         <option>Blocked</option>
+                        <option>Blacklisted</option>
                         <option>Completed</option>
                         <option>Dropped</option>
                       </>
@@ -926,9 +1000,11 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                       <>
                         <option>Active</option>
                         <option>Pending Verification</option>
+                        <option>Ex-Employee</option>
+                        <option>Inactive</option>
                         <option>Suspended</option>
                         <option>Blocked</option>
-                        <option>Inactive</option>
+                        <option>Blacklisted</option>
                       </>
                     )}
                   </select>
@@ -941,18 +1017,44 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                     onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}
                   />
                 </div>
-                {(form.status === "Suspended" || form.status === "Blocked") && (
-                  <div className="swld-field swld-col-span-2">
-                    <label className="swld-label">
-                      Reason for {form.status} Status (shown to user)
-                    </label>
-                    <input
-                      className="swld-input"
-                      placeholder={`Enter reason why this account is ${form.status.toLowerCase()}...`}
-                      value={form.statusReason || ""}
-                      onChange={(e) => setForm({ ...form, statusReason: e.target.value })}
-                    />
-                  </div>
+                {(form.status === "Suspended" || form.status === "Blocked" || form.status === "Blacklisted" || form.status === "Ex-Employee") && (
+                  <>
+                    <div className="swld-field swld-col-span-2">
+                      <label className="swld-label">
+                        {form.status === "Ex-Employee" ? "Exit / Leaving Reason" : `Reason for ${form.status} Status (shown to user)`}
+                      </label>
+                      <input
+                        className="swld-input"
+                        placeholder={`Enter reason for ${form.status}...`}
+                        value={form.statusReason || ""}
+                        onChange={(e) => setForm({ ...form, statusReason: e.target.value })}
+                      />
+                    </div>
+                    {(form.status === "Ex-Employee" || form.status === "Blacklisted") && (
+                      <>
+                        <div className="swld-field">
+                          <label className="swld-label">Exit / Relieving Date</label>
+                          <input
+                            className="swld-input"
+                            type="date"
+                            value={form.exitDate || ""}
+                            onChange={(e) => setForm({ ...form, exitDate: e.target.value })}
+                          />
+                        </div>
+                        <div className="swld-field" style={{ justifyContent: "center" }}>
+                          <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
+                            <input
+                              type="checkbox"
+                              checked={form.status === "Blacklisted" ? false : form.eligibleForRehire !== false}
+                              disabled={form.status === "Blacklisted"}
+                              onChange={(e) => setForm({ ...form, eligibleForRehire: e.target.checked })}
+                            />
+                            Eligible for rehire
+                          </label>
+                        </div>
+                      </>
+                    )}
+                  </>
                 )}
                 <div className="swld-field swld-col-span-2">
                   <label className="swld-label">Profile Photo (auto-fills ID Card)</label>
@@ -1190,131 +1292,191 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
         </div>
       )}
 
-      {/* ═══════════ MODAL: SUSPEND / BLOCK REASON ═══════════ */}
-      {statusModal && (
-        <div className="swld-modal-backdrop" onClick={() => setStatusModal(null)}>
-          <div
-            className="swld-modal"
-            style={{ maxWidth: 460 }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="swld-modal-head">
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <div
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: 10,
-                    background:
-                      statusModal.nextStatus === "Blocked" ? "#fef2f2" : "#fffbeb",
-                    color:
-                      statusModal.nextStatus === "Blocked" ? "#dc2626" : "#d97706",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  {statusModal.nextStatus === "Blocked" ? (
-                    <ShieldOff size={17} />
-                  ) : (
-                    <Ban size={17} />
-                  )}
-                </div>
-                <div>
-                  <div className="swld-modal-title" style={{ fontSize: 15.5 }}>
-                    {statusModal.nextStatus === "Blocked" ? "Block" : "Suspend"} Account
+      {/* ═══════════ MODAL: STATUS REASON (EX-EMPLOYEE / SUSPEND / BLOCK / BLACKLIST) ═══════════ */}
+      {statusModal && (() => {
+        const st = statusModal.nextStatus;
+        const isBlacklist = st === "Blacklisted";
+        const isBlock = st === "Blocked";
+        const isExEmp = st === "Ex-Employee";
+        const iconBg = isBlacklist ? "#7f1d1d" : isBlock ? "#fef2f2" : isExEmp ? "var(--d-soft)" : "#fffbeb";
+        const iconColor = isBlacklist ? "#ffffff" : isBlock ? "#dc2626" : isExEmp ? "var(--d-heading)" : "#d97706";
+        const presets = isBlacklist
+          ? [
+              "Fraud / scam",
+              "Data theft / confidentiality breach",
+              "Severe misconduct",
+              "Fake documents",
+              "Legal / payment dispute",
+            ]
+          : isExEmp
+          ? [
+              "Resigned",
+              "Better opportunity",
+              "Contract ended",
+              "Relocated",
+              "Terminated",
+            ]
+          : [
+              "Policy violation",
+              "Pending compliance review",
+              "Security concern",
+              "Misconduct reported",
+              "Contract / internship ended",
+            ];
+
+        return (
+          <div className="swld-modal-backdrop" onClick={() => setStatusModal(null)}>
+            <div
+              className="swld-modal"
+              style={{ maxWidth: 480 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="swld-modal-head">
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <div
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 10,
+                      background: iconBg,
+                      color: iconColor,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {isBlacklist ? (
+                      <ShieldAlert size={17} />
+                    ) : isBlock ? (
+                      <ShieldOff size={17} />
+                    ) : isExEmp ? (
+                      <UserX size={17} />
+                    ) : (
+                      <Ban size={17} />
+                    )}
                   </div>
-                  <div style={{ fontSize: 12, color: "var(--d-muted)" }}>
-                    {statusModal.item.name} ·{" "}
-                    {isIntern ? statusModal.item.internCode : statusModal.item.empCode}
+                  <div>
+                    <div className="swld-modal-title" style={{ fontSize: 15.5 }}>
+                      {isExEmp ? "Mark as Ex-Employee" : isBlacklist ? "Blacklist Account" : `${st} Account`}
+                    </div>
+                    <div style={{ fontSize: 12, color: "var(--d-muted)" }}>
+                      {statusModal.item.name} ·{" "}
+                      {isIntern ? statusModal.item.internCode : statusModal.item.empCode}
+                    </div>
                   </div>
                 </div>
-              </div>
-              <button
-                type="button"
-                className="swld-icon-btn"
-                onClick={() => setStatusModal(null)}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <form onSubmit={confirmStatusModal} style={{ display: "grid", gap: 14 }}>
-              <div style={{ fontSize: 12.5, color: "var(--d-muted)", lineHeight: 1.55 }}>
-                If this user is currently logged in, they will be{" "}
-                <strong>immediately logged out</strong> and shown this reason on their screen and on every login attempt.
-              </div>
-
-              <div>
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--d-muted)", marginBottom: 6 }}>
-                  Quick Reasons
-                </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {[
-                    "Policy violation",
-                    "Pending compliance review",
-                    "Security concern",
-                    "Misconduct reported",
-                    "Contract / internship ended",
-                  ].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      className="swld-btn swld-btn-ghost swld-btn-sm"
-                      style={{ fontSize: 11.5, padding: "4px 9px" }}
-                      onClick={() => setStatusReason(preset)}
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="swld-field">
-                <label className="swld-label">
-                  Reason for {statusModal.nextStatus} *
-                </label>
-                <textarea
-                  className="swld-textarea"
-                  style={{ minHeight: 82 }}
-                  placeholder={`Explain why this account is being ${statusModal.nextStatus.toLowerCase()}...`}
-                  value={statusReason}
-                  onChange={(e) => setStatusReason(e.target.value)}
-                  required
-                  autoFocus
-                />
-              </div>
-
-              <div className="swld-modal-foot" style={{ paddingTop: 10 }}>
                 <button
                   type="button"
-                  className="swld-btn swld-btn-ghost"
+                  className="swld-icon-btn"
                   onClick={() => setStatusModal(null)}
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className={`swld-btn ${
-                    statusModal.nextStatus === "Blocked"
-                      ? "swld-btn-danger"
-                      : "swld-btn-primary"
-                  }`}
-                  style={
-                    statusModal.nextStatus === "Suspended"
-                      ? { background: "#d97706", borderColor: "#d97706", color: "#fff" }
-                      : undefined
-                  }
-                >
-                  {statusModal.nextStatus === "Blocked"
-                    ? "Block Account"
-                    : "Suspend Account"}
+                  <X size={16} />
                 </button>
               </div>
-            </form>
+
+              <form onSubmit={confirmStatusModal} style={{ display: "grid", gap: 14 }}>
+                <div style={{ fontSize: 12.5, color: "var(--d-muted)", lineHeight: 1.55 }}>
+                  If this user is currently logged in, they will be{" "}
+                  <strong>immediately logged out</strong> and shown this reason on login attempts.
+                </div>
+
+                {(isExEmp || isBlacklist) && (
+                  <div className="swld-form-grid">
+                    <div className="swld-field">
+                      <label className="swld-label">Exit / Relieving Date</label>
+                      <input
+                        className="swld-input"
+                        type="date"
+                        value={statusExitDate}
+                        onChange={(e) => setStatusExitDate(e.target.value)}
+                      />
+                    </div>
+                    {isExEmp && (
+                      <div className="swld-field" style={{ justifyContent: "center" }}>
+                        <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, fontWeight: 600, marginTop: 18 }}>
+                          <input
+                            type="checkbox"
+                            checked={statusRehire}
+                            onChange={(e) => setStatusRehire(e.target.checked)}
+                          />
+                          Eligible for rehire
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--d-muted)", marginBottom: 6 }}>
+                    Quick Reasons
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {presets.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        className="swld-btn swld-btn-ghost swld-btn-sm"
+                        style={{ fontSize: 11.5, padding: "4px 9px" }}
+                        onClick={() => setStatusReason(preset)}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="swld-field">
+                  <label className="swld-label">
+                    {isExEmp ? "Exit Reason *" : `Reason for ${st} *`}
+                  </label>
+                  <textarea
+                    className="swld-textarea"
+                    style={{ minHeight: 82 }}
+                    placeholder={
+                      isExEmp
+                        ? "e.g. Resigned after notice period completion..."
+                        : `Explain why this account is being ${st.toLowerCase()}...`
+                    }
+                    value={statusReason}
+                    onChange={(e) => setStatusReason(e.target.value)}
+                    required
+                    autoFocus
+                  />
+                </div>
+
+                <div className="swld-modal-foot" style={{ paddingTop: 10 }}>
+                  <button
+                    type="button"
+                    className="swld-btn swld-btn-ghost"
+                    onClick={() => setStatusModal(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className={`swld-btn ${isBlock || isBlacklist ? "swld-btn-danger" : "swld-btn-primary"}`}
+                    style={
+                      isBlacklist
+                        ? { background: "#7f1d1d", borderColor: "#7f1d1d", color: "#fff" }
+                        : st === "Suspended"
+                        ? { background: "#d97706", borderColor: "#d97706", color: "#fff" }
+                        : undefined
+                    }
+                  >
+                    {isExEmp
+                      ? "Save Ex-Employee"
+                      : isBlacklist
+                      ? "Blacklist Account"
+                      : isBlock
+                      ? "Block Account"
+                      : "Suspend Account"}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {deleteTarget && (
         <ConfirmDeleteModal

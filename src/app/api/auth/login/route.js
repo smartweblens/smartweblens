@@ -123,6 +123,36 @@ export async function POST(request) {
           { status: 403 }
         );
       }
+      if (emp.status === "Blacklisted") {
+        const reason = String(emp.statusReason || "").trim();
+        return NextResponse.json(
+          {
+            ok: false,
+            configured: true,
+            status: "Blacklisted",
+            reason,
+            error: reason
+              ? `Your account has been blacklisted. Reason: ${reason}`
+              : "Your account has been blacklisted. Please contact the administrator.",
+          },
+          { status: 403 }
+        );
+      }
+      if (emp.status === "Ex-Employee") {
+        const reason = String(emp.statusReason || "").trim();
+        return NextResponse.json(
+          {
+            ok: false,
+            configured: true,
+            status: "Ex-Employee",
+            reason,
+            error: reason
+              ? `This account is marked as Ex-Employee. Reason: ${reason}`
+              : "This account is marked as Ex-Employee and login access has been deactivated.",
+          },
+          { status: 403 }
+        );
+      }
       if (emp.status !== "Active") {
         return NextResponse.json(
           { ok: false, configured: true, error: "This employee account is currently inactive." },
@@ -202,6 +232,21 @@ export async function POST(request) {
             error: reason
               ? `Your account has been blocked. Reason: ${reason}`
               : "Your account has been blocked. Please contact the administrator.",
+          },
+          { status: 403 }
+        );
+      }
+      if (intern.status === "Blacklisted") {
+        const reason = String(intern.statusReason || "").trim();
+        return NextResponse.json(
+          {
+            ok: false,
+            configured: true,
+            status: "Blacklisted",
+            reason,
+            error: reason
+              ? `Your account has been blacklisted. Reason: ${reason}`
+              : "Your account has been blacklisted. Please contact the administrator.",
           },
           { status: 403 }
         );

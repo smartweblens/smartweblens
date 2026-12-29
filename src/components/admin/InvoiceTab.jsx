@@ -894,7 +894,13 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
             },
           ],
     }));
-    notify(`Loaded client: ${found.companyName}`);
+    if (found.status === "Blacklisted") {
+      notify(
+        `Warning: ${found.companyName} is BLACKLISTED${found.blacklistReason ? ` (${found.blacklistReason})` : ""}`
+      );
+    } else {
+      notify(`Loaded client: ${found.companyName}`);
+    }
   };
 
   const updateItem = (idx, patch) => {
