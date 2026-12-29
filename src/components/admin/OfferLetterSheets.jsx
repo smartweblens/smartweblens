@@ -51,7 +51,10 @@ export const computeSalaryBreakdown = (form = {}) => {
       : Math.max(0, Math.round(monthlyGross - basic - hra));
 
   const computedMonthly = basic + hra + specialAllowance;
-  const employerPf = parseAmount(form.employerPf);
+  const employerPf =
+    form.employerPf !== undefined && String(form.employerPf).trim() !== ""
+      ? parseAmount(form.employerPf)
+      : Math.round(basic * 0.12);
   const monthlyBonus = parseAmount(form.monthlyBonus);
   const totalMonthlyCtc = computedMonthly + employerPf + monthlyBonus;
 
@@ -686,20 +689,6 @@ export function OfferLetterDocument({ form, settings, displayRef }) {
               <strong>Ref. No.:</strong>{" "}
               <span style={{ fontFamily: "ui-monospace, monospace", fontWeight: 700 }}>{displayRef}</span>
             </span>
-            <span
-              style={{
-                padding: "3px 10px",
-                borderRadius: 999,
-                background: "#fee2e2",
-                color: "#991b1b",
-                fontSize: 9.5,
-                fontWeight: 800,
-                letterSpacing: "0.06em",
-                textTransform: "uppercase",
-              }}
-            >
-              Confidential · Employment Offer
-            </span>
             <span>
               <strong>Date:</strong> <OrdinalDate iso={form.issueDate} />
             </span>
@@ -707,7 +696,7 @@ export function OfferLetterDocument({ form, settings, displayRef }) {
 
           <div style={{ background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: 8, padding: "11px 14px", marginBottom: 14, fontSize: 11 }}>
             <div style={{ fontSize: 9.5, fontWeight: 800, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 3 }}>
-              Private &amp; Confidential — To
+              To
             </div>
             <div style={{ fontSize: 13.5, fontWeight: 800, color: "#0b3d5c" }}>
               {form.name || "Candidate Name"}
@@ -803,13 +792,11 @@ export function OfferLetterDocument({ form, settings, displayRef }) {
                 <td style={{ ...tdLabelStyle, width: "24%", textAlign: "right", color: "#0b3d5c" }}>{formatINR(sal.monthlyGross)}</td>
                 <td style={{ ...tdLabelStyle, width: "24%", textAlign: "right", color: "#0b3d5c" }}>{formatINR(sal.annualGross)}</td>
               </tr>
-              {sal.employerPf > 0 && (
-                <tr>
-                  <td style={{ ...tdValStyle, width: "52%" }}>Employer Provident Fund / Statutory Contribution (B)</td>
-                  <td style={{ ...tdValStyle, width: "24%", textAlign: "right" }}>{formatINR(sal.employerPf)}</td>
-                  <td style={{ ...tdValStyle, width: "24%", textAlign: "right" }}>{formatINR(sal.annualPf)}</td>
-                </tr>
-              )}
+              <tr>
+                <td style={{ ...tdValStyle, width: "52%" }}>Employer&apos;s Provident Fund (PF) (B)</td>
+                <td style={{ ...tdValStyle, width: "24%", textAlign: "right" }}>{formatINR(sal.employerPf)}</td>
+                <td style={{ ...tdValStyle, width: "24%", textAlign: "right" }}>{formatINR(sal.annualPf)}</td>
+              </tr>
               {sal.monthlyBonus > 0 && (
                 <tr>
                   <td style={{ ...tdValStyle, width: "52%" }}>Performance Incentive / Variable Pay (C)</td>

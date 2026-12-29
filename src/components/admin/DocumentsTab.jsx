@@ -1417,13 +1417,13 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
                           />
                         </div>
                         <div className="swld-field">
-                          <label className="swld-label">Employer PF / Statutory (monthly)</label>
+                          <label className="swld-label">Employer&apos;s PF (default 12% of Basic)</label>
                           <input
                             className="swld-input"
                             type="number"
                             min="0"
-                            placeholder="Optional (0)"
-                            value={form.employerPf || ""}
+                            placeholder="Auto (12% of Basic)"
+                            value={form.employerPf ?? ""}
                             onChange={(e) => setForm({ ...form, employerPf: e.target.value })}
                           />
                         </div>
