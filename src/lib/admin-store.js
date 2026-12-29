@@ -234,13 +234,32 @@ export const restoreTrashRecord = (prev, trashItem) => {
 // Debounced sync queue so rapid typing (like bonus/deduction inputs) saves cleanly to Supabase
 let pendingPatch = {};
 let saveTimer = null;
+let flushInFlight = false;
+let fullRefreshInFlight = false;
+let chatSyncInFlight = false;
+let mutationVersion = 0;
+let lastChatVersion = "";
+let lastChatSignature = "";
+
+const computeChatSignature = (groups = [], messages = []) => {
+  try {
+    return JSON.stringify({ g: groups, m: messages });
+  } catch {
+    return `${groups.length}:${messages.length}:${Date.now()}`;
+  }
+};
 
 const flushPatchToServer = async () => {
+  if (flushInFlight) return;
   const keys = Object.keys(pendingPatch);
   if (keys.length === 0) return;
   const payload = pendingPatch;
   pendingPatch = {};
+  const touchesChat =
+    Object.prototype.hasOwnProperty.call(payload, "groups") ||
+    Object.prototype.hasOwnProperty.call(payload, "messages");
 
+  flushInFlight = true;
   memoryMeta = { ...memoryMeta, syncing: true, error: "" };
   notifyListeners();
 
@@ -267,7 +286,25 @@ const flushPatchToServer = async () => {
       return;
     }
     if (data.state) {
-      memoryDb = data.state;
+      const queuedKeys = Object.keys(pendingPatch);
+      if (queuedKeys.length === 0) {
+        memoryDb = data.state;
+      } else {
+        // Keep newer local edits that happened while this PUT was in flight
+        const merged = { ...data.state };
+        for (const k of queuedKeys) {
+          merged[k] = pendingPatch[k];
+        }
+        memoryDb = merged;
+      }
+      if (touchesChat && queuedKeys.length === 0) {
+        // Force next lightweight chat poll to fetch fresh server updated_at & concurrent messages
+        lastChatVersion = "";
+        lastChatSignature = computeChatSignature(
+          memoryDb.groups || [],
+          memoryDb.messages || []
+        );
+      }
     }
     memoryMeta = { ...memoryMeta, syncing: false, configured: true, error: "" };
     notifyListeners();
@@ -278,16 +315,38 @@ const flushPatchToServer = async () => {
       error: err?.message || "Network error while saving to database.",
     };
     notifyListeners();
+  } finally {
+    flushInFlight = false;
+    if (Object.keys(pendingPatch).length > 0) {
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+      flushPatchToServer();
+    }
   }
+};
+
+export const flushAdminPatchNow = () => {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  return flushPatchToServer();
 };
 
 const queueKeysForSync = (prevState, nextState) => {
   const allKeys = new Set([...Object.keys(prevState), ...Object.keys(nextState)]);
+  let changed = false;
   allKeys.forEach((k) => {
     if (prevState[k] !== nextState[k]) {
       pendingPatch[k] = nextState[k];
+      changed = true;
     }
   });
+  if (changed) {
+    mutationVersion += 1;
+  }
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     flushPatchToServer();
@@ -323,6 +382,7 @@ export const updateAdminDB = (updater, logEntry = null) => {
 
 // Load authenticated session & live database state from Supabase
 export const hydrateAdminSession = async () => {
+  const startVer = mutationVersion;
   try {
     const res = await fetch("/api/admin/state", {
       method: "GET",
@@ -353,8 +413,15 @@ export const hydrateAdminSession = async () => {
       notifyListeners();
       return { ok: false, configured: true, session: null };
     }
+    if (startVer === mutationVersion && Object.keys(pendingPatch).length === 0) {
+      memoryDb = data.state || EMPTY_ADMIN_STATE;
+      lastChatVersion = "";
+      lastChatSignature = computeChatSignature(
+        memoryDb.groups || [],
+        memoryDb.messages || []
+      );
+    }
     memorySession = data.session;
-    memoryDb = data.state || EMPTY_ADMIN_STATE;
     memoryMeta = { loaded: true, configured: true, syncing: false, error: "", revoked: null };
     notifyListeners();
     return { ok: true, configured: true, session: data.session };
@@ -371,8 +438,17 @@ export const hydrateAdminSession = async () => {
 };
 
 export const refreshAdminState = async () => {
-  // Don't overwrite unsaved local edits while a patch is queued
-  if (Object.keys(pendingPatch).length > 0 || memoryMeta.syncing) return;
+  // Don't pile up overlapping full DB reads or overwrite unsaved local edits
+  if (
+    fullRefreshInFlight ||
+    flushInFlight ||
+    Object.keys(pendingPatch).length > 0 ||
+    memoryMeta.syncing
+  ) {
+    return;
+  }
+  fullRefreshInFlight = true;
+  const startVer = mutationVersion;
   try {
     const res = await fetch("/api/admin/state", {
       method: "GET",
@@ -385,13 +461,91 @@ export const refreshAdminState = async () => {
       return;
     }
     if (!res.ok) return;
+    // Discard stale GET response if a local mutation or save happened while in flight
+    if (
+      startVer !== mutationVersion ||
+      flushInFlight ||
+      Object.keys(pendingPatch).length > 0 ||
+      memoryMeta.syncing
+    ) {
+      return;
+    }
     if (data.ok && data.state) {
       memoryDb = data.state;
       memorySession = data.session || memorySession;
+      lastChatSignature = computeChatSignature(
+        memoryDb.groups || [],
+        memoryDb.messages || []
+      );
       notifyListeners();
     }
   } catch {
     // Ignore transient polling failures
+  } finally {
+    fullRefreshInFlight = false;
+  }
+};
+
+// Ultra-lightweight chat-only sync (checks 2 timestamps first; only downloads groups/messages on change)
+export const syncChatOnly = async () => {
+  if (
+    chatSyncInFlight ||
+    flushInFlight ||
+    !memorySession ||
+    pendingPatch.groups !== undefined ||
+    pendingPatch.messages !== undefined ||
+    memoryMeta.syncing
+  ) {
+    return false;
+  }
+  chatSyncInFlight = true;
+  const startVer = mutationVersion;
+  try {
+    const qs = lastChatVersion
+      ? `?since=${encodeURIComponent(lastChatVersion)}`
+      : "";
+    const res = await fetch(`/api/chat/sync${qs}`, {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!res.ok) return false;
+    const data = await res.json().catch(() => ({}));
+    if (!data?.ok) return false;
+
+    // Discard stale response if local edits happened while request was in flight
+    if (
+      startVer !== mutationVersion ||
+      flushInFlight ||
+      pendingPatch.groups !== undefined ||
+      pendingPatch.messages !== undefined ||
+      memoryMeta.syncing
+    ) {
+      return false;
+    }
+
+    if (typeof data.version === "string" && data.version) {
+      lastChatVersion = data.version;
+    }
+    if (data.unchanged) return false;
+
+    const nextGroups = Array.isArray(data.groups) ? data.groups : [];
+    const nextMessages = Array.isArray(data.messages) ? data.messages : [];
+    const nextSig = computeChatSignature(nextGroups, nextMessages);
+    if (nextSig === lastChatSignature) return false;
+
+    lastChatSignature = nextSig;
+    memoryDb = {
+      ...memoryDb,
+      groups: nextGroups,
+      messages: nextMessages,
+    };
+    notifyListeners();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    chatSyncInFlight = false;
   }
 };
 
@@ -414,6 +568,10 @@ export const logoutUser = async () => {
   } catch {
     // Ignore network errors on logout
   }
+  pendingPatch = {};
+  lastChatVersion = "";
+  lastChatSignature = "";
+  mutationVersion += 1;
   memorySession = null;
   memoryDb = EMPTY_ADMIN_STATE;
   notifyListeners();

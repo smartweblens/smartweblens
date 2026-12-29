@@ -123,12 +123,15 @@ export default function DashboardShell({ portalMode = "admin" }) {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  // Hydrate authenticated session & live Supabase state on mount + fast real-time status/permission sync
+  // Hydrate authenticated session & live Supabase state on mount + periodic status/permission sync
+  // (Group Chat & DMs run their own ultra-lightweight 1.2s sync via /api/chat/sync)
   useEffect(() => {
     hydrateAdminSession();
     const interval = setInterval(() => {
-      refreshAdminState();
-    }, 3500);
+      if (document.visibilityState === "visible") {
+        refreshAdminState();
+      }
+    }, 7000);
     const onFocus = () => {
       refreshAdminState();
     };

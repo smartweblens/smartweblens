@@ -229,6 +229,112 @@ export const fetchSupabaseState = async () => {
   return normalizeState(map);
 };
 
+export const fetchChatSyncFromSupabase = async (session, sinceVersion = "") => {
+  const { url, serviceKey, configured } = getSupabaseConfig();
+  if (!configured) {
+    throw new Error("SUPABASE_NOT_CONFIGURED");
+  }
+  if (isPublishableKey(serviceKey)) {
+    throw new Error(
+      "Wrong key in SUPABASE_SERVICE_ROLE_KEY: you used an anon/publishable key. Replace it with the service_role / sb_secret_... secret key from Supabase Settings -> API Keys."
+    );
+  }
+
+  // Step 1: Ultra-lightweight metadata check (only 2 timestamps, ~200 bytes)
+  const metaRes = await fetch(
+    `${url}/rest/v1/swl_store?select=key,updated_at&key=in.(groups,messages)`,
+    {
+      method: "GET",
+      headers: supabaseHeaders(),
+      cache: "no-store",
+    }
+  );
+  if (!metaRes.ok) {
+    const errText = await metaRes.text();
+    throw new Error(`Supabase chat check failed (${metaRes.status}): ${errText}`);
+  }
+  const metaRows = await metaRes.json();
+  const version = (Array.isArray(metaRows) ? metaRows : [])
+    .map((r) => `${r.key}:${r.updated_at || ""}`)
+    .sort()
+    .join("|");
+
+  if (sinceVersion && version && sinceVersion === version) {
+    return { unchanged: true, version };
+  }
+
+  // Step 2: Fetch ONLY groups & messages rows (skips photos, docs, invoices, blogs, etc.)
+  const dataRes = await fetch(
+    `${url}/rest/v1/swl_store?select=key,value&key=in.(groups,messages)`,
+    {
+      method: "GET",
+      headers: supabaseHeaders(),
+      cache: "no-store",
+    }
+  );
+  if (!dataRes.ok) {
+    const errText = await dataRes.text();
+    throw new Error(`Supabase chat read failed (${dataRes.status}): ${errText}`);
+  }
+  const dataRows = await dataRes.json();
+  const map = {};
+  for (const row of Array.isArray(dataRows) ? dataRows : []) {
+    if (row && row.key) map[row.key] = row.value;
+  }
+
+  const rawGroups = Array.isArray(map.groups) ? map.groups : [];
+  const rawMessages = Array.isArray(map.messages) ? map.messages : [];
+
+  // Step 3: Only fetch directory rows if a legacy group lacks explicit memberIds
+  const needsDirectory = rawGroups.some(
+    (g) =>
+      !g ||
+      !Array.isArray(g.memberIds) ||
+      g.memberIds.length === 0 ||
+      g.id === "grp_general"
+  );
+  let lookupState = { settings: {}, employees: [], interns: [] };
+  if (needsDirectory) {
+    const dirRes = await fetch(
+      `${url}/rest/v1/swl_store?select=key,value&key=in.(settings,employees,interns)`,
+      {
+        method: "GET",
+        headers: supabaseHeaders(),
+        cache: "no-store",
+      }
+    );
+    if (dirRes.ok) {
+      const dirRows = await dirRes.json();
+      for (const row of Array.isArray(dirRows) ? dirRows : []) {
+        if (row && row.key) lookupState[row.key] = row.value;
+      }
+    }
+  }
+
+  const visibleGroups = rawGroups
+    .filter((g) => g && g.id && isGroupMember(g, session?.id, lookupState))
+    .map((g) => {
+      const norm = normalizeGroup(g, lookupState);
+      return {
+        ...norm,
+        members:
+          Array.isArray(g.members) && g.members.length > 0 && !needsDirectory
+            ? g.members
+            : norm.members,
+      };
+    });
+
+  const visibleGroupIds = new Set(visibleGroups.map((g) => g.id));
+  const visibleMessages = rawMessages.filter((m) => m && visibleGroupIds.has(m.groupId));
+
+  return {
+    unchanged: false,
+    version,
+    groups: visibleGroups,
+    messages: visibleMessages,
+  };
+};
+
 export const saveSupabaseState = async (state, keysToWrite = STORE_KEYS) => {
   const { url, configured } = getSupabaseConfig();
   if (!configured) {

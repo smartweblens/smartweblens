@@ -32,9 +32,11 @@ import {
 import {
   compressImageToDataUrl,
   exportToCSV,
+  flushAdminPatchNow,
   formatDate,
   formatTime,
   getInitials,
+  syncChatOnly,
   uid,
   updateAdminDB,
 } from "@/lib/admin-store";
@@ -468,6 +470,31 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
     return () => clearInterval(id);
   }, []);
 
+  // Fast real-time chat sync via lightweight /api/chat/sync endpoint (1.2s interval)
+  useEffect(() => {
+    syncChatOnly();
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        syncChatOnly();
+      }
+    }, 1200);
+    const onFocus = () => {
+      syncChatOnly();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        syncChatOnly();
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
   const toggleAutoDownload = () => {
     setAutoDownload((prev) => {
       const next = !prev;
@@ -493,11 +520,53 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
 
   const imgInputRef = useRef(null);
   const docInputRef = useRef(null);
+  const messagesBoxRef = useRef(null);
+  const messagesEndRef = useRef(null);
+  const prevGroupIdRef = useRef(null);
+  const prevLastMsgIdRef = useRef(null);
+  const prevMsgCountRef = useRef(0);
+
   const groupMessages = (db.messages || []).filter(
     (m) =>
       m.groupId === selectedId &&
       !(Array.isArray(m.deletedForIds) && m.deletedForIds.includes(userId))
   );
+
+  // Auto-scroll on group switch, own send, or incoming message when near bottom
+  const lastMsg = groupMessages[groupMessages.length - 1] || null;
+  const lastMsgId = lastMsg?.id || null;
+  const msgCount = groupMessages.length;
+  const lastMsgMine = lastMsg
+    ? lastMsg.senderId
+      ? lastMsg.senderId === userId
+      : lastMsg.sender === session?.name
+    : false;
+
+  useEffect(() => {
+    const box = messagesBoxRef.current;
+    const end = messagesEndRef.current;
+    if (!box || !end) return;
+
+    const switchedGroup = prevGroupIdRef.current !== selectedId;
+    const hasNewMsg =
+      lastMsgId !== prevLastMsgIdRef.current || msgCount > prevMsgCountRef.current;
+
+    prevGroupIdRef.current = selectedId;
+    prevLastMsgIdRef.current = lastMsgId;
+    prevMsgCountRef.current = msgCount;
+
+    if (switchedGroup) {
+      end.scrollIntoView({ behavior: "auto", block: "end" });
+      return;
+    }
+
+    if (hasNewMsg) {
+      const distanceFromBottom = box.scrollHeight - box.scrollTop - box.clientHeight;
+      if (lastMsgMine || distanceFromBottom < 180) {
+        end.scrollIntoView({ behavior: "smooth", block: "end" });
+      }
+    }
+  }, [selectedId, lastMsgId, msgCount, lastMsgMine]);
 
   const isSuperAdmin = session?.userType === "admin";
   const UNSEND_WINDOW_MS = 60 * 1000;
@@ -706,6 +775,7 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
       }));
       setText("");
       setTag("");
+      flushAdminPatchNow();
       return;
     }
 
@@ -734,6 +804,7 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
           },
         ],
       }));
+      flushAdminPatchNow();
       clearPendingFiles();
       setText("");
       setTag("");
@@ -1055,7 +1126,32 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
       {/* Left groups & direct messages list */}
       <div className="swld-chat-list">
         <div style={{ padding: 14, borderBottom: "1px solid var(--d-border)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-          <strong style={{ fontSize: 13.5, color: "var(--d-heading)" }}>Chats</strong>
+          <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+            <strong style={{ fontSize: 13.5, color: "var(--d-heading)" }}>Chats</strong>
+            <span
+              title="Messages sync automatically in real time"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+                fontSize: 10,
+                fontWeight: 700,
+                color: "var(--d-subtle)",
+                letterSpacing: "0.02em",
+              }}
+            >
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: "50%",
+                  background: "#10b981",
+                  display: "inline-block",
+                }}
+              />
+              Live
+            </span>
+          </div>
           <div style={{ display: "flex", gap: 5 }}>
             {canStartDm && (
               <button
@@ -1347,7 +1443,7 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
               </div>
             )}
 
-            <div className="swld-chat-messages">
+            <div className="swld-chat-messages" ref={messagesBoxRef}>
               {groupMessages.length === 0 ? (
                 <div style={{ margin: "auto", color: "var(--d-subtle)", fontSize: 13 }}>
                   No messages yet. Start the discussion!
@@ -1657,6 +1753,7 @@ export function ChatTab({ db, session, notify, activeGroupId, onSelectGroup }) {
                   );
                 })
               )}
+              <div ref={messagesEndRef} style={{ height: 1, flexShrink: 0 }} />
             </div>
 
             {canSend ? (
