@@ -52,6 +52,7 @@ export {
   formatQuotationNo,
   generatePassword,
   inferDepartmentFromRole,
+  normalizeDocRef,
   replaceClientCodeYear,
   replaceCodeYear,
   replaceDocRefYear,
