@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { gsap, useGSAP } from "@/lib/gsap";
 import { authenticateUser, setAdminTheme, useAdminTheme } from "@/lib/admin-store";
+import { pingOtherActiveTab } from "@/lib/tab-guard";
 
 const PARTICLES = [
   { top: "14%", left: "12%", delay: 0 },
@@ -48,9 +49,17 @@ export default function SwlAdminLoginPage() {
     let active = true;
     fetch("/api/auth/session", { credentials: "same-origin" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
+      .then(async (data) => {
         if (!active) return;
         if (data?.session?.userType === "admin") {
+          const busy = await pingOtherActiveTab(data.session.id);
+          if (!active) return;
+          if (busy) {
+            setError(
+              "This account is already open in another browser tab. Please close the existing tab first."
+            );
+            return;
+          }
           const isSubdomain =
             typeof window !== "undefined" &&
             window.location.hostname.toLowerCase().startsWith("admin.");

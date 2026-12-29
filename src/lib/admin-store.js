@@ -2,6 +2,10 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
+  claimTabLock,
+  releaseTabLock,
+} from "@/lib/tab-guard";
+import {
   ADMIN_MODULES,
   ALL_MODULE_IDS,
   DEFAULT_ADMIN_STATE,
@@ -823,12 +827,15 @@ export const logoutUser = async () => {
   lastRemindersVersion = "";
   lastRemindersSignature = "";
   mutationVersion += 1;
+  if (memorySession?.id) {
+    releaseTabLock(memorySession.id);
+  }
   memorySession = null;
   memoryDb = EMPTY_ADMIN_STATE;
   notifyListeners();
 };
 
-// Server-side authentication backed by Supabase + signed HttpOnly cookie
+// Server-side authentication backed by Supabase + signed HttpOnly cookie + single-tab guard
 export const authenticateUser = async (
   identifier,
   password,
@@ -849,6 +856,18 @@ export const authenticateUser = async (
         error: data.error || "Login failed. Please check your credentials.",
       };
     }
+
+    // Single-tab boundary: block login if this account is already open in another tab
+    const lockCheck = await claimTabLock(data.session?.id);
+    if (!lockCheck.ok) {
+      return {
+        ok: false,
+        configured: true,
+        duplicateTab: true,
+        error: lockCheck.error,
+      };
+    }
+
     memorySession = data.session;
     await hydrateAdminSession();
     return { ok: true, configured: true, session: data.session };

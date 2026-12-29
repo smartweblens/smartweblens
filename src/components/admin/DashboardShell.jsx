@@ -84,6 +84,11 @@ import {
   stopAlarmLoop,
   unlockReminderAudio,
 } from "@/lib/reminder-utils";
+import {
+  claimTabLock,
+  startActiveTabHeartbeat,
+  subscribeTabReleased,
+} from "@/lib/tab-guard";
 import OverviewTab from "@/components/admin/OverviewTab";
 import BlogTab from "@/components/admin/BlogTab";
 import PeopleTab from "@/components/admin/PeopleTab";
@@ -153,6 +158,8 @@ export default function DashboardShell({ portalMode = "admin" }) {
   const desktopNotifiedAlarmRef = useRef(new Set());
   const visibleRemindersRef = useRef([]);
   const sessionIdRef = useRef(null);
+  const [tabGuardStatus, setTabGuardStatus] = useState("checking"); // "checking" | "owned" | "blocked"
+  const [otherTabClosed, setOtherTabClosed] = useState(false);
 
   const mounted = meta.loaded;
 
@@ -170,10 +177,52 @@ export default function DashboardShell({ portalMode = "admin" }) {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  // Hydrate authenticated session & live Supabase state on mount + periodic status/permission sync
-  // (Group Chat & DMs run their own ultra-lightweight 1.2s sync via /api/chat/sync)
+  // Hydrate authenticated session & live Supabase state on mount
   useEffect(() => {
     hydrateAdminSession();
+  }, []);
+
+  // Single-Tab Session Boundary: ensure only ONE tab runs this account at a time
+  useEffect(() => {
+    if (!mounted || !session?.id) return;
+    let active = true;
+    let stopHeartbeat = () => {};
+
+    claimTabLock(session.id).then((res) => {
+      if (!active) return;
+      if (!res.ok) {
+        stopAlarmLoop();
+        setTabGuardStatus("blocked");
+        setOtherTabClosed(false);
+        return;
+      }
+      setTabGuardStatus("owned");
+      setOtherTabClosed(false);
+      stopHeartbeat = startActiveTabHeartbeat(session.id, {
+        onConflict: () => {
+          stopAlarmLoop();
+          setTabGuardStatus("blocked");
+        },
+      });
+    });
+
+    return () => {
+      active = false;
+      stopHeartbeat();
+    };
+  }, [mounted, session?.id]);
+
+  // Listen for the other tab closing/logging out while blocked
+  useEffect(() => {
+    if (tabGuardStatus !== "blocked" || !session?.id) return;
+    return subscribeTabReleased(session.id, () => {
+      setOtherTabClosed(true);
+    });
+  }, [tabGuardStatus, session?.id]);
+
+  // Live Supabase sync & audio unlock (ONLY active in the owning tab)
+  useEffect(() => {
+    if (tabGuardStatus !== "owned") return;
     const interval = setInterval(() => {
       if (document.visibilityState === "visible") {
         refreshAdminState();
@@ -220,7 +269,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
       window.removeEventListener("pointerdown", onUnlockAudio);
       window.removeEventListener("keydown", onUnlockAudio);
     };
-  }, []);
+  }, [tabGuardStatus]);
 
   // Close Bell notification popover on outside click
   useEffect(() => {
@@ -397,9 +446,9 @@ export default function DashboardShell({ portalMode = "admin" }) {
     sessionIdRef.current = session?.id || null;
   }, [visibleReminders, session]);
 
-  // Global Priority-Based Reminder Alarm Engine (runs on every tab)
+  // Global Priority-Based Reminder Alarm Engine (runs ONLY in the owning tab)
   useEffect(() => {
-    if (!mounted || !session?.id) return;
+    if (!mounted || !session?.id || tabGuardStatus !== "owned") return;
     const MAX_OVERDUE_ALARM_MS = 24 * 60 * 60 * 1000;
 
     const alarmTimer = setInterval(() => {
@@ -465,7 +514,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
       clearInterval(alarmTimer);
       stopAlarmLoop();
     };
-  }, [mounted, session?.id]);
+  }, [mounted, session?.id, tabGuardStatus]);
 
   const handleDismissAlarm = (reminder) => {
     stopAlarmLoop();
@@ -659,7 +708,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
     );
   }
 
-  if (!mounted || !session) {
+  if (!mounted || !session || tabGuardStatus === "checking") {
     return (
       <div
         className="swld-app"
@@ -668,7 +717,103 @@ export default function DashboardShell({ portalMode = "admin" }) {
       >
         <div style={{ textAlign: "center", color: "var(--d-muted)" }}>
           <Lock size={28} style={{ color: "var(--d-teal)", margin: "0 auto 10px" }} />
-          <div style={{ fontSize: 13.5, fontWeight: 600 }}>Checking admin session...</div>
+          <div style={{ fontSize: 13.5, fontWeight: 600 }}>Checking session...</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (tabGuardStatus === "blocked") {
+    return (
+      <div
+        className="swld-app"
+        data-theme={theme}
+        style={{
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 24,
+        }}
+      >
+        <div
+          className="swld-card"
+          style={{
+            maxWidth: 460,
+            width: "100%",
+            textAlign: "center",
+            padding: "32px 28px",
+          }}
+        >
+          <div
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: "50%",
+              background: "var(--d-warn-soft, #fef3c7)",
+              color: "#d97706",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              margin: "0 auto 16px",
+            }}
+          >
+            <ShieldOff size={26} />
+          </div>
+          <h2
+            style={{
+              fontFamily: "var(--font-head)",
+              fontSize: 20,
+              fontWeight: 800,
+              color: "var(--d-heading)",
+              marginBottom: 8,
+            }}
+          >
+            Account Already Open in Another Tab
+          </h2>
+          <p
+            style={{
+              fontSize: 13.5,
+              lineHeight: 1.6,
+              color: "var(--d-muted)",
+              marginBottom: 18,
+            }}
+          >
+            <strong>{session.name}</strong> is currently active in another browser tab. For security, only one tab can be logged in with this account at a time. Please close the other tab to continue here.
+          </p>
+          {otherTabClosed && (
+            <div
+              style={{
+                padding: "9px 12px",
+                borderRadius: 10,
+                background: "var(--d-soft)",
+                border: "1px solid var(--d-teal)",
+                color: "var(--d-teal-text)",
+                fontSize: 12.5,
+                fontWeight: 600,
+                marginBottom: 16,
+              }}
+            >
+              The other tab has been closed. Click Try Again to continue.
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="swld-btn swld-btn-primary"
+              style={{ flex: 1, justifyContent: "center" }}
+              onClick={async () => {
+                setTabGuardStatus("checking");
+                const res = await claimTabLock(session.id);
+                if (res.ok) {
+                  setTabGuardStatus("owned");
+                  setOtherTabClosed(false);
+                } else {
+                  setTabGuardStatus("blocked");
+                }
+              }}
+            >
+              Try Again
+            </button>
+          </div>
         </div>
       </div>
     );
