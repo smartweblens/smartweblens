@@ -5,7 +5,7 @@ import {
   formatPersonCode,
   normalizeDocRef,
 } from "@/lib/admin-defaults";
-import { isGroupMember, normalizeGroup } from "@/lib/chat-utils";
+import { isGroupMember, isHrOrAdminUser, normalizeGroup } from "@/lib/chat-utils";
 import { isNoticeVisibleToUser } from "@/lib/notice-utils";
 import { isReminderVisibleToUser } from "@/lib/reminder-utils";
 
@@ -747,7 +747,11 @@ export const checkLiveAccountStatus = (state, session) => {
 // Strip sensitive fields before sending state to the browser
 export const sanitizeStateForSession = (state, session) => {
   const isAdmin = session?.userType === "admin";
-  const canManageDocs = isAdmin || (Array.isArray(session?.permissions) && session.permissions.includes("documents"));
+  const perms = new Set(Array.isArray(session?.permissions) ? session.permissions : []);
+  const isHr = isHrOrAdminUser(session, state);
+  const canManageDocs = isAdmin || perms.has("documents");
+  const canManageAttendance = isAdmin || (isHr && perms.has("attendance"));
+  const canViewTrash = isAdmin || perms.has("trash");
   const maskedSettings = {
     ...(state.settings || {}),
     adminPassword: "",
@@ -757,9 +761,9 @@ export const sanitizeStateForSession = (state, session) => {
     delete maskedSettings.adminPassword;
   }
 
-  // Filter attendance strictly to own record for non-super-admin
+  // Filter attendance strictly to own record unless Super Admin or HR with attendance access
   let attendance = state.attendance || {};
-  if (!isAdmin) {
+  if (!canManageAttendance) {
     const ownOnly = {};
     for (const [d, dayMap] of Object.entries(attendance)) {
       if (dayMap && dayMap[session.id]) {
@@ -819,7 +823,7 @@ export const sanitizeStateForSession = (state, session) => {
     })),
     attendance,
     documents,
-    trash: isAdmin
+    trash: canViewTrash
       ? (state.trash || []).map((t) =>
           t && (t.entity === "employees" || t.entity === "interns") && t.record
             ? { ...t, record: { ...t.record, password: "" } }

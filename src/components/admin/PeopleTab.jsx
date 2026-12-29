@@ -30,8 +30,10 @@ import {
 import {
   ADMIN_MODULES,
   EXTRA_PERMISSIONS,
+  INTERN_TRACKS,
   appendTrashItem,
   compressImageToDataUrl,
+  flushAdminPatchNow,
   formatPersonCode,
   generatePassword,
   getInitials,
@@ -131,7 +133,9 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
         ? {
             internCode: formatPersonCode("intern", defaultDate, seq),
             college: "",
-            track: "Web Development",
+            track: "Full Stack Developer Intern (MERN)",
+            customTrack: "",
+            stipendType: "Paid",
             mentor: db.employees?.[0]?.name || "Super Admin",
             stipend: 5000,
             startDate: defaultDate,
@@ -172,9 +176,16 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
 
   const openEdit = (item) => {
     setEditingId(item.id);
+    const derivedStipendType =
+      item.stipendType ||
+      (isIntern && !(Number(item.stipend || 0) > 0) ? "Unpaid" : "Paid");
+    const knownTrack = !isIntern || INTERN_TRACKS.includes(item.track);
     setForm({
       ...item,
       password: "",
+      stipendType: derivedStipendType,
+      track: knownTrack ? item.track : "Other",
+      customTrack: knownTrack ? "" : item.track || "",
       permissions: item.permissions || ["overview"],
     });
     setModalOpen(true);
@@ -197,35 +208,60 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
     if (!form.name.trim() || !form.loginId.trim()) return;
     if (!editingId && !form.password.trim()) return;
 
+    const finalTrack = isIntern
+      ? form.track === "Other"
+        ? String(form.customTrack || "").trim() || "Other"
+        : form.track
+      : form.track;
+    const finalStipendType = isIntern ? (form.stipendType === "Unpaid" ? "Unpaid" : "Paid") : undefined;
+    const finalStipend = isIntern
+      ? finalStipendType === "Unpaid"
+        ? 0
+        : Number(form.stipend) || 0
+      : undefined;
+
+    const cleanForm = {
+      ...form,
+      ...(isIntern
+        ? {
+            track: finalTrack,
+            stipendType: finalStipendType,
+            stipend: finalStipend,
+          }
+        : {}),
+    };
+    delete cleanForm.customTrack;
+
     if (editingId) {
       updateAdminDB(
         (prev) => ({
           ...prev,
           [key]: (prev[key] || []).map((p) =>
-            p.id === editingId ? { ...p, ...form } : p
+            p.id === editingId ? { ...p, ...cleanForm } : p
           ),
         }),
         {
           actor: session?.name,
           type: isIntern ? "Intern" : "Employee",
-          message: `Updated ${isIntern ? "intern" : "employee"} "${form.name}" & access rights.`,
+          message: `Updated ${isIntern ? "intern" : "employee"} "${cleanForm.name}" & access rights.`,
         }
       );
-      notify(`${form.name} updated!`);
+      notify(`${cleanForm.name} updated!`);
     } else {
       updateAdminDB(
         (prev) => ({
           ...prev,
-          [key]: [{ id: uid(isIntern ? "int" : "emp"), ...form }, ...(prev[key] || [])],
+          [key]: [{ id: uid(isIntern ? "int" : "emp"), ...cleanForm }, ...(prev[key] || [])],
         }),
         {
           actor: session?.name,
           type: isIntern ? "Intern" : "Employee",
-          message: `Created ${isIntern ? "intern" : "employee"} login ID "${form.loginId}" for ${form.name}.`,
+          message: `Created ${isIntern ? "intern" : "employee"} login ID "${cleanForm.loginId}" for ${cleanForm.name}.`,
         }
       );
-      notify(`${form.name} added with login ID: ${form.loginId}`);
+      notify(`${cleanForm.name} added with login ID: ${cleanForm.loginId}`);
     }
+    flushAdminPatchNow();
     setModalOpen(false);
   };
 
@@ -577,8 +613,21 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                       </div>
                     </td>
                     <td>
-                      <div style={{ fontWeight: 700 }}>
-                        ₹{Number(isIntern ? item.stipend : item.salary).toLocaleString("en-IN")}/mo
+                      <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        {isIntern && (item.stipendType === "Unpaid" || !(Number(item.stipend) > 0)) ? (
+                          <span className="swld-badge swld-badge-neutral" style={{ fontSize: 10.5 }}>
+                            Unpaid
+                          </span>
+                        ) : (
+                          <>
+                            <span>₹{Number(isIntern ? item.stipend : item.salary).toLocaleString("en-IN")}/mo</span>
+                            {isIntern && (
+                              <span className="swld-badge swld-badge-success" style={{ fontSize: 9.5, padding: "1px 6px" }}>
+                                Paid
+                              </span>
+                            )}
+                          </>
+                        )}
                       </div>
                       {isIntern && (
                         <div style={{ width: 96, marginTop: 4 }}>
@@ -877,22 +926,54 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                         value={form.track}
                         onChange={(e) => setForm({ ...form, track: e.target.value })}
                       >
-                        <option>Web Development</option>
-                        <option>App Development</option>
-                        <option>UI/UX Design</option>
-                        <option>SEO & Marketing</option>
-                        <option>Data & Analytics</option>
+                        {INTERN_TRACKS.map((tr) => (
+                          <option key={tr} value={tr}>
+                            {tr}
+                          </option>
+                        ))}
                       </select>
                     </div>
+                    {form.track === "Other" && (
+                      <div className="swld-field">
+                        <label className="swld-label">Custom Track / Domain *</label>
+                        <input
+                          className="swld-input"
+                          required
+                          placeholder="e.g. Cybersecurity Intern"
+                          value={form.customTrack || ""}
+                          onChange={(e) => setForm({ ...form, customTrack: e.target.value })}
+                        />
+                      </div>
+                    )}
                     <div className="swld-field">
-                      <label className="swld-label">Monthly Stipend (₹)</label>
-                      <input
-                        className="swld-input"
-                        type="number"
-                        value={form.stipend}
-                        onChange={(e) => setForm({ ...form, stipend: Number(e.target.value) })}
-                      />
+                      <label className="swld-label">Internship Type (Paid / Unpaid)</label>
+                      <select
+                        className="swld-select"
+                        value={form.stipendType || "Paid"}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            stipendType: e.target.value,
+                            stipend: e.target.value === "Unpaid" ? 0 : form.stipend || 5000,
+                          })
+                        }
+                      >
+                        <option value="Paid">Paid Internship</option>
+                        <option value="Unpaid">Unpaid Internship</option>
+                      </select>
                     </div>
+                    {form.stipendType !== "Unpaid" && (
+                      <div className="swld-field">
+                        <label className="swld-label">Monthly Stipend (₹)</label>
+                        <input
+                          className="swld-input"
+                          type="number"
+                          min={0}
+                          value={form.stipend}
+                          onChange={(e) => setForm({ ...form, stipend: Number(e.target.value) })}
+                        />
+                      </div>
+                    )}
                     <div className="swld-field">
                       <label className="swld-label">Progress (%)</label>
                       <input

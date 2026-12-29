@@ -28,6 +28,35 @@ export const EXTRA_PERMISSIONS = [
   },
 ];
 
+export const INTERN_TRACKS = [
+  "Full Stack Developer Intern (MERN)",
+  "Full Stack Developer Intern (Next.js / Node.js)",
+  "Frontend Developer Intern (React / Next.js)",
+  "Backend Developer Intern (Node.js / Express)",
+  "Web Development Intern",
+  "Mobile App Developer Intern (Flutter)",
+  "Mobile App Developer Intern (React Native)",
+  "Android Developer Intern",
+  "iOS Developer Intern",
+  "Python / Django Developer Intern",
+  "Java / Spring Boot Developer Intern",
+  "PHP / Laravel Developer Intern",
+  "UI/UX Design Intern",
+  "Graphic Design Intern",
+  "Video Editing & Motion Intern",
+  "SEO & Content Marketing Intern",
+  "Digital Marketing Intern",
+  "Social Media Manager Intern",
+  "Business Development / Sales Intern",
+  "Data Science & AI/ML Intern",
+  "Data Analytics Intern",
+  "QA / Software Testing Intern",
+  "DevOps & Cloud Intern",
+  "HR & Talent Acquisition Intern",
+  "Operations & Project Coordination Intern",
+  "Other",
+];
+
 export const uid = (prefix = "id") =>
   `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 

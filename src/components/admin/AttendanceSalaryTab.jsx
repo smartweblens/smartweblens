@@ -10,11 +10,16 @@ import {
   updateAdminDB,
 } from "@/lib/admin-store";
 import { downloadElementAsPdf } from "@/lib/pdf-export";
+import { isHrOrAdminUser } from "@/lib/chat-utils";
 
 const STATUSES = ["Present", "Absent", "Half-Day", "Leave"];
 
 export function AttendanceTab({ db, session, notify }) {
-  const isSuperAdmin = session?.userType === "admin";
+  const isSuperAdmin =
+    session?.userType === "admin" ||
+    (isHrOrAdminUser(session, db) &&
+      Array.isArray(session?.permissions) &&
+      session.permissions.includes("attendance"));
   const userId = session?.id;
   const today = todayISO();
   const [date, setDate] = useState(today);

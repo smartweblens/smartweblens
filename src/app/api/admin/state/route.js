@@ -537,8 +537,10 @@ export async function PUT(request) {
         if (!keysToWrite.includes("messages")) keysToWrite.push("messages");
       }
     } else {
-      // Server-side RBAC: non-admin can NEVER overwrite attendance, employees, interns, or settings
+      // Server-side RBAC: allow HR & delegated users to save ONLY the modules they are granted.
+      // Super Admin login email/password & settings remain strictly locked to Super Admin.
       const perms = new Set(liveSession.permissions || []);
+      const isHr = isHrOrAdminUser(liveSession, existing);
       merged = { ...existing };
 
       const allowedMap = [
@@ -550,15 +552,51 @@ export async function PUT(request) {
         ["work", "onboardingLinks"],
         ["work", "invoices"],
         ["work", "quotations"],
+        ["employees", "onboardingLinks"],
+        ["interns", "onboardingLinks"],
         ["quotations", "quotations"],
         ["invoices", "invoices"],
         ["documents", "documents"],
+        ["salary", "salaryRecords"],
       ];
 
       for (const [perm, key] of allowedMap) {
-        if (perms.has(perm) && incoming[key] !== undefined) {
+        if (perms.has(perm) && incoming[key] !== undefined && !keysToWrite.includes(key)) {
           merged[key] = incoming[key];
           keysToWrite.push(key);
+        }
+      }
+
+      // Allow HR with attendance permission to mark & edit attendance
+      if (isHr && perms.has("attendance") && incoming.attendance !== undefined) {
+        merged.attendance = incoming.attendance;
+        keysToWrite.push("attendance");
+      }
+
+      // Allow users granted "employees" / "interns" access to manage staff records safely
+      // while preserving existing hashed passwords and hashing any newly set password.
+      if (
+        (perms.has("employees") && incoming.employees !== undefined) ||
+        (perms.has("interns") && incoming.interns !== undefined)
+      ) {
+        const peoplePatch = {};
+        if (perms.has("employees") && incoming.employees !== undefined) {
+          peoplePatch.employees = incoming.employees;
+        }
+        if (perms.has("interns") && incoming.interns !== undefined) {
+          peoplePatch.interns = incoming.interns;
+        }
+        const safePeople = prepareStatePasswordsForSave(
+          { ...existing, ...peoplePatch },
+          existing
+        );
+        if (peoplePatch.employees !== undefined) {
+          merged.employees = safePeople.employees;
+          keysToWrite.push("employees");
+        }
+        if (peoplePatch.interns !== undefined) {
+          merged.interns = safePeople.interns;
+          keysToWrite.push("interns");
         }
       }
 
@@ -684,23 +722,50 @@ export async function PUT(request) {
       }
 
       if (incoming.trash !== undefined && Array.isArray(incoming.trash)) {
-        // Non-admins may only append newly deleted records for entities they can edit; never purge existing trash
         const existingTrash = Array.isArray(existing.trash) ? existing.trash : [];
-        const existingTrashIds = new Set(existingTrash.map((t) => t?.id));
-        const allowedEntities = new Set();
-        if (perms.has("work")) {
-          allowedEntities.add("clients");
-          allowedEntities.add("invoices");
-          allowedEntities.add("quotations");
-        }
-        if (perms.has("quotations")) allowedEntities.add("quotations");
-        if (perms.has("invoices")) allowedEntities.add("invoices");
-        const appended = incoming.trash.filter(
-          (t) => t && t.id && !existingTrashIds.has(t.id) && allowedEntities.has(t.entity) && t.record
-        );
-        if (appended.length > 0) {
-          merged.trash = [...appended, ...existingTrash].slice(0, 120);
+        if (perms.has("trash")) {
+          // Preserve hashed employee/intern passwords inside Trash & on restore
+          const prevTrashMap = new Map(existingTrash.map((t) => [t.id, t]));
+          merged.trash = incoming.trash.map((t) => {
+            if (!t || (t.entity !== "employees" && t.entity !== "interns") || !t.record) return t;
+            if (t.record.password) return t;
+            const prevPwd = prevTrashMap.get(t.id)?.record?.password;
+            return { ...t, record: { ...t.record, password: prevPwd || "" } };
+          });
           keysToWrite.push("trash");
+        } else {
+          // Non-admins without Trash management may only append newly deleted records for entities they can edit
+          const existingTrashIds = new Set(existingTrash.map((t) => t?.id));
+          const allowedEntities = new Set();
+          if (perms.has("work")) {
+            allowedEntities.add("clients");
+            allowedEntities.add("invoices");
+            allowedEntities.add("quotations");
+          }
+          if (perms.has("employees")) allowedEntities.add("employees");
+          if (perms.has("interns")) allowedEntities.add("interns");
+          if (perms.has("quotations")) allowedEntities.add("quotations");
+          if (perms.has("invoices")) allowedEntities.add("invoices");
+          const prevEmpMap = new Map((existing.employees || []).map((e) => [e.id, e]));
+          const prevIntMap = new Map((existing.interns || []).map((i) => [i.id, i]));
+          const appended = incoming.trash
+            .filter(
+              (t) => t && t.id && !existingTrashIds.has(t.id) && allowedEntities.has(t.entity) && t.record
+            )
+            .map((t) => {
+              if (t.entity === "employees" || t.entity === "interns") {
+                const livePwd =
+                  t.entity === "employees"
+                    ? prevEmpMap.get(t.record.id)?.password
+                    : prevIntMap.get(t.record.id)?.password;
+                return { ...t, record: { ...t.record, password: livePwd || "" } };
+              }
+              return t;
+            });
+          if (appended.length > 0) {
+            merged.trash = [...appended, ...existingTrash].slice(0, 120);
+            keysToWrite.push("trash");
+          }
         }
       }
 

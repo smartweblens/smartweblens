@@ -11,7 +11,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { compressImageToDataUrl, todayISO } from "@/lib/admin-store";
+import { INTERN_TRACKS, compressImageToDataUrl, todayISO } from "@/lib/admin-store";
 
 const PROJECT_TYPES = [
   "E-commerce Website",
@@ -22,15 +22,6 @@ const PROJECT_TYPES = [
   "Custom Software",
   "Web Design",
   "Maintenance",
-  "Other",
-];
-
-const INTERN_TRACKS = [
-  "Web Development",
-  "App Development",
-  "UI/UX Design",
-  "Digital Marketing & SEO",
-  "Content & Video",
   "Other",
 ];
 
@@ -79,7 +70,7 @@ export default function OnboardingPage() {
     designation: "Web Developer",
     department: "Engineering",
     college: "",
-    track: "Web Development",
+    track: "Full Stack Developer Intern (MERN)",
     emergencyContact: "",
     address: "",
     resumeLink: "",
