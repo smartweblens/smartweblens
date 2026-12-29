@@ -65,16 +65,7 @@ export async function POST() {
     const db = await fetchSupabaseState();
     const targetEmail = isEmail(db.settings?.adminEmail)
       ? db.settings.adminEmail.trim().toLowerCase()
-      : isEmail(db.settings?.email)
-      ? db.settings.email.trim().toLowerCase()
-      : String(process.env.SMTP_USER || "").replace(/^['"]+|['"]+$/g, "").trim().toLowerCase();
-
-    if (!isEmail(targetEmail)) {
-      return NextResponse.json(
-        { ok: false, error: "No valid Super Admin email address found to deliver the OTP." },
-        { status: 400 }
-      );
-    }
+      : "admin@smartweblens.in";
 
     const otp = String(crypto.randomInt(100000, 1000000));
     const now = Date.now();
@@ -92,7 +83,7 @@ export async function POST() {
       recipientName: db.settings?.adminName || session.name || "Super Admin",
       otp,
       expiresMinutes: 10,
-      action: "Super Admin Password / Login Email Change",
+      action: "Super Admin Password Change",
     });
 
     return NextResponse.json({

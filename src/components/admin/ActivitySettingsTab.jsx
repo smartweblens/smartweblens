@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Download, Upload, RotateCcw, Save, Trash2, ShieldAlert, PenTool, KeyRound, Mail, CheckCircle2 } from "lucide-react";
+import { Download, Upload, RotateCcw, Save, Trash2, ShieldAlert, PenTool, KeyRound, Mail, CheckCircle2, Lock } from "lucide-react";
 import {
   DEFAULT_ADMIN_STATE,
   compressImageToDataUrl,
@@ -87,8 +87,8 @@ export function ActivityTab({ db, session, notify }) {
 export function SettingsTab({ db, session, notify }) {
   const [form, setForm] = useState(db.settings || DEFAULT_ADMIN_STATE.settings);
 
-  // Super Admin Email OTP state
-  const [newAdminEmail, setNewAdminEmail] = useState(db.settings?.adminEmail || "");
+  // Super Admin Email OTP state (login email is fixed and DB-only)
+  const fixedAdminEmail = db.settings?.adminEmail || "admin@smartweblens.in";
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [otpStep, setOtpStep] = useState(false);
@@ -118,24 +118,12 @@ export function SettingsTab({ db, session, notify }) {
 
   const handleRequestOtp = async () => {
     setOtpError("");
-    const emailTrim = newAdminEmail.trim().toLowerCase();
-    const emailChanged =
-      emailTrim && emailTrim !== String(db.settings?.adminEmail || "").toLowerCase();
-
-    if (!newPassword && !emailChanged) {
-      setOtpError("Enter a new password (or modify the login email) first.");
-      return;
-    }
-    if (newPassword && newPassword.length < 8) {
+    if (!newPassword || newPassword.length < 8) {
       setOtpError("New password must be at least 8 characters long.");
       return;
     }
-    if (newPassword && newPassword !== confirmPassword) {
+    if (newPassword !== confirmPassword) {
       setOtpError("New password and confirm password do not match.");
-      return;
-    }
-    if (emailTrim && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
-      setOtpError("Please enter a valid login email address.");
       return;
     }
 
@@ -171,10 +159,6 @@ export function SettingsTab({ db, session, notify }) {
       return;
     }
 
-    const emailTrim = newAdminEmail.trim().toLowerCase();
-    const emailChanged =
-      emailTrim && emailTrim !== String(db.settings?.adminEmail || "").toLowerCase();
-
     setOtpBusy(true);
     try {
       const res = await fetch("/api/admin/password-otp/verify", {
@@ -183,8 +167,7 @@ export function SettingsTab({ db, session, notify }) {
         credentials: "same-origin",
         body: JSON.stringify({
           otp: cleanOtp,
-          newPassword: newPassword || "",
-          newAdminEmail: emailChanged ? emailTrim : "",
+          newPassword,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -196,11 +179,7 @@ export function SettingsTab({ db, session, notify }) {
       setOtpCode("");
       setNewPassword("");
       setConfirmPassword("");
-      if (data.adminEmail) {
-        setNewAdminEmail(data.adminEmail);
-        setForm((prev) => ({ ...prev, adminEmail: data.adminEmail }));
-      }
-      notify("Super Admin credentials updated securely via Email OTP!");
+      notify("Super Admin password updated securely via Email OTP!");
     } catch {
       setOtpError("Network error while verifying OTP.");
     } finally {
@@ -371,22 +350,26 @@ export function SettingsTab({ db, session, notify }) {
               <div className="swld-card-title">Super Admin Security (Email OTP)</div>
             </div>
             <p style={{ fontSize: 12.5, color: "var(--d-muted)", marginBottom: 14, lineHeight: 1.55 }}>
-              Changing the Super Admin password or login email requires a <strong>6-digit OTP</strong> sent to your registered admin email.
+              Changing the Super Admin password requires a <strong>6-digit OTP</strong> sent to <strong>{fixedAdminEmail}</strong>.
             </p>
 
             {!otpStep ? (
               <div style={{ display: "grid", gap: 12 }}>
                 <div className="swld-field">
-                  <label className="swld-label">Super Admin Login Email</label>
+                  <label className="swld-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                    <Lock size={12} /> Super Admin Login Email (Locked)
+                  </label>
                   <input
                     className="swld-input"
                     type="email"
-                    value={newAdminEmail}
-                    onChange={(e) => {
-                      setNewAdminEmail(e.target.value);
-                      if (otpError) setOtpError("");
-                    }}
+                    value={fixedAdminEmail}
+                    readOnly
+                    disabled
+                    style={{ opacity: 0.78, cursor: "not-allowed" }}
                   />
+                  <span style={{ fontSize: 11, color: "var(--d-subtle)", marginTop: 2 }}>
+                    Fixed login email — can only be changed directly from the Supabase database.
+                  </span>
                 </div>
                 <div className="swld-field">
                   <label className="swld-label">New Password (min 8 characters)</label>

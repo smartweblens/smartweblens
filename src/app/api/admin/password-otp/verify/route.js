@@ -34,7 +34,6 @@ export async function POST(request) {
     const body = await request.json();
     const otp = String(body?.otp || "").replace(/\D/g, "").trim();
     const newPassword = String(body?.newPassword || "");
-    const newAdminEmail = String(body?.newAdminEmail || "").trim().toLowerCase();
 
     if (!/^\d{6}$/.test(otp)) {
       return NextResponse.json(
@@ -43,23 +42,9 @@ export async function POST(request) {
       );
     }
 
-    if (!newPassword && !newAdminEmail) {
-      return NextResponse.json(
-        { ok: false, error: "Please provide a new password or new admin email." },
-        { status: 400 }
-      );
-    }
-
-    if (newPassword && newPassword.length < 8) {
+    if (!newPassword || newPassword.length < 8) {
       return NextResponse.json(
         { ok: false, error: "New password must be at least 8 characters long." },
-        { status: 400 }
-      );
-    }
-
-    if (newAdminEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newAdminEmail)) {
-      return NextResponse.json(
-        { ok: false, error: "Please enter a valid Super Admin email address." },
         { status: 400 }
       );
     }
@@ -113,17 +98,11 @@ export async function POST(request) {
     await clearAdminOtp();
 
     const db = await fetchSupabaseState();
-    const nextSettings = { ...(db.settings || {}) };
-    const changed = [];
-
-    if (newPassword) {
-      nextSettings.adminPassword = hashPassword(newPassword);
-      changed.push("password");
-    }
-    if (newAdminEmail && newAdminEmail !== String(db.settings?.adminEmail || "").toLowerCase()) {
-      nextSettings.adminEmail = newAdminEmail;
-      changed.push("login email");
-    }
+    // Super Admin login email is locked to DB-only changes — update password strictly
+    const nextSettings = {
+      ...(db.settings || {}),
+      adminPassword: hashPassword(newPassword),
+    };
 
     const nowIso = new Date().toISOString();
     const nextActivity = [
@@ -131,7 +110,7 @@ export async function POST(request) {
         id: uid("act"),
         actor: session.name || "Super Admin",
         type: "Auth",
-        message: `Updated Super Admin ${changed.join(" & ") || "credentials"} via Email OTP verification.`,
+        message: "Updated Super Admin password via Email OTP verification.",
         createdAt: nowIso,
       },
       ...(db.activity || []),
@@ -144,8 +123,7 @@ export async function POST(request) {
 
     return NextResponse.json({
       ok: true,
-      adminEmail: nextSettings.adminEmail,
-      changed,
+      changed: ["password"],
     });
   } catch (err) {
     return NextResponse.json(
