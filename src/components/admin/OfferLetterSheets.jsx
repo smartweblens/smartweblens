@@ -411,20 +411,6 @@ export function OfferLetterDocument({ form, settings, displayRef }) {
                 <strong>Ref. No.:</strong>{" "}
                 <span style={{ fontFamily: "ui-monospace, monospace", fontWeight: 700 }}>{displayRef}</span>
               </span>
-              <span
-                style={{
-                  padding: "3px 10px",
-                  borderRadius: 999,
-                  background: "#e0f2fe",
-                  color: "#0369a1",
-                  fontSize: 9.5,
-                  fontWeight: 800,
-                  letterSpacing: "0.06em",
-                  textTransform: "uppercase",
-                }}
-              >
-                Internship Offer Letter
-              </span>
               <span>
                 <strong>Date:</strong> <OrdinalDate iso={form.issueDate} />
               </span>
