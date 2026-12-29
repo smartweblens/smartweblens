@@ -44,16 +44,23 @@ import {
 import {
   ALL_ASSIGNEE_ID,
   ALL_ASSIGNEE_LABEL,
+  ALL_EMPLOYEES_ID,
+  ALL_EMPLOYEES_LABEL,
+  ALL_INTERNS_ID,
+  ALL_INTERNS_LABEL,
   canAssignReminders,
   clearReminderLocalFlags,
   getReminderDueTimestamp,
   getReminderPriorityRank,
-  isAllAssignee,
+  getReminderScopeLabel,
+  isGroupAssignee,
   isReminderDoneForUser,
   isReminderSoundEnabled,
   isReminderVisibleToUser,
   playReminderAlarm,
   setReminderSoundEnabled,
+  startAlarmLoop,
+  stopAlarmLoop,
 } from "@/lib/reminder-utils";
 
 export function NoticesTab({ db, session, notify }) {
@@ -705,6 +712,7 @@ export function RemindersTab({ db, session, notify }) {
 
   const [filter, setFilter] = useState("Pending");
   const [alarmSoundOn, setAlarmSoundOn] = useState(() => isReminderSoundEnabled());
+  const [testingAlarm, setTestingAlarm] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [form, setForm] = useState(() => ({
     title: "",
@@ -717,7 +725,10 @@ export function RemindersTab({ db, session, notify }) {
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 15000);
-    return () => clearInterval(id);
+    return () => {
+      clearInterval(id);
+      stopAlarmLoop();
+    };
   }, []);
 
   const directoryMap = useMemo(
@@ -740,6 +751,12 @@ export function RemindersTab({ db, session, notify }) {
       if (form.assignedToId === ALL_ASSIGNEE_ID) {
         assignedToId = ALL_ASSIGNEE_ID;
         assignedTo = ALL_ASSIGNEE_LABEL;
+      } else if (form.assignedToId === ALL_EMPLOYEES_ID) {
+        assignedToId = ALL_EMPLOYEES_ID;
+        assignedTo = ALL_EMPLOYEES_LABEL;
+      } else if (form.assignedToId === ALL_INTERNS_ID) {
+        assignedToId = ALL_INTERNS_ID;
+        assignedTo = ALL_INTERNS_LABEL;
       } else {
         const picked = directoryMap.get(form.assignedToId);
         assignedToId = picked?.id || userId;
@@ -774,6 +791,10 @@ export function RemindersTab({ db, session, notify }) {
         message:
           assignedToId === ALL_ASSIGNEE_ID
             ? `Set ${form.priority} reminder "${newReminder.title}" for All.`
+            : assignedToId === ALL_EMPLOYEES_ID
+            ? `Set ${form.priority} reminder "${newReminder.title}" for All Employees.`
+            : assignedToId === ALL_INTERNS_ID
+            ? `Set ${form.priority} reminder "${newReminder.title}" for All Interns.`
             : `Set ${form.priority} reminder "${newReminder.title}" for ${assignedTo}.`,
       }
     );
@@ -786,6 +807,10 @@ export function RemindersTab({ db, session, notify }) {
     notify(
       assignedToId === ALL_ASSIGNEE_ID
         ? "Reminder scheduled for everyone!"
+        : assignedToId === ALL_EMPLOYEES_ID
+        ? "Reminder scheduled for all employees!"
+        : assignedToId === ALL_INTERNS_ID
+        ? "Reminder scheduled for all interns!"
         : "Reminder scheduled!"
     );
   };
@@ -797,7 +822,7 @@ export function RemindersTab({ db, session, notify }) {
   };
 
   const remove = (rem) => {
-    const canDelete = canAssign || (!isAllAssignee(rem) && rem.createdById === userId);
+    const canDelete = canAssign || (!isGroupAssignee(rem) && rem.createdById === userId);
     if (!canDelete) {
       notify("Only HR or Admin can delete assigned reminders.");
       return;
@@ -852,10 +877,20 @@ export function RemindersTab({ db, session, notify }) {
 
   const priorityHint =
     form.priority === "High"
-      ? "High priority: urgent repeating alarm every 2.5s + full-screen blurred popup."
+      ? "High priority: urgent repeating ringtone + full-screen blurred popup with Stop Alarm button."
       : form.priority === "Medium"
-      ? "Medium priority: repeating chime every 6.5s + floating alert card."
-      : "Low priority: single soft chime + toast notification when due.";
+      ? "Medium priority: repeating chime alarm + floating popup with Stop Alarm button."
+      : "Low priority: gentle repeating chime + floating popup with Stop Alarm button.";
+
+  const toggleTestAlarm = () => {
+    if (testingAlarm) {
+      stopAlarmLoop();
+      setTestingAlarm(false);
+    } else {
+      startAlarmLoop({ key: "test_preview", priority: form.priority, force: true });
+      setTestingAlarm(true);
+    }
+  };
 
   return (
     <div className="swld-grid-split">
@@ -874,11 +909,11 @@ export function RemindersTab({ db, session, notify }) {
             </button>
             <button
               type="button"
-              className="swld-btn swld-btn-ghost swld-btn-sm"
-              onClick={() => playReminderAlarm({ priority: form.priority, force: true })}
-              title="Preview alarm sound for selected priority"
+              className={`swld-btn swld-btn-sm ${testingAlarm ? "swld-btn-danger" : "swld-btn-ghost"}`}
+              onClick={toggleTestAlarm}
+              title="Preview repeating alarm sound for selected priority"
             >
-              Test {form.priority}
+              {testingAlarm ? "Stop Test" : `Test ${form.priority}`}
             </button>
             <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" onClick={enableDesktopAlerts}>
               <BellRing size={13} /> Alerts
@@ -936,6 +971,8 @@ export function RemindersTab({ db, session, notify }) {
                   onChange={(e) => setForm({ ...form, assignedToId: e.target.value })}
                 >
                   <option value={ALL_ASSIGNEE_ID}>All (Everyone)</option>
+                  <option value={ALL_EMPLOYEES_ID}>All Employees</option>
+                  <option value={ALL_INTERNS_ID}>All Interns</option>
                   {directory.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.id === userId ? `${p.name} (You)` : `${p.name} — ${p.role}`}
@@ -1020,11 +1057,11 @@ export function RemindersTab({ db, session, notify }) {
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {list.map((r) => {
               const done = isReminderDoneForUser(r, userId);
-              const forAll = isAllAssignee(r);
+              const forGroup = isGroupAssignee(r);
               const dueTs = getReminderDueTimestamp(r);
               const overdue = !done && Number.isFinite(dueTs) && dueTs <= nowMs;
-              const canDelete = canAssign || (!forAll && r.createdById === userId);
-              const doneCount = forAll && Array.isArray(r.doneByIds) ? r.doneByIds.length : 0;
+              const canDelete = canAssign || (!forGroup && r.createdById === userId);
+              const doneCount = forGroup && Array.isArray(r.doneByIds) ? r.doneByIds.length : 0;
 
               return (
                 <div
@@ -1093,13 +1130,13 @@ export function RemindersTab({ db, session, notify }) {
                         <Clock size={11} /> {formatDate(r.date)} · {r.time}
                       </span>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                        {forAll ? <Users size={11} /> : <UserCheck size={11} />}
-                        {forAll ? "All (Everyone)" : r.assignedTo}
+                        {forGroup ? <Users size={11} /> : <UserCheck size={11} />}
+                        {getReminderScopeLabel(r)}
                       </span>
                       {r.createdByName && r.createdById && r.createdById !== userId && (
                         <span>By {r.createdByName}</span>
                       )}
-                      {canAssign && forAll && doneCount > 0 && (
+                      {canAssign && forGroup && doneCount > 0 && (
                         <span>{doneCount} completed</span>
                       )}
                     </div>

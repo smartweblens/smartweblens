@@ -6,6 +6,10 @@ export const REMINDER_SNOOZE_KEY = "swl-reminder-snoozed";
 export const REMINDER_DISMISS_KEY = "swl-reminder-dismissed";
 export const ALL_ASSIGNEE_ID = "all";
 export const ALL_ASSIGNEE_LABEL = "All";
+export const ALL_EMPLOYEES_ID = "all_employees";
+export const ALL_EMPLOYEES_LABEL = "All Employees";
+export const ALL_INTERNS_ID = "all_interns";
+export const ALL_INTERNS_LABEL = "All Interns";
 
 export const canAssignReminders = (session, state = {}) => {
   return isHrOrAdminUser(session, state);
@@ -17,10 +21,39 @@ export const isAllAssignee = (reminder) => {
   return id === "all" || label === "all" || label === "all (everyone)";
 };
 
+export const isAllEmployeesAssignee = (reminder) => {
+  const id = String(reminder?.assignedToId || "").trim().toLowerCase();
+  const label = String(reminder?.assignedTo || "").trim().toLowerCase();
+  return id === "all_employees" || label === "all employees" || label === "employees only";
+};
+
+export const isAllInternsAssignee = (reminder) => {
+  const id = String(reminder?.assignedToId || "").trim().toLowerCase();
+  const label = String(reminder?.assignedTo || "").trim().toLowerCase();
+  return id === "all_interns" || label === "all interns" || label === "interns only";
+};
+
+export const isGroupAssignee = (reminder) => {
+  return (
+    isAllAssignee(reminder) ||
+    isAllEmployeesAssignee(reminder) ||
+    isAllInternsAssignee(reminder)
+  );
+};
+
+export const getReminderScopeLabel = (reminder) => {
+  if (isAllAssignee(reminder)) return "All (Everyone)";
+  if (isAllEmployeesAssignee(reminder)) return "All Employees";
+  if (isAllInternsAssignee(reminder)) return "All Interns";
+  return reminder?.assignedTo || "Personal";
+};
+
 export const isReminderVisibleToUser = (reminder, session, state = {}) => {
   if (!reminder || !session) return false;
   if (canAssignReminders(session, state)) return true;
   if (isAllAssignee(reminder)) return true;
+  if (isAllEmployeesAssignee(reminder)) return session.userType === "employee";
+  if (isAllInternsAssignee(reminder)) return session.userType === "intern";
   if (reminder.assignedToId && reminder.assignedToId === session.id) return true;
   if (reminder.createdById && reminder.createdById === session.id) return true;
   // Legacy fallback (reminders created before assignedToId existed)
@@ -38,7 +71,7 @@ export const isReminderVisibleToUser = (reminder, session, state = {}) => {
 
 export const isReminderDoneForUser = (reminder, userId) => {
   if (!reminder) return false;
-  if (isAllAssignee(reminder)) {
+  if (isGroupAssignee(reminder)) {
     return Boolean(
       userId && Array.isArray(reminder.doneByIds) && reminder.doneByIds.includes(userId)
     );
@@ -69,9 +102,9 @@ export const getReminderPriorityRank = (priority) => {
 
 export const getAlarmRepeatMs = (priority) => {
   const p = String(priority || "Medium").toLowerCase();
-  if (p === "high") return 2500;
-  if (p === "medium") return 6500;
-  return 0; // Low rings once
+  if (p === "high") return 1300;
+  if (p === "medium") return 2300;
+  return 3800; // Low still repeats softly until user clicks Stop Alarm
 };
 
 export const getReminderAlarmKey = (reminder) => {
@@ -158,8 +191,11 @@ export const setReminderSoundEnabled = (enabled) => {
   }
 };
 
-// ── Web Audio API Priority Alarm Synthesizer (zero external files, works offline) ──
+// ── Web Audio API Repeating Phone-Alarm Synthesizer (instant stop support) ──
 let alarmAudioCtx = null;
+let alarmLoopTimer = null;
+let alarmLoopKey = "";
+let activeOscillators = new Set();
 
 const getAlarmAudioCtx = () => {
   if (typeof window === "undefined") return null;
@@ -195,8 +231,12 @@ const playTone = (ctx, freq, startOffset, duration, volume, type = "sine") => {
 
   osc.connect(gain);
   gain.connect(ctx.destination);
+  activeOscillators.add(osc);
+  osc.onended = () => {
+    activeOscillators.delete(osc);
+  };
   osc.start(start);
-  osc.stop(start + duration + 0.02);
+  osc.stop(start + duration + 0.03);
 };
 
 export const playReminderAlarm = ({ priority = "Medium", force = false } = {}) => {
@@ -211,23 +251,68 @@ export const playReminderAlarm = ({ priority = "Medium", force = false } = {}) =
 
     const p = String(priority || "Medium").toLowerCase();
     if (p === "high") {
-      // Urgent repeating alarm bell burst (high priority)
-      playTone(ctx, 987.77, 0.0, 0.14, 0.28, "triangle");
-      playTone(ctx, 1318.51, 0.14, 0.14, 0.3, "triangle");
-      playTone(ctx, 987.77, 0.3, 0.14, 0.28, "triangle");
-      playTone(ctx, 1318.51, 0.44, 0.18, 0.3, "triangle");
-      playTone(ctx, 1567.98, 0.64, 0.26, 0.3, "triangle");
+      // Classic urgent double ring-ring phone alarm pattern
+      playTone(ctx, 1046.5, 0.0, 0.11, 0.28, "triangle");
+      playTone(ctx, 1396.91, 0.11, 0.11, 0.3, "triangle");
+      playTone(ctx, 1046.5, 0.23, 0.11, 0.28, "triangle");
+      playTone(ctx, 1396.91, 0.34, 0.13, 0.3, "triangle");
+      playTone(ctx, 1046.5, 0.62, 0.11, 0.28, "triangle");
+      playTone(ctx, 1396.91, 0.73, 0.11, 0.3, "triangle");
+      playTone(ctx, 1046.5, 0.85, 0.11, 0.28, "triangle");
+      playTone(ctx, 1567.98, 0.96, 0.16, 0.3, "triangle");
     } else if (p === "medium") {
-      // Clear repeating double chime (medium priority)
-      playTone(ctx, 659.25, 0.0, 0.18, 0.22, "triangle");
-      playTone(ctx, 880, 0.15, 0.24, 0.24, "sine");
-      playTone(ctx, 659.25, 0.42, 0.2, 0.2, "sine");
+      // Clear repeating reminder chime melody
+      playTone(ctx, 659.25, 0.0, 0.16, 0.22, "triangle");
+      playTone(ctx, 880, 0.15, 0.2, 0.24, "sine");
+      playTone(ctx, 1046.5, 0.32, 0.24, 0.22, "sine");
     } else {
-      // Soft single chime (low priority)
-      playTone(ctx, 587.33, 0.0, 0.32, 0.15, "sine");
+      // Soft calm repeating ding-ding (low priority)
+      playTone(ctx, 523.25, 0.0, 0.26, 0.14, "sine");
+      playTone(ctx, 659.25, 0.22, 0.32, 0.15, "sine");
     }
     return true;
   } catch {
     return false;
   }
+};
+
+export const stopAlarmLoop = () => {
+  if (alarmLoopTimer) {
+    clearInterval(alarmLoopTimer);
+    alarmLoopTimer = null;
+  }
+  alarmLoopKey = "";
+  activeOscillators.forEach((osc) => {
+    try {
+      osc.stop();
+      osc.disconnect();
+    } catch {
+      // Already stopped
+    }
+  });
+  activeOscillators.clear();
+};
+
+export const startAlarmLoop = ({ key = "default", priority = "Medium", force = false } = {}) => {
+  if (typeof window === "undefined") return false;
+  if (!force && !isReminderSoundEnabled()) {
+    stopAlarmLoop();
+    return false;
+  }
+  const loopId = `${key}::${priority}::${force ? "force" : "auto"}`;
+  if (alarmLoopTimer && alarmLoopKey === loopId) return true;
+
+  stopAlarmLoop();
+  alarmLoopKey = loopId;
+  playReminderAlarm({ priority, force });
+
+  const repeatMs = getAlarmRepeatMs(priority);
+  alarmLoopTimer = setInterval(() => {
+    if (!force && !isReminderSoundEnabled()) {
+      stopAlarmLoop();
+      return;
+    }
+    playReminderAlarm({ priority, force });
+  }, repeatMs);
+  return true;
 };

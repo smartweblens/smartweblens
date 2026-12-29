@@ -12,7 +12,7 @@ import {
 import { canPostNotices, isNoticeVisibleToUser } from "@/lib/notice-utils";
 import {
   canAssignReminders,
-  isAllAssignee,
+  isGroupAssignee,
   isReminderVisibleToUser,
 } from "@/lib/reminder-utils";
 import {
@@ -593,16 +593,16 @@ export async function PUT(request) {
             }
             const incRem = incoming.reminders.find((x) => x?.id === prevRem.id);
             if (!incomingIds.has(prevRem.id)) {
-              // Only allow deleting reminders this user created themselves (never HR/Admin/All reminders)
+              // Only allow deleting reminders this user created themselves (never HR/Admin/group reminders)
               const ownCreated =
-                !isAllAssignee(prevRem) && prevRem.createdById === liveSession.id;
+                !isGroupAssignee(prevRem) && prevRem.createdById === liveSession.id;
               if (!ownCreated) {
                 nextReminders.push(prevRem);
               }
               continue;
             }
-            if (isAllAssignee(prevRem)) {
-              // For "All" reminders, regular user can only toggle their own ID in doneByIds
+            if (isGroupAssignee(prevRem)) {
+              // For group reminders (All / All Employees / All Interns), regular user can only toggle their own ID in doneByIds
               const doneBy = Array.isArray(prevRem.doneByIds) ? prevRem.doneByIds : [];
               const incHasMe =
                 Array.isArray(incRem?.doneByIds) && incRem.doneByIds.includes(liveSession.id);

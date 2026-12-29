@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isAllAssignee, isReminderVisibleToUser } from "@/lib/reminder-utils";
+import { isGroupAssignee, isReminderVisibleToUser } from "@/lib/reminder-utils";
 import {
   fetchSupabaseState,
   getServerSession,
@@ -42,7 +42,7 @@ export async function POST(req) {
       if (!r || r.id !== reminderId) return r;
       if (!isReminderVisibleToUser(r, session, state)) return r;
       found = true;
-      if (isAllAssignee(r)) {
+      if (isGroupAssignee(r)) {
         const doneBy = Array.isArray(r.doneByIds) ? r.doneByIds : [];
         const nextDoneBy = markDone
           ? Array.from(new Set([...doneBy, session.id]))

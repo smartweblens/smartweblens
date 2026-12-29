@@ -71,17 +71,17 @@ import {
 import {
   clearReminderLocalFlags,
   dismissReminderLocal,
-  getAlarmRepeatMs,
   getDismissedMap,
   getReminderAlarmKey,
   getReminderDueTimestamp,
   getReminderPriorityRank,
+  getReminderScopeLabel,
   getSnoozedMap,
-  isAllAssignee,
   isReminderDoneForUser,
   isReminderVisibleToUser,
-  playReminderAlarm,
   snoozeReminderLocal,
+  startAlarmLoop,
+  stopAlarmLoop,
   unlockReminderAudio,
 } from "@/lib/reminder-utils";
 import OverviewTab from "@/components/admin/OverviewTab";
@@ -150,7 +150,6 @@ export default function DashboardShell({ portalMode = "admin" }) {
   const seenNoticeIdsRef = useRef(null);
   const initializedNoticesRef = useRef(false);
   const [activeAlarm, setActiveAlarm] = useState(null);
-  const lastAlarmRingAtRef = useRef({});
   const desktopNotifiedAlarmRef = useRef(new Set());
   const visibleRemindersRef = useRef([]);
   const sessionIdRef = useRef(null);
@@ -431,6 +430,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
         });
 
       if (dueList.length === 0) {
+        stopAlarmLoop();
         setActiveAlarm((prev) => (prev ? null : prev));
         return;
       }
@@ -438,7 +438,6 @@ export default function DashboardShell({ portalMode = "admin" }) {
       const target = dueList[0];
       const key = getReminderAlarmKey(target);
       const priority = String(target.priority || "Medium");
-      const repeatMs = getAlarmRepeatMs(priority);
 
       // Fire native desktop notification once per reminder trigger
       if (
@@ -457,45 +456,37 @@ export default function DashboardShell({ portalMode = "admin" }) {
         }
       }
 
-      // Low priority: soft single chime + toast, then auto-mark as triggered
-      if (priority.toLowerCase() === "low") {
-        playReminderAlarm({ priority: "Low" });
-        dismissReminderLocal(target);
-        setToast(`Reminder: ${target.title}`);
-        setTimeout(() => setToast(""), 5000);
-        return;
-      }
-
-      // Medium & High priority: show alert card / full-screen popup & repeat tone by priority
+      // Start continuous repeating alarm ringtone matching reminder priority
       setActiveAlarm((prev) => (prev?.key === key ? prev : { key, reminder: target }));
-      const lastRing = Number(lastAlarmRingAtRef.current[key] || 0);
-      if (now - lastRing >= repeatMs) {
-        lastAlarmRingAtRef.current[key] = now;
-        playReminderAlarm({ priority });
-      }
+      startAlarmLoop({ key, priority });
     }, 1000);
 
-    return () => clearInterval(alarmTimer);
+    return () => {
+      clearInterval(alarmTimer);
+      stopAlarmLoop();
+    };
   }, [mounted, session?.id]);
 
   const handleDismissAlarm = (reminder) => {
-    if (!reminder) return;
-    dismissReminderLocal(reminder);
+    stopAlarmLoop();
+    if (reminder) dismissReminderLocal(reminder);
     setActiveAlarm(null);
+    notify("Alarm stopped");
   };
 
   const handleSnoozeAlarm = (reminder, minutes = 5) => {
-    if (!reminder) return;
-    snoozeReminderLocal(reminder, minutes);
-    delete lastAlarmRingAtRef.current[getReminderAlarmKey(reminder)];
+    stopAlarmLoop();
+    if (reminder) snoozeReminderLocal(reminder, minutes);
     setActiveAlarm(null);
     notify(`Alarm snoozed for ${minutes} minutes`);
   };
 
   const handleCompleteAlarm = (reminder) => {
-    if (!reminder) return;
-    clearReminderLocalFlags(reminder);
-    toggleReminderDoneOnServer(reminder.id, true);
+    stopAlarmLoop();
+    if (reminder) {
+      clearReminderLocalFlags(reminder);
+      toggleReminderDoneOnServer(reminder.id, true);
+    }
     setActiveAlarm(null);
     notify("Reminder marked as done!");
   };
@@ -1300,7 +1291,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
         </div>
       )}
 
-      {/* Priority-Based Reminder Alarm (High = Full-screen blurred popup, Medium = Floating alert card) */}
+      {/* Priority-Based Repeating Reminder Alarm (High = Full-screen blurred popup, Medium/Low = Floating card) */}
       {activeAlarm?.reminder &&
         (String(activeAlarm.reminder.priority || "Medium").toLowerCase() === "high" ? (
           <div
@@ -1377,9 +1368,7 @@ export default function DashboardShell({ portalMode = "admin" }) {
                 <div>
                   Scope:{" "}
                   <strong style={{ color: "var(--d-heading)" }}>
-                    {isAllAssignee(activeAlarm.reminder)
-                      ? "All (Everyone)"
-                      : activeAlarm.reminder.assignedTo || "Personal"}
+                    {getReminderScopeLabel(activeAlarm.reminder)}
                   </strong>
                 </div>
                 {activeAlarm.reminder.createdByName &&
@@ -1389,6 +1378,14 @@ export default function DashboardShell({ portalMode = "admin" }) {
               </div>
 
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="swld-btn swld-btn-danger"
+                  style={{ flex: 1, justifyContent: "center", padding: "11px 14px" }}
+                  onClick={() => handleDismissAlarm(activeAlarm.reminder)}
+                >
+                  <VolumeX size={15} /> Stop Alarm
+                </button>
                 <button
                   type="button"
                   className="swld-btn swld-btn-primary"
@@ -1404,13 +1401,6 @@ export default function DashboardShell({ portalMode = "admin" }) {
                 >
                   Snooze 5m
                 </button>
-                <button
-                  type="button"
-                  className="swld-btn swld-btn-danger"
-                  onClick={() => handleDismissAlarm(activeAlarm.reminder)}
-                >
-                  Dismiss
-                </button>
               </div>
             </div>
           </div>
@@ -1422,18 +1412,29 @@ export default function DashboardShell({ portalMode = "admin" }) {
               right: 22,
               bottom: toast ? 76 : 22,
               zIndex: 9990,
-              width: 340,
+              width: 350,
               maxWidth: "calc(100vw - 32px)",
               borderRadius: 14,
               background: "var(--d-bg-elev)",
-              border: "1px solid var(--d-warn)",
+              border: `1px solid ${
+                String(activeAlarm.reminder.priority || "Medium").toLowerCase() === "low"
+                  ? "var(--d-teal)"
+                  : "var(--d-warn)"
+              }`,
               boxShadow: "0 18px 42px rgba(15, 23, 42, 0.28)",
               padding: "14px 16px",
             }}
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
-              <span className="swld-badge swld-badge-warn" style={{ fontSize: 10.5, padding: "2px 8px" }}>
-                <AlarmClock size={11} /> Medium Reminder
+              <span
+                className={`swld-badge ${
+                  String(activeAlarm.reminder.priority || "Medium").toLowerCase() === "low"
+                    ? "swld-badge-info"
+                    : "swld-badge-warn"
+                }`}
+                style={{ fontSize: 10.5, padding: "2px 8px" }}
+              >
+                <AlarmClock size={11} /> {activeAlarm.reminder.priority || "Medium"} Reminder
               </span>
               <span style={{ fontSize: 11, color: "var(--d-subtle)", fontWeight: 600 }}>
                 {activeAlarm.reminder.time}
@@ -1444,11 +1445,16 @@ export default function DashboardShell({ portalMode = "admin" }) {
             </div>
             <div style={{ fontSize: 11.5, color: "var(--d-subtle)", marginBottom: 12 }}>
               {formatDate(activeAlarm.reminder.date)} ·{" "}
-              {isAllAssignee(activeAlarm.reminder)
-                ? "All (Everyone)"
-                : activeAlarm.reminder.assignedTo || "Personal"}
+              {getReminderScopeLabel(activeAlarm.reminder)}
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="swld-btn swld-btn-danger swld-btn-sm"
+                onClick={() => handleDismissAlarm(activeAlarm.reminder)}
+              >
+                <VolumeX size={12} /> Stop Alarm
+              </button>
               <button
                 type="button"
                 className="swld-btn swld-btn-primary swld-btn-sm"
@@ -1462,13 +1468,6 @@ export default function DashboardShell({ portalMode = "admin" }) {
                 onClick={() => handleSnoozeAlarm(activeAlarm.reminder, 5)}
               >
                 Snooze 5m
-              </button>
-              <button
-                type="button"
-                className="swld-btn swld-btn-ghost swld-btn-sm"
-                onClick={() => handleDismissAlarm(activeAlarm.reminder)}
-              >
-                Dismiss
               </button>
             </div>
           </div>

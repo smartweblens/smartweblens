@@ -751,10 +751,16 @@ export const toggleReminderDoneOnServer = async (reminderId, done) => {
 
   const nextReminders = (memoryDb.reminders || []).map((r) => {
     if (!r || r.id !== reminderId) return r;
-    const isAll =
-      String(r.assignedToId || "").toLowerCase() === "all" ||
-      String(r.assignedTo || "").toLowerCase() === "all";
-    if (isAll) {
+    const idLower = String(r.assignedToId || "").toLowerCase();
+    const labelLower = String(r.assignedTo || "").toLowerCase();
+    const isGroup =
+      idLower === "all" ||
+      idLower === "all_employees" ||
+      idLower === "all_interns" ||
+      labelLower === "all" ||
+      labelLower === "all employees" ||
+      labelLower === "all interns";
+    if (isGroup) {
       const doneBy = Array.isArray(r.doneByIds) ? r.doneByIds : [];
       return {
         ...r,
