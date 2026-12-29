@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { formatPersonCode, todayISO, uid } from "@/lib/admin-defaults";
+import {
+  formatPersonCode,
+  inferDepartmentFromRole,
+  todayISO,
+  uid,
+} from "@/lib/admin-defaults";
 import {
   fetchSupabaseState,
   isSupabaseConfigured,
@@ -129,6 +134,7 @@ export async function POST(request, { params }) {
       const email = String(body?.email || "").trim().toLowerCase();
       const phone = String(body?.phone || "").trim();
       const bloodGroup = String(body?.bloodGroup || "O+").trim().toUpperCase();
+      const dob = String(body?.dob || "").trim();
       const address = String(body?.address || "").trim();
       const emergencyContact = String(body?.emergencyContact || "").trim();
       const resumeLink = String(body?.resumeLink || "").trim();
@@ -172,11 +178,15 @@ export async function POST(request, { params }) {
             phone,
             photo,
             bloodGroup,
+            dob,
             address,
             emergencyContact,
             resumeLink,
             college: String(body?.college || "").trim(),
-            track: String(body?.track || "Web Development").trim(),
+            track: String(body?.track || "Full Stack Developer Intern (MERN)").trim(),
+            department:
+              String(body?.department || "").trim() ||
+              inferDepartmentFromRole(body?.track || ""),
             mentor: db.employees?.[0]?.name || "Super Admin",
             stipend: 0,
             startDate: joinDate,
@@ -198,6 +208,7 @@ export async function POST(request, { params }) {
             phone,
             photo,
             bloodGroup,
+            dob,
             address,
             emergencyContact,
             resumeLink,

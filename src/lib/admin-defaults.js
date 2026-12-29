@@ -57,6 +57,72 @@ export const INTERN_TRACKS = [
   "Other",
 ];
 
+export const COMPANY_DEPARTMENTS = [
+  "Engineering",
+  "Web Development",
+  "Mobile App Development",
+  "Design & UI/UX",
+  "Marketing & SEO",
+  "Sales & Business Dev",
+  "Data & AI / Analytics",
+  "QA & Testing",
+  "Content & Video",
+  "HR & Ops",
+  "Finance & Accounts",
+  "Client Support",
+  "Management",
+  "Other",
+];
+
+export const EMPLOYEE_DESIGNATIONS = [
+  "Full Stack Developer (MERN)",
+  "Full Stack Developer (Next.js / Node.js)",
+  "Frontend Developer",
+  "Backend Developer",
+  "Web Developer",
+  "Senior Web Developer",
+  "Mobile App Developer (Flutter)",
+  "React Native Developer",
+  "Android Developer",
+  "iOS Developer",
+  "Python / Django Developer",
+  "Java Developer",
+  "PHP / Laravel Developer",
+  "UI/UX Designer",
+  "Graphic Designer",
+  "Video Editor",
+  "SEO Specialist",
+  "Digital Marketing Executive",
+  "Social Media Manager",
+  "Business Development Executive",
+  "Data Analyst",
+  "AI / ML Engineer",
+  "QA Engineer",
+  "DevOps Engineer",
+  "Project Manager",
+  "HR & Operations Lead",
+  "HR Executive",
+  "Accountant",
+  "Operations Manager",
+  "Director",
+  "Other",
+];
+
+export const inferDepartmentFromRole = (roleOrTrack = "") => {
+  const s = String(roleOrTrack || "").toLowerCase();
+  if (!s) return "Engineering";
+  if (/ui\/ux|graphic|design|video|motion/.test(s)) return "Design & UI/UX";
+  if (/seo|marketing|social media|content/.test(s)) return "Marketing & SEO";
+  if (/sales|business dev|bde/.test(s)) return "Sales & Business Dev";
+  if (/hr|human resource|talent/.test(s)) return "HR & Ops";
+  if (/account|finance/.test(s)) return "Finance & Accounts";
+  if (/data|ai|ml|analytics/.test(s)) return "Data & AI / Analytics";
+  if (/qa|test/.test(s)) return "QA & Testing";
+  if (/support|client success/.test(s)) return "Client Support";
+  if (/director|founder|ceo|manager/.test(s) && /operation|project/.test(s)) return "Management";
+  return "Engineering";
+};
+
 export const uid = (prefix = "id") =>
   `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 

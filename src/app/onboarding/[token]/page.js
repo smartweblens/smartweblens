@@ -11,7 +11,13 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { INTERN_TRACKS, compressImageToDataUrl, todayISO } from "@/lib/admin-store";
+import {
+  COMPANY_DEPARTMENTS,
+  INTERN_TRACKS,
+  compressImageToDataUrl,
+  inferDepartmentFromRole,
+  todayISO,
+} from "@/lib/admin-store";
 
 const PROJECT_TYPES = [
   "E-commerce Website",
@@ -25,14 +31,7 @@ const PROJECT_TYPES = [
   "Other",
 ];
 
-const DEPARTMENTS = [
-  "Engineering",
-  "Design",
-  "Marketing & SEO",
-  "Operations",
-  "Sales",
-  "Other",
-];
+const DEPARTMENTS = COMPANY_DEPARTMENTS;
 
 const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"];
 
@@ -66,6 +65,7 @@ export default function OnboardingPage() {
     email: "",
     phone: "",
     bloodGroup: "O+",
+    dob: "",
     joinDate: todayISO(),
     designation: "Web Developer",
     department: "Engineering",
@@ -489,6 +489,15 @@ export default function OnboardingPage() {
                           ))}
                         </select>
                       </label>
+                      <label style={labelStyle}>
+                        <span>Date of Birth (DOB)</span>
+                        <input
+                          type="date"
+                          style={inputStyle}
+                          value={personForm.dob || ""}
+                          onChange={(e) => setPersonForm({ ...personForm, dob: e.target.value })}
+                        />
+                      </label>
 
                       {isIntern ? (
                         <>
@@ -507,7 +516,13 @@ export default function OnboardingPage() {
                             <select
                               style={inputStyle}
                               value={personForm.track}
-                              onChange={(e) => setPersonForm({ ...personForm, track: e.target.value })}
+                              onChange={(e) =>
+                                setPersonForm({
+                                  ...personForm,
+                                  track: e.target.value,
+                                  department: inferDepartmentFromRole(e.target.value),
+                                })
+                              }
                             >
                               {INTERN_TRACKS.map((tr) => (
                                 <option key={tr} value={tr}>{tr}</option>

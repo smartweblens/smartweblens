@@ -29,6 +29,8 @@ import {
 } from "lucide-react";
 import {
   ADMIN_MODULES,
+  COMPANY_DEPARTMENTS,
+  EMPLOYEE_DESIGNATIONS,
   EXTRA_PERMISSIONS,
   INTERN_TRACKS,
   appendTrashItem,
@@ -37,6 +39,7 @@ import {
   formatPersonCode,
   generatePassword,
   getInitials,
+  inferDepartmentFromRole,
   replaceCodeYear,
   todayISO,
   uid,
@@ -124,6 +127,7 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
       phone: "",
       photo: "",
       bloodGroup: "O+",
+      dob: "",
       status: "Active",
       statusReason: "",
       exitDate: "",
@@ -135,6 +139,8 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
             college: "",
             track: "Full Stack Developer Intern (MERN)",
             customTrack: "",
+            department: "Engineering",
+            customDepartment: "",
             stipendType: "Paid",
             mentor: db.employees?.[0]?.name || "Super Admin",
             stipend: 5000,
@@ -144,8 +150,10 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
           }
         : {
             empCode: formatPersonCode("employee", defaultDate, seq),
-            designation: "Web Developer",
+            designation: "Full Stack Developer (MERN)",
+            customDesignation: "",
             department: "Engineering",
+            customDepartment: "",
             salary: 25000,
             joinDate: defaultDate,
           }),
@@ -180,12 +188,20 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
       item.stipendType ||
       (isIntern && !(Number(item.stipend || 0) > 0) ? "Unpaid" : "Paid");
     const knownTrack = !isIntern || INTERN_TRACKS.includes(item.track);
+    const knownDesig = isIntern || EMPLOYEE_DESIGNATIONS.includes(item.designation);
+    const rawDept = item.department || inferDepartmentFromRole(isIntern ? item.track : item.designation);
+    const knownDept = COMPANY_DEPARTMENTS.includes(rawDept);
     setForm({
       ...item,
       password: "",
+      dob: item.dob || "",
       stipendType: derivedStipendType,
       track: knownTrack ? item.track : "Other",
       customTrack: knownTrack ? "" : item.track || "",
+      designation: knownDesig ? item.designation : "Other",
+      customDesignation: knownDesig ? "" : item.designation || "",
+      department: knownDept ? rawDept : "Other",
+      customDepartment: knownDept ? "" : rawDept || "",
       permissions: item.permissions || ["overview"],
     });
     setModalOpen(true);
@@ -213,6 +229,15 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
         ? String(form.customTrack || "").trim() || "Other"
         : form.track
       : form.track;
+    const finalDesig = !isIntern
+      ? form.designation === "Other"
+        ? String(form.customDesignation || "").trim() || "Other"
+        : form.designation
+      : form.designation;
+    const finalDept =
+      form.department === "Other"
+        ? String(form.customDepartment || "").trim() || "Other"
+        : form.department || inferDepartmentFromRole(isIntern ? finalTrack : finalDesig);
     const finalStipendType = isIntern ? (form.stipendType === "Unpaid" ? "Unpaid" : "Paid") : undefined;
     const finalStipend = isIntern
       ? finalStipendType === "Unpaid"
@@ -222,15 +247,21 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
 
     const cleanForm = {
       ...form,
+      dob: form.dob || "",
+      department: finalDept,
       ...(isIntern
         ? {
             track: finalTrack,
             stipendType: finalStipendType,
             stipend: finalStipend,
           }
-        : {}),
+        : {
+            designation: finalDesig,
+          }),
     };
     delete cleanForm.customTrack;
+    delete cleanForm.customDesignation;
+    delete cleanForm.customDepartment;
 
     if (editingId) {
       updateAdminDB(
@@ -924,7 +955,13 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                       <select
                         className="swld-select"
                         value={form.track}
-                        onChange={(e) => setForm({ ...form, track: e.target.value })}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            track: e.target.value,
+                            department: inferDepartmentFromRole(e.target.value),
+                          })
+                        }
                       >
                         {INTERN_TRACKS.map((tr) => (
                           <option key={tr} value={tr}>
@@ -942,6 +979,32 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                           placeholder="e.g. Cybersecurity Intern"
                           value={form.customTrack || ""}
                           onChange={(e) => setForm({ ...form, customTrack: e.target.value })}
+                        />
+                      </div>
+                    )}
+                    <div className="swld-field">
+                      <label className="swld-label">Department (for ID Card)</label>
+                      <select
+                        className="swld-select"
+                        value={form.department || "Engineering"}
+                        onChange={(e) => setForm({ ...form, department: e.target.value })}
+                      >
+                        {COMPANY_DEPARTMENTS.map((dept) => (
+                          <option key={dept} value={dept}>
+                            {dept}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {form.department === "Other" && (
+                      <div className="swld-field">
+                        <label className="swld-label">Custom Department *</label>
+                        <input
+                          className="swld-input"
+                          required
+                          placeholder="e.g. Research & Innovation"
+                          value={form.customDepartment || ""}
+                          onChange={(e) => setForm({ ...form, customDepartment: e.target.value })}
                         />
                       </div>
                     )}
@@ -1013,13 +1076,37 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                 ) : (
                   <>
                     <div className="swld-field">
-                      <label className="swld-label">Designation</label>
-                      <input
-                        className="swld-input"
+                      <label className="swld-label">Designation / Role</label>
+                      <select
+                        className="swld-select"
                         value={form.designation}
-                        onChange={(e) => setForm({ ...form, designation: e.target.value })}
-                      />
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            designation: e.target.value,
+                            department: inferDepartmentFromRole(e.target.value),
+                          })
+                        }
+                      >
+                        {EMPLOYEE_DESIGNATIONS.map((role) => (
+                          <option key={role} value={role}>
+                            {role}
+                          </option>
+                        ))}
+                      </select>
                     </div>
+                    {form.designation === "Other" && (
+                      <div className="swld-field">
+                        <label className="swld-label">Custom Designation *</label>
+                        <input
+                          className="swld-input"
+                          required
+                          placeholder="e.g. Cloud Architect"
+                          value={form.customDesignation || ""}
+                          onChange={(e) => setForm({ ...form, customDesignation: e.target.value })}
+                        />
+                      </div>
+                    )}
                     <div className="swld-field">
                       <label className="swld-label">Department</label>
                       <select
@@ -1027,13 +1114,25 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                         value={form.department}
                         onChange={(e) => setForm({ ...form, department: e.target.value })}
                       >
-                        <option>Engineering</option>
-                        <option>Design & Content</option>
-                        <option>HR & Ops</option>
-                        <option>Sales & Marketing</option>
-                        <option>Management</option>
+                        {COMPANY_DEPARTMENTS.map((dept) => (
+                          <option key={dept} value={dept}>
+                            {dept}
+                          </option>
+                        ))}
                       </select>
                     </div>
+                    {form.department === "Other" && (
+                      <div className="swld-field">
+                        <label className="swld-label">Custom Department *</label>
+                        <input
+                          className="swld-input"
+                          required
+                          placeholder="e.g. Product Strategy"
+                          value={form.customDepartment || ""}
+                          onChange={(e) => setForm({ ...form, customDepartment: e.target.value })}
+                        />
+                      </div>
+                    )}
                     <div className="swld-field">
                       <label className="swld-label">Base Salary (₹/mo)</label>
                       <input
@@ -1097,6 +1196,15 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                     className="swld-input"
                     value={form.bloodGroup}
                     onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}
+                  />
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Date of Birth (for ID Card)</label>
+                  <input
+                    className="swld-input"
+                    type="date"
+                    value={form.dob || ""}
+                    onChange={(e) => setForm({ ...form, dob: e.target.value })}
                   />
                 </div>
                 {(form.status === "Suspended" || form.status === "Blocked" || form.status === "Blacklisted" || form.status === "Ex-Employee") && (

@@ -4,10 +4,12 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Award, Download, Eye, FileSignature, IdCard, Mail, RefreshCw, Save, Trash2, Upload, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import {
+  COMPANY_DEPARTMENTS,
   compressImageToDataUrl,
   formatDate,
   formatDocRef,
   getInitials,
+  inferDepartmentFromRole,
   normalizeDocRef,
   replaceDocRefYear,
   todayISO,
@@ -484,21 +486,31 @@ function DocumentPreviewSheet({ docType, form, settings }) {
             {form.designation}
           </div>
           <div style={{ textAlign: "left", fontSize: 11.5, display: "flex", flexDirection: "column", gap: 6, borderTop: "1px solid #e2e8f0", paddingTop: 12 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
-              <span style={{ color: "#64748b" }}>ID No:</span>
-              <strong style={{ fontFamily: "ui-monospace, monospace" }}>{form.empCode}</strong>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+              <span style={{ color: "#64748b", flexShrink: 0 }}>ID No:</span>
+              <strong style={{ fontFamily: "ui-monospace, monospace", textAlign: "right" }}>{form.empCode}</strong>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
-              <span style={{ color: "#64748b" }}>Dept:</span>
-              <strong>{form.department}</strong>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+              <span style={{ color: "#64748b", flexShrink: 0 }}>Dept:</span>
+              <strong style={{ textAlign: "right" }}>
+                {form.department && form.department !== form.designation
+                  ? form.department
+                  : inferDepartmentFromRole(form.designation || form.department)}
+              </strong>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
-              <span style={{ color: "#64748b" }}>Blood Group:</span>
-              <strong style={{ color: "#dc2626" }}>{form.bloodGroup}</strong>
+            {form.dob && (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+                <span style={{ color: "#64748b", flexShrink: 0 }}>DOB:</span>
+                <strong style={{ textAlign: "right" }}>{formatDate(form.dob)}</strong>
+              </div>
+            )}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+              <span style={{ color: "#64748b", flexShrink: 0 }}>Blood Group:</span>
+              <strong style={{ color: "#dc2626", textAlign: "right" }}>{form.bloodGroup}</strong>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
-              <span style={{ color: "#64748b" }}>Valid Thru:</span>
-              <strong>{form.validThru}</strong>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+              <span style={{ color: "#64748b", flexShrink: 0 }}>Valid Thru:</span>
+              <strong style={{ textAlign: "right" }}>{form.validThru}</strong>
             </div>
           </div>
         </div>
@@ -838,6 +850,7 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
     offerTasks:
       initialDoc?.roleType === "Employee" ? DEFAULT_EMPLOYEE_TASKS : DEFAULT_INTERN_TASKS,
     bloodGroup: initialPerson?.bloodGroup || "O+",
+    dob: initialPerson?.dob || "",
     empCode: initialPerson?.internCode || initialPerson?.empCode || "SWL/INT/2026/260",
     summary:
       "Demonstrated strong technical ownership, punctual delivery, and collaborative problem-solving across live client web and mobile application projects.",
@@ -866,11 +879,12 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
       phone: p.phone || "",
       roleType: p._kind,
       designation: p.designation || p.track || "",
-      department: p.department || p.track || "",
+      department: p.department || inferDepartmentFromRole(p.track || p.designation),
       college: p.college || "",
       candidateAddress: p.address || prev.candidateAddress || "",
       empCode: p.empCode || p.internCode || prev.empCode,
       bloodGroup: p.bloodGroup || "O+",
+      dob: p.dob || "",
       compensation: isEmp
         ? `₹${Number(p.salary || 0).toLocaleString("en-IN")} / month`
         : Number(p.stipend || 0) > 0
@@ -1714,6 +1728,29 @@ export default function DocumentsTab({ db, session, notify, initialDoc }) {
                     className="swld-input"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  />
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Department</label>
+                  <select
+                    className="swld-select"
+                    value={COMPANY_DEPARTMENTS.includes(form.department) ? form.department : "Engineering"}
+                    onChange={(e) => setForm({ ...form, department: e.target.value })}
+                  >
+                    {COMPANY_DEPARTMENTS.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Date of Birth (DOB)</label>
+                  <input
+                    className="swld-input"
+                    type="date"
+                    value={form.dob || ""}
+                    onChange={(e) => setForm({ ...form, dob: e.target.value })}
                   />
                 </div>
                 <div className="swld-field">
