@@ -401,6 +401,54 @@ export async function GET() {
   }
 }
 
+const LOCKED_PAID_FIELDS = [
+  "status",
+  "paidOn",
+  "basic",
+  "hra",
+  "specialAllowance",
+  "conveyance",
+  "bonus",
+  "arrears",
+  "epf",
+  "esi",
+  "professionalTax",
+  "tds",
+  "lopDays",
+  "lopDeduction",
+  "deduction",
+  "employerPf",
+  "employerEsi",
+  "paidDays",
+];
+
+// Once a salary record is marked Paid, it cannot be reverted to Pending/Unpaid or financially altered.
+function enforceLockedPaidSalaryRecords(existingRecords = [], incomingRecords = []) {
+  const prevPaidMap = new Map();
+  for (const r of Array.isArray(existingRecords) ? existingRecords : []) {
+    if (r?.personId && r?.month && r.status === "Paid") {
+      prevPaidMap.set(`${r.personId}::${r.month}`, r);
+    }
+  }
+  const seenKeys = new Set();
+  const next = (Array.isArray(incomingRecords) ? incomingRecords : []).map((r) => {
+    if (!r?.personId || !r?.month) return r;
+    const key = `${r.personId}::${r.month}`;
+    seenKeys.add(key);
+    const locked = prevPaidMap.get(key);
+    if (!locked) return r;
+    const mergedRec = { ...r };
+    for (const f of LOCKED_PAID_FIELDS) {
+      if (locked[f] !== undefined) mergedRec[f] = locked[f];
+    }
+    return mergedRec;
+  });
+  for (const [key, locked] of prevPaidMap.entries()) {
+    if (!seenKeys.has(key)) next.push(locked);
+  }
+  return next;
+}
+
 export async function PUT(request) {
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
@@ -773,6 +821,13 @@ export async function PUT(request) {
         merged.activity = incoming.activity;
         keysToWrite.push("activity");
       }
+    }
+
+    if (keysToWrite.includes("salaryRecords")) {
+      merged.salaryRecords = enforceLockedPaidSalaryRecords(
+        existing.salaryRecords,
+        merged.salaryRecords
+      );
     }
 
     if (keysToWrite.length > 0) {

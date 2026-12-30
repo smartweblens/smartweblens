@@ -535,6 +535,150 @@ export async function sendDocumentEmail({
   return { ok: true, messageId: info?.messageId || "", filename: finalFilename };
 }
 
+export async function sendPayslipsEmail({
+  to,
+  recipientName = "Team Member",
+  employeeCode = "",
+  role = "",
+  items = [],
+  message = "",
+}) {
+  if (!isEmailConfigured()) {
+    throw new Error("SMTP_NOT_CONFIGURED");
+  }
+
+  const fromEmail = cleanEnv(process.env.SMTP_USER);
+  const from = resolveFromAddress(process.env.SMTP_FROM, fromEmail);
+  const count = items.length;
+  const isMulti = count > 1;
+  const periodLabel = isMulti
+    ? `${items[0]?.monthLabel || ""} – ${items[count - 1]?.monthLabel || ""} (${count} Months)`
+    : items[0]?.monthLabel || "Monthly Payslip";
+
+  const subject = isMulti
+    ? `Salary Slips (${count} Months: ${periodLabel}) — SmartWebLens`
+    : `Salary Slip — ${periodLabel} — SmartWebLens`;
+
+  const formatAmt = (n) =>
+    `₹${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
+
+  const totalNet = items.reduce((s, it) => s + (Number(it.netPay) || 0), 0);
+
+  const tableRowsHtml = items
+    .map((it) => {
+      const statusBg = it.status === "Paid" ? "#ecfdf5" : "#fffbeb";
+      const statusColor = it.status === "Paid" ? "#047857" : "#b45309";
+      return `<tr>
+        <td style="padding:9px 10px; border-bottom:1px solid #e2e8f0; font-size:12.5px; color:#0f172a; font-weight:700;">${escapeHtml(it.monthLabel || it.month)}</td>
+        <td style="padding:9px 10px; border-bottom:1px solid #e2e8f0; font-size:11.5px; color:#475569; font-family:monospace;">${escapeHtml(it.refNo || "")}</td>
+        <td style="padding:9px 10px; border-bottom:1px solid #e2e8f0; font-size:12.5px; color:#0f172a; text-align:right; font-family:monospace;">${formatAmt(it.grossEarnings)}</td>
+        <td style="padding:9px 10px; border-bottom:1px solid #e2e8f0; font-size:12.5px; color:#b91c1c; text-align:right; font-family:monospace;">-${formatAmt(it.totalDeductions)}</td>
+        <td style="padding:9px 10px; border-bottom:1px solid #e2e8f0; font-size:12.5px; color:#075b62; text-align:right; font-weight:800; font-family:monospace;">${formatAmt(it.netPay)}</td>
+        <td style="padding:9px 10px; border-bottom:1px solid #e2e8f0; text-align:center;">
+          <span style="display:inline-block; padding:2px 8px; border-radius:9999px; background:${statusBg}; color:${statusColor}; font-size:10.5px; font-weight:700;">${escapeHtml(it.status || "Pending")}</span>
+        </td>
+      </tr>`;
+    })
+    .join("");
+
+  const customNoteHtml = message
+    ? `<div style="margin:0 0 18px; padding:12px 15px; border-left:3px solid #075b62; background:#f8fafc; font-size:13.5px; color:#334155; line-height:1.55;">${escapeHtml(message).replace(/\n/g, "<br />")}</div>`
+    : "";
+
+  const bodyHtml = `
+    <p style="margin:0 0 12px; font-size:14.5px; color:#334155; line-height:1.65;">
+      Hello <strong>${escapeHtml(recipientName || "Team Member")}</strong>,
+    </p>
+    <p style="margin:0 0 16px; font-size:14px; color:#334155; line-height:1.65;">
+      Please find attached your official ${isMulti ? `<strong>${count} payslip PDF documents</strong>` : "<strong>payslip PDF document</strong>"} from SmartWebLens for <strong>${escapeHtml(periodLabel)}</strong>.
+    </p>
+    ${(employeeCode || role) ? `
+    <div style="margin:0 0 16px; font-size:12.5px; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 14px;">
+      ${employeeCode ? `<strong>ID:</strong> <span style="font-family:monospace;">${escapeHtml(employeeCode)}</span>` : ""}
+      ${employeeCode && role ? " &nbsp;&middot;&nbsp; " : ""}
+      ${role ? `<strong>Role:</strong> ${escapeHtml(role)}` : ""}
+    </div>` : ""}
+    ${customNoteHtml}
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #cbd5e1; border-radius:10px; overflow:hidden; margin:0 0 18px; border-collapse:collapse;">
+      <thead>
+        <tr style="background:#075b62; color:#ffffff;">
+          <th style="padding:9px 10px; text-align:left; font-size:11px; letter-spacing:0.05em; text-transform:uppercase;">Period</th>
+          <th style="padding:9px 10px; text-align:left; font-size:11px; letter-spacing:0.05em; text-transform:uppercase;">Ref No.</th>
+          <th style="padding:9px 10px; text-align:right; font-size:11px; letter-spacing:0.05em; text-transform:uppercase;">Gross</th>
+          <th style="padding:9px 10px; text-align:right; font-size:11px; letter-spacing:0.05em; text-transform:uppercase;">Ded.</th>
+          <th style="padding:9px 10px; text-align:right; font-size:11px; letter-spacing:0.05em; text-transform:uppercase;">Net Pay</th>
+          <th style="padding:9px 10px; text-align:center; font-size:11px; letter-spacing:0.05em; text-transform:uppercase;">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${tableRowsHtml}
+        ${isMulti ? `
+        <tr style="background:#f1f5f9;">
+          <td colspan="4" style="padding:10px; font-size:12.5px; font-weight:800; color:#0f172a; text-align:right;">Total Net Pay (${count} Months)</td>
+          <td style="padding:10px; font-size:13.5px; font-weight:900; color:#075b62; text-align:right; font-family:monospace;">${formatAmt(totalNet)}</td>
+          <td style="padding:10px;"></td>
+        </tr>` : ""}
+      </tbody>
+    </table>
+    <div style="padding:10px 14px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; font-size:12px; color:#64748b; line-height:1.55;">
+      <strong>Confidential:</strong> These payslips are strictly confidential and intended only for the named recipient. Please reply to HR (<strong>info@smartweblens.in</strong>) within 5 working days if you notice any discrepancy.
+    </div>
+  `;
+
+  const html = wrapEmailLayout({
+    subject,
+    badge: isMulti ? `PAYSLIPS (${count} MONTHS)` : "OFFICIAL PAYSLIP",
+    heading: isMulti ? "Your Monthly Salary Slips" : `Your Salary Slip — ${periodLabel}`,
+    bodyHtml,
+  });
+
+  const text = [
+    `Hello ${recipientName || "Team Member"},`,
+    "",
+    `Please find attached your official SmartWebLens payslip PDF(s) for ${periodLabel}.`,
+    "",
+    ...items.map(
+      (it) =>
+        `- ${it.monthLabel || it.month} (${it.refNo || ""}): Gross ${formatAmt(it.grossEarnings)}, Deductions ${formatAmt(it.totalDeductions)}, Net Pay ${formatAmt(it.netPay)} [${it.status || "Pending"}]`
+    ),
+    ...(isMulti ? ["", `Total Net Pay (${count} Months): ${formatAmt(totalNet)}`] : []),
+    ...(message ? ["", `Note: ${message}`] : []),
+    "",
+    "This email and attachments are strictly confidential.",
+    "Regards,",
+    "Team SmartWebLens",
+    "+91 70701 74487 | info@smartweblens.in | https://smartweblens.in",
+  ].join("\n");
+
+  const attachments = items.map((it) => {
+    const safeFn = String(it.filename || `SmartWebLens-Payslip-${it.month}.pdf`)
+      .replace(/[^a-zA-Z0-9._-]+/g, "-")
+      .replace(/-+/g, "-");
+    return {
+      filename: safeFn.toLowerCase().endsWith(".pdf") ? safeFn : `${safeFn}.pdf`,
+      content: Buffer.from(it.pdfBase64, "base64"),
+      contentType: "application/pdf",
+    };
+  });
+
+  const transporter = buildTransporter();
+  const info = await transporter.sendMail({
+    from,
+    replyTo: fromEmail,
+    to,
+    subject,
+    text,
+    html,
+    attachments,
+  });
+
+  return {
+    ok: true,
+    messageId: info?.messageId || "",
+    filenames: attachments.map((a) => a.filename),
+  };
+}
+
 export async function sendAdminOtpEmail({
   to,
   recipientName = "Super Admin",

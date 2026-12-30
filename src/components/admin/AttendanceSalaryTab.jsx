@@ -1,7 +1,20 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
-import { CheckCheck, Download, Eye, EyeOff, Printer, Save, SlidersHorizontal, X } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCheck,
+  Download,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  Printer,
+  Save,
+  Send,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import {
   currentMonthISO,
   exportToCSV,
@@ -9,7 +22,7 @@ import {
   todayISO,
   updateAdminDB,
 } from "@/lib/admin-store";
-import { downloadElementAsPdf } from "@/lib/pdf-export";
+import { downloadElementAsPdf, generateElementPdfBase64 } from "@/lib/pdf-export";
 import { isHrOrAdminUser } from "@/lib/chat-utils";
 import SalarySlipSheet, {
   PAYMENT_MODES,
@@ -17,6 +30,8 @@ import SalarySlipSheet, {
   computePayslipBreakdown,
   formatSlipMonth,
   getDaysInMonth,
+  getFinancialYearStartMonth,
+  getMissingPayrollFields,
 } from "./SalarySlipSheet";
 
 const STATUSES = ["Present", "Absent", "Half-Day", "Leave"];
@@ -447,6 +462,24 @@ export function AttendanceTab({ db, session, notify }) {
   );
 }
 
+const buildSelectableMonths = (anchorMonth, salaryRecords = [], personId = "") => {
+  const set = new Set();
+  const m = String(anchorMonth || currentMonthISO()).match(/^(\d{4})-(\d{2})$/);
+  const baseYear = m ? Number(m[1]) : new Date().getFullYear();
+  const baseMon = m ? Number(m[2]) : new Date().getMonth() + 1;
+  for (let i = 0; i < 12; i++) {
+    const d = new Date(baseYear, baseMon - 1 - i, 1);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    set.add(iso);
+  }
+  for (const r of salaryRecords || []) {
+    if (r?.month && (!personId || r.personId === personId)) {
+      set.add(r.month);
+    }
+  }
+  return Array.from(set).sort((a, b) => b.localeCompare(a));
+};
+
 export function SalaryTab({ db, session, notify }) {
   const canManagePayroll =
     session?.userType === "admin" ||
@@ -457,23 +490,51 @@ export function SalaryTab({ db, session, notify }) {
   const [month, setMonth] = useState(currentMonthISO());
   const [slipPerson, setSlipPerson] = useState(null);
   const [slipDraft, setSlipDraft] = useState(null);
+  const [slipLockedPaid, setSlipLockedPaid] = useState(false);
+  const [validationErrors, setValidationErrors] = useState([]);
+  const [confirmPayTarget, setConfirmPayTarget] = useState(null); // { person, draft, source: "table"|"modal" }
   const [showEditor, setShowEditor] = useState(true);
   const [maskAccount, setMaskAccount] = useState(true);
   const [showYtd, setShowYtd] = useState(true);
   const [downloadingSlip, setDownloadingSlip] = useState(false);
   const slipRef = useRef(null);
 
+  // Email Single / Multi-Month Payslips state
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
+  const [emailPersonId, setEmailPersonId] = useState("");
+  const [emailMonths, setEmailMonths] = useState([]);
+  const [emailTo, setEmailTo] = useState("");
+  const [emailMessage, setEmailMessage] = useState("");
+  const [emailMaskAccount, setEmailMaskAccount] = useState(true);
+  const [emailShowYtd, setEmailShowYtd] = useState(true);
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailProgress, setEmailProgress] = useState("");
+  const [renderQueueItem, setRenderQueueItem] = useState(null);
+  const offscreenSlipRef = useRef(null);
+
   const allPeople = useMemo(
     () => [
       ...(db.employees || []).map((e) => ({
         id: e.id,
         name: e.name,
+        email: e.email || "",
         code: e.empCode,
         kind: "Employee",
         role: e.designation,
         department: e.department || "Engineering",
         joinDate: e.joinDate || "",
         base: Number(e.salary || 0),
+        defaultBasic: e.defaultBasic ?? "",
+        defaultHra: e.defaultHra ?? "",
+        defaultSpecialAllowance: e.defaultSpecialAllowance ?? "",
+        defaultConveyance: e.defaultConveyance ?? "",
+        defaultEpf: e.defaultEpf ?? "",
+        defaultEsi: e.defaultEsi ?? "",
+        defaultProfessionalTax: e.defaultProfessionalTax ?? "",
+        defaultTds: e.defaultTds ?? "",
+        defaultEmployerPf: e.defaultEmployerPf ?? "",
+        defaultEmployerEsi: e.defaultEmployerEsi ?? "",
+        payMode: e.payMode || PAYMENT_MODES[0],
         bankName: e.bankName || "",
         bankAccountNo: e.bankAccountNo || "",
         ifscCode: e.ifscCode || "",
@@ -486,12 +547,25 @@ export function SalaryTab({ db, session, notify }) {
       ...(db.interns || []).map((i) => ({
         id: i.id,
         name: i.name,
+        email: i.email || "",
         code: i.internCode,
         kind: "Intern",
         role: i.track || "Intern",
         department: i.department || "Engineering",
         joinDate: i.startDate || "",
+        stipendType: i.stipendType || (Number(i.stipend || 0) > 0 ? "Paid" : "Unpaid"),
         base: Number(i.stipend || 0),
+        defaultBasic: i.defaultBasic ?? "",
+        defaultHra: i.defaultHra ?? "",
+        defaultSpecialAllowance: i.defaultSpecialAllowance ?? "",
+        defaultConveyance: i.defaultConveyance ?? "",
+        defaultEpf: i.defaultEpf ?? "",
+        defaultEsi: i.defaultEsi ?? "",
+        defaultProfessionalTax: i.defaultProfessionalTax ?? "",
+        defaultTds: i.defaultTds ?? "",
+        defaultEmployerPf: i.defaultEmployerPf ?? "",
+        defaultEmployerEsi: i.defaultEmployerEsi ?? "",
+        payMode: i.payMode || PAYMENT_MODES[0],
         bankName: i.bankName || "",
         bankAccountNo: i.bankAccountNo || "",
         ifscCode: i.ifscCode || "",
@@ -575,10 +649,13 @@ export function SalaryTab({ db, session, notify }) {
     );
   };
 
-  const openSlipModal = (row) => {
+  const openSlipModal = (row, prefillErrors = []) => {
     const rec = row.rec || {};
     const calc = row.calc;
+    const isLocked = rec.status === "Paid";
     setSlipPerson(row);
+    setSlipLockedPaid(isLocked);
+    setValidationErrors(prefillErrors);
     setSlipDraft({
       month,
       personId: row.id,
@@ -616,50 +693,315 @@ export function SalaryTab({ db, session, notify }) {
     setShowEditor(canManagePayroll);
   };
 
-  const saveSlipDetails = () => {
-    if (!slipPerson || !slipDraft) return;
+  const buildCleanSlipPatch = (draft) => {
     const toNum = (v) => {
       const n = Number(v);
       return Number.isFinite(n) && n >= 0 ? n : 0;
     };
-    const cleanPatch = {
-      ...slipDraft,
-      basic: toNum(slipDraft.basic),
-      hra: toNum(slipDraft.hra),
-      specialAllowance: toNum(slipDraft.specialAllowance),
-      conveyance: toNum(slipDraft.conveyance),
-      bonus: toNum(slipDraft.bonus),
-      arrears: toNum(slipDraft.arrears),
-      epf: toNum(slipDraft.epf),
-      esi: toNum(slipDraft.esi),
-      professionalTax: toNum(slipDraft.professionalTax),
-      tds: toNum(slipDraft.tds),
-      lopDays: toNum(slipDraft.lopDays),
-      lopDeduction: toNum(slipDraft.lopDeduction),
-      deduction: toNum(slipDraft.deduction),
-      employerPf: toNum(slipDraft.employerPf),
-      employerEsi: toNum(slipDraft.employerEsi),
-      paidDays: Math.min(getDaysInMonth(month), toNum(slipDraft.paidDays)),
-      ifscCode: String(slipDraft.ifscCode || "").toUpperCase().trim(),
-      panNumber: String(slipDraft.panNumber || "").toUpperCase().trim(),
+    return {
+      ...draft,
+      basic: toNum(draft.basic),
+      hra: toNum(draft.hra),
+      specialAllowance: toNum(draft.specialAllowance),
+      conveyance: toNum(draft.conveyance),
+      bonus: toNum(draft.bonus),
+      arrears: toNum(draft.arrears),
+      epf: toNum(draft.epf),
+      esi: toNum(draft.esi),
+      professionalTax: toNum(draft.professionalTax),
+      tds: toNum(draft.tds),
+      lopDays: toNum(draft.lopDays),
+      lopDeduction: toNum(draft.lopDeduction),
+      deduction: toNum(draft.deduction),
+      employerPf: toNum(draft.employerPf),
+      employerEsi: toNum(draft.employerEsi),
+      paidDays: Math.min(getDaysInMonth(month), toNum(draft.paidDays)),
+      ifscCode: String(draft.ifscCode || "").toUpperCase().trim(),
+      panNumber: String(draft.panNumber || "").toUpperCase().trim(),
     };
-    const profilePatch = {
-      bankName: cleanPatch.bankName,
-      bankAccountNo: cleanPatch.bankAccountNo,
-      ifscCode: cleanPatch.ifscCode,
-      panNumber: cleanPatch.panNumber,
-      uanNumber: cleanPatch.uanNumber,
-      pfNumber: cleanPatch.pfNumber,
-      esiNumber: cleanPatch.esiNumber,
-      workLocation: cleanPatch.workLocation,
-    };
+  };
+
+  const buildProfileSyncPatch = (cleanPatch) => ({
+    defaultBasic: cleanPatch.basic,
+    defaultHra: cleanPatch.hra,
+    defaultSpecialAllowance: cleanPatch.specialAllowance,
+    defaultConveyance: cleanPatch.conveyance,
+    defaultEpf: cleanPatch.epf,
+    defaultEsi: cleanPatch.esi,
+    defaultProfessionalTax: cleanPatch.professionalTax,
+    defaultTds: cleanPatch.tds,
+    defaultEmployerPf: cleanPatch.employerPf,
+    defaultEmployerEsi: cleanPatch.employerEsi,
+    payMode: cleanPatch.payMode,
+    bankName: cleanPatch.bankName,
+    bankAccountNo: cleanPatch.bankAccountNo,
+    ifscCode: cleanPatch.ifscCode,
+    panNumber: cleanPatch.panNumber,
+    uanNumber: cleanPatch.uanNumber,
+    pfNumber: cleanPatch.pfNumber,
+    esiNumber: cleanPatch.esiNumber,
+    workLocation: cleanPatch.workLocation,
+  });
+
+  const saveSlipDetails = () => {
+    if (!slipPerson || !slipDraft) return;
+    if (slipLockedPaid) {
+      notify("This payroll record is Paid and locked. Financial details cannot be changed.");
+      return;
+    }
+
+    const cleanPatch = buildCleanSlipPatch(slipDraft);
+    // If trying to mark Paid inside modal, verify every mandatory field first!
+    if (cleanPatch.status === "Paid") {
+      const check = getMissingPayrollFields(slipPerson, cleanPatch);
+      if (!check.isReady) {
+        setValidationErrors(check.missing);
+        setShowEditor(true);
+        notify(`Fill required fields before marking Paid: ${check.missing.map((m) => m.label).join(", ")}`);
+        return;
+      }
+      setValidationErrors([]);
+      setConfirmPayTarget({ person: slipPerson, draft: cleanPatch, source: "modal" });
+      return;
+    }
+
+    setValidationErrors([]);
     saveRecord(
       slipPerson,
-      cleanPatch,
-      profilePatch,
+      { ...cleanPatch, status: "Pending" },
+      buildProfileSyncPatch(cleanPatch),
       `Updated payslip breakdown (${month}) for ${slipPerson.name}.`
     );
-    notify(`Salary slip saved for ${slipPerson.name} & profile IDs synced!`);
+    notify(`Salary slip saved for ${slipPerson.name} & profile defaults synced!`);
+  };
+
+  const requestMarkPaidFromTable = (row) => {
+    if (row.rec.status === "Paid") return;
+    const check = getMissingPayrollFields(row, row.rec);
+    if (!check.isReady) {
+      openSlipModal(row, check.missing);
+      notify(`Complete required payroll fields first: ${check.missing.map((m) => m.label).join(", ")}`);
+      return;
+    }
+    const cleanPatch = buildCleanSlipPatch({
+      month,
+      personId: row.id,
+      refNo: row.calc.refNo,
+      basic: row.calc.earnings.basic,
+      hra: row.calc.earnings.hra,
+      specialAllowance: row.calc.earnings.specialAllowance,
+      conveyance: row.calc.earnings.conveyance,
+      bonus: row.calc.earnings.bonus,
+      arrears: row.calc.earnings.arrears,
+      epf: row.calc.deductions.epf,
+      esi: row.calc.deductions.esi,
+      professionalTax: row.calc.deductions.professionalTax,
+      tds: row.calc.deductions.tds,
+      lopDays: row.calc.lopDays,
+      lopDeduction: row.calc.deductions.lopDeduction,
+      deduction: row.calc.deductions.otherDeduction,
+      employerPf: row.calc.employer.pf,
+      employerEsi: row.calc.employer.esi,
+      paidDays: row.calc.paidDays,
+      payMode: row.calc.payMode,
+      transactionRef: row.calc.transactionRef,
+      bankName: row.calc.bankName,
+      bankAccountNo: row.calc.bankAccountNo,
+      ifscCode: row.calc.ifscCode,
+      panNumber: row.calc.panNumber,
+      uanNumber: row.calc.uanNumber,
+      pfNumber: row.calc.pfNumber,
+      esiNumber: row.calc.esiNumber,
+      workLocation: row.calc.workLocation,
+      remarks: row.calc.remarks,
+      status: "Paid",
+      paidOn: row.rec.paidOn || todayISO(),
+    });
+    setConfirmPayTarget({ person: row, draft: cleanPatch, source: "table" });
+  };
+
+  const confirmMarkPaidNow = () => {
+    if (!confirmPayTarget) return;
+    const { person, draft, source } = confirmPayTarget;
+    const finalPatch = {
+      ...draft,
+      status: "Paid",
+      paidOn: draft.paidOn || todayISO(),
+    };
+    saveRecord(
+      person,
+      finalPatch,
+      buildProfileSyncPatch(finalPatch),
+      `Marked ${month} salary/stipend Paid & locked for ${person.name}.`
+    );
+    if (source === "modal" && slipPerson?.id === person.id) {
+      setSlipDraft(finalPatch);
+      setSlipLockedPaid(true);
+    }
+    setConfirmPayTarget(null);
+    setValidationErrors([]);
+    notify(`${person.name} marked Paid & permanently locked for ${formatSlipMonth(month)}.`);
+  };
+
+  const openEmailModal = (personObj = null, defaultMonthsList = null) => {
+    const targetPerson = personObj || people[0];
+    if (!targetPerson) {
+      notify("No employees or interns available to email.");
+      return;
+    }
+    setEmailPersonId(targetPerson.id);
+    setEmailTo(targetPerson.email || "");
+    setEmailMonths(defaultMonthsList || [month]);
+    setEmailMessage("");
+    setEmailProgress("");
+    setEmailModalOpen(true);
+  };
+
+  const emailPerson = useMemo(
+    () => allPeople.find((p) => p.id === emailPersonId) || null,
+    [allPeople, emailPersonId]
+  );
+
+  const selectableMonths = useMemo(
+    () => buildSelectableMonths(month, db.salaryRecords, emailPersonId),
+    [month, db.salaryRecords, emailPersonId]
+  );
+
+  const toggleEmailMonth = (mIso) => {
+    setEmailMonths((prev) =>
+      prev.includes(mIso) ? prev.filter((x) => x !== mIso) : [...prev, mIso].sort((a, b) => a.localeCompare(b))
+    );
+  };
+
+  const handleSendPayslipsEmail = async (e) => {
+    e.preventDefault();
+    if (!emailPerson) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTo.trim())) {
+      notify("Please enter a valid recipient email address.");
+      return;
+    }
+    if (emailMonths.length === 0) {
+      notify("Please select at least one month to send.");
+      return;
+    }
+    if (emailMonths.length > 12) {
+      notify("Maximum 12 monthly payslips can be emailed together.");
+      return;
+    }
+
+    const sortedMonths = [...emailMonths].sort((a, b) => a.localeCompare(b));
+    setSendingEmail(true);
+    const items = [];
+
+    try {
+      for (let i = 0; i < sortedMonths.length; i++) {
+        const mIso = sortedMonths[i];
+        setEmailProgress(`Generating PDF ${i + 1} of ${sortedMonths.length} (${formatSlipMonth(mIso)})...`);
+        const rec =
+          (db.salaryRecords || []).find(
+            (r) => r.month === mIso && r.personId === emailPerson.id
+          ) || {
+            month: mIso,
+            personId: emailPerson.id,
+            bonus: 0,
+            deduction: 0,
+            status: "Pending",
+            paidOn: "",
+          };
+        const calc = computePayslipBreakdown(
+          emailPerson,
+          rec,
+          db.attendance,
+          db.salaryRecords,
+          mIso
+        );
+
+        setRenderQueueItem({ person: emailPerson, record: rec, month: mIso });
+        // Allow React to mount the offscreen sheet and load logo/QR cleanly
+        await new Promise((res) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 140)))
+        );
+
+        const { base64, filename } = await generateElementPdfBase64(offscreenSlipRef.current, {
+          filename: `SmartWebLens-Payslip-${emailPerson.name}-${mIso}.pdf`,
+          orientation: "portrait",
+          marginMm: 0,
+          captureWidth: 794,
+          captureHeight: 1123,
+          pixelRatio: 1.8,
+          imageFormat: "jpeg",
+          jpegQuality: 0.9,
+        });
+
+        items.push({
+          month: mIso,
+          monthLabel: formatSlipMonth(mIso),
+          refNo: calc.refNo,
+          grossEarnings: calc.earnings.total,
+          totalDeductions: calc.deductions.total,
+          netPay: calc.netPay,
+          status: calc.status,
+          filename,
+          pdfBase64: base64,
+        });
+      }
+
+      setRenderQueueItem(null);
+      setEmailProgress(`Sending email with ${items.length} PDF attachment(s)...`);
+
+      const res = await fetch("/api/admin/send-payslip-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          to: emailTo.trim(),
+          personId: emailPerson.id,
+          recipientName: emailPerson.name,
+          employeeCode: emailPerson.code,
+          role: emailPerson.role,
+          message: emailMessage.trim(),
+          items,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || "Failed to send payslip email.");
+      }
+
+      const sentAt = data.sentAt || new Date().toISOString();
+      updateAdminDB((prev) => {
+        const records = [...(prev.salaryRecords || [])];
+        for (const mIso of sortedMonths) {
+          const idx = records.findIndex(
+            (r) => r.month === mIso && r.personId === emailPerson.id
+          );
+          if (idx >= 0) {
+            records[idx] = { ...records[idx], emailedTo: emailTo.trim(), lastEmailedAt: sentAt };
+          } else {
+            records.push({
+              month: mIso,
+              personId: emailPerson.id,
+              bonus: 0,
+              deduction: 0,
+              status: "Pending",
+              paidOn: "",
+              emailedTo: emailTo.trim(),
+              lastEmailedAt: sentAt,
+            });
+          }
+        }
+        return { ...prev, salaryRecords: records };
+      });
+
+      setEmailModalOpen(false);
+      notify(`Emailed ${items.length} payslip(s) to ${emailTo.trim()}!`);
+    } catch (err) {
+      notify(err?.message || "Failed to send payslip email.");
+    } finally {
+      setRenderQueueItem(null);
+      setSendingEmail(false);
+      setEmailProgress("");
+    }
   };
 
   const applyAutoPf = () => {
@@ -807,6 +1149,16 @@ export function SalaryTab({ db, session, notify }) {
               value={month}
               onChange={(e) => setMonth(e.target.value)}
             />
+            {canManagePayroll && (
+              <button
+                type="button"
+                className="swld-btn swld-btn-primary swld-btn-sm"
+                onClick={() => openEmailModal(null, [month])}
+                title="Email single or multiple monthly payslips"
+              >
+                <Mail size={14} /> Email Multi-Month Slips
+              </button>
+            )}
             <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" onClick={exportPayroll}>
               <Download size={14} /> Export CSV
             </button>
@@ -828,20 +1180,34 @@ export function SalaryTab({ db, session, notify }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {rows.map((r) => {
+                const isPaid = r.rec.status === "Paid";
+                const pCheck = getMissingPayrollFields(r, r.rec);
+                return (
                 <tr key={r.id}>
                   <td>
                     <div style={{ fontWeight: 700, color: "var(--d-heading)" }}>{r.name}</div>
                     <div style={{ fontSize: 11, color: "var(--d-subtle)" }}>
                       {r.code} · {r.kind}
                     </div>
+                    {canManagePayroll && !isPaid && pCheck.requiredApplicable && !pCheck.isReady && (
+                      <div style={{ fontSize: 10, color: "#b45309", fontWeight: 600, marginTop: 2 }}>
+                        Missing: {pCheck.missing.slice(0, 3).map((m) => m.label).join(", ")}
+                        {pCheck.missing.length > 3 ? ` +${pCheck.missing.length - 3}` : ""}
+                      </div>
+                    )}
+                    {r.rec.emailedTo && (
+                      <div style={{ fontSize: 10, color: "var(--d-teal-text)", marginTop: 2 }}>
+                        Emailed to {r.rec.emailedTo}
+                      </div>
+                    )}
                   </td>
                   <td style={{ whiteSpace: "nowrap", fontSize: 12.5 }}>
                     {r.presentDays}d / <strong>{r.calc.paidDays}d</strong>
                   </td>
                   <td>₹{r.calc.earnings.total.toLocaleString("en-IN")}</td>
                   <td>
-                    {canManagePayroll ? (
+                    {canManagePayroll && !isPaid ? (
                       <input
                         type="number"
                         className="swld-input"
@@ -862,23 +1228,35 @@ export function SalaryTab({ db, session, notify }) {
                     ₹{r.net.toLocaleString("en-IN")}
                   </td>
                   <td>
-                    <span className={`swld-badge ${r.rec.status === "Paid" ? "swld-badge-success" : "swld-badge-warn"}`}>
-                      {r.rec.status}
+                    <span className={`swld-badge ${isPaid ? "swld-badge-success" : "swld-badge-warn"}`} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                      {isPaid && <Lock size={10} />} {r.rec.status}
                     </span>
+                    {isPaid && r.rec.paidOn && (
+                      <div style={{ fontSize: 10, color: "var(--d-subtle)", marginTop: 2 }}>
+                        {formatDate(r.rec.paidOn)}
+                      </div>
+                    )}
                   </td>
                   <td>
                     <div className="swld-row-actions">
-                      {canManagePayroll && (
+                      {canManagePayroll && !isPaid && (
                         <button
                           type="button"
                           className="swld-btn swld-btn-primary swld-btn-sm"
-                          onClick={() => {
-                            const next = r.rec.status === "Paid" ? "Pending" : "Paid";
-                            saveRecord(r, { status: next, paidOn: next === "Paid" ? todayISO() : "" });
-                            notify(`${r.name} marked ${next}`);
-                          }}
+                          onClick={() => requestMarkPaidFromTable(r)}
+                          title={pCheck.isReady ? "Mark as Paid (permanent lock)" : "Complete required payroll fields first"}
                         >
-                          {r.rec.status === "Paid" ? "Mark Pending" : "Mark Paid"}
+                          Mark Paid
+                        </button>
+                      )}
+                      {canManagePayroll && (
+                        <button
+                          type="button"
+                          className="swld-btn swld-btn-ghost swld-btn-sm"
+                          onClick={() => openEmailModal(r, [month])}
+                          title="Email payslip PDF(s)"
+                        >
+                          <Mail size={13} /> Email
                         </button>
                       )}
                       <button
@@ -892,7 +1270,8 @@ export function SalaryTab({ db, session, notify }) {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -939,13 +1318,22 @@ export function SalaryTab({ db, session, notify }) {
                 >
                   {showYtd ? "Hide YTD" : "Show YTD"}
                 </button>
-                {canManagePayroll && (
+                {canManagePayroll && !slipLockedPaid && (
                   <button
                     type="button"
                     className="swld-btn swld-btn-ghost swld-btn-sm"
                     onClick={saveSlipDetails}
                   >
-                    <Save size={14} /> Save Slip
+                    <Save size={14} /> {slipDraft.status === "Paid" ? "Mark Paid & Lock" : "Save Slip"}
+                  </button>
+                )}
+                {canManagePayroll && (
+                  <button
+                    type="button"
+                    className="swld-btn swld-btn-ghost swld-btn-sm"
+                    onClick={() => openEmailModal(slipPerson, [month])}
+                  >
+                    <Mail size={14} /> Email Slip
                   </button>
                 )}
                 <button
@@ -985,14 +1373,74 @@ export function SalaryTab({ db, session, notify }) {
                     gap: 14,
                   }}
                 >
+                  {slipLockedPaid && (
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "flex-start",
+                        gap: 8,
+                        padding: "10px 12px",
+                        borderRadius: 10,
+                        background: "#ecfdf5",
+                        border: "1px solid #a7f3d0",
+                        color: "#065f46",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      <Lock size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                      <span>
+                        Paid &amp; Locked{slipDraft.paidOn ? ` on ${formatDate(slipDraft.paidOn)}` : ""}. This salary record cannot be reverted to Pending/Unpaid or financially modified.
+                      </span>
+                    </div>
+                  )}
+
+                  {!slipLockedPaid && validationErrors.length > 0 && (
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "flex-start",
+                        gap: 8,
+                        padding: "10px 12px",
+                        borderRadius: 10,
+                        background: "#fef2f2",
+                        border: "1px solid #fecaca",
+                        color: "#991b1b",
+                        fontSize: 12,
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                      <div>
+                        <strong>Complete required fields before marking Paid:</strong>
+                        <div style={{ marginTop: 3 }}>
+                          {validationErrors.map((e) => e.label).join(", ")}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <fieldset
+                    disabled={slipLockedPaid}
+                    style={{
+                      border: "none",
+                      margin: 0,
+                      padding: 0,
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 14,
+                      opacity: slipLockedPaid ? 0.78 : 1,
+                    }}
+                  >
                   <div>
                     <div style={{ fontSize: 12, fontWeight: 800, color: "var(--d-heading)", marginBottom: 8 }}>
                       Earnings Components (₹)
                     </div>
                     <div className="swld-form-grid">
                       <div className="swld-field">
-                        <label className="swld-label">{slipPerson.kind === "Intern" ? "Stipend" : "Basic"}</label>
-                        <input type="number" min="0" className="swld-input" value={slipDraft.basic} onChange={(e) => setSlipDraft({ ...slipDraft, basic: e.target.value })} />
+                        <label className="swld-label">{slipPerson.kind === "Intern" ? "Stipend *" : "Basic *"}</label>
+                        <input type="number" min="0" className="swld-input" style={validationErrors.some((e) => e.key === "basic") ? { borderColor: "#dc2626" } : undefined} value={slipDraft.basic} onChange={(e) => setSlipDraft({ ...slipDraft, basic: e.target.value })} />
                       </div>
                       <div className="swld-field">
                         <label className="swld-label">HRA</label>
@@ -1088,9 +1536,9 @@ export function SalaryTab({ db, session, notify }) {
                       </div>
                       <div className="swld-field">
                         <label className="swld-label">Status</label>
-                        <select className="swld-select" value={slipDraft.status} onChange={(e) => setSlipDraft({ ...slipDraft, status: e.target.value })}>
-                          <option value="Pending">Pending</option>
-                          <option value="Paid">Paid</option>
+                        <select className="swld-select" disabled={slipLockedPaid} value={slipDraft.status} onChange={(e) => setSlipDraft({ ...slipDraft, status: e.target.value })}>
+                          {!slipLockedPaid && <option value="Pending">Pending</option>}
+                          <option value="Paid">{slipLockedPaid ? "Paid (Locked)" : "Paid"}</option>
                         </select>
                       </div>
                       <div className="swld-field">
@@ -1098,8 +1546,8 @@ export function SalaryTab({ db, session, notify }) {
                         <input type="date" className="swld-input" value={slipDraft.paidOn || ""} onChange={(e) => setSlipDraft({ ...slipDraft, paidOn: e.target.value })} />
                       </div>
                       <div className="swld-field">
-                        <label className="swld-label">Payment Mode</label>
-                        <select className="swld-select" value={slipDraft.payMode} onChange={(e) => setSlipDraft({ ...slipDraft, payMode: e.target.value })}>
+                        <label className="swld-label">Payment Mode *</label>
+                        <select className="swld-select" style={validationErrors.some((e) => e.key === "payMode") ? { borderColor: "#dc2626" } : undefined} value={slipDraft.payMode} onChange={(e) => setSlipDraft({ ...slipDraft, payMode: e.target.value })}>
                           {PAYMENT_MODES.map((m) => (
                             <option key={m} value={m}>{m}</option>
                           ))}
@@ -1121,24 +1569,24 @@ export function SalaryTab({ db, session, notify }) {
                     </div>
                     <div className="swld-form-grid">
                       <div className="swld-field">
-                        <label className="swld-label">Bank Name</label>
-                        <input className="swld-input" placeholder="e.g. HDFC Bank" value={slipDraft.bankName || ""} onChange={(e) => setSlipDraft({ ...slipDraft, bankName: e.target.value })} />
+                        <label className="swld-label">Bank Name *</label>
+                        <input className="swld-input" style={validationErrors.some((e) => e.key === "bankName") ? { borderColor: "#dc2626" } : undefined} placeholder="e.g. HDFC Bank" value={slipDraft.bankName || ""} onChange={(e) => setSlipDraft({ ...slipDraft, bankName: e.target.value })} />
                       </div>
                       <div className="swld-field">
-                        <label className="swld-label">Account Number</label>
-                        <input className="swld-input" placeholder="Account no." value={slipDraft.bankAccountNo || ""} onChange={(e) => setSlipDraft({ ...slipDraft, bankAccountNo: e.target.value })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                        <label className="swld-label">Account Number *</label>
+                        <input className="swld-input" placeholder="Account no." value={slipDraft.bankAccountNo || ""} onChange={(e) => setSlipDraft({ ...slipDraft, bankAccountNo: e.target.value })} style={{ fontFamily: "ui-monospace, monospace", ...(validationErrors.some((e) => e.key === "bankAccountNo") ? { borderColor: "#dc2626" } : {}) }} />
                       </div>
                       <div className="swld-field">
-                        <label className="swld-label">IFSC Code</label>
-                        <input className="swld-input" placeholder="e.g. HDFC0001234" value={slipDraft.ifscCode || ""} onChange={(e) => setSlipDraft({ ...slipDraft, ifscCode: e.target.value.toUpperCase() })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                        <label className="swld-label">IFSC Code *</label>
+                        <input className="swld-input" placeholder="e.g. HDFC0001234" value={slipDraft.ifscCode || ""} onChange={(e) => setSlipDraft({ ...slipDraft, ifscCode: e.target.value.toUpperCase() })} style={{ fontFamily: "ui-monospace, monospace", ...(validationErrors.some((e) => e.key === "ifscCode") ? { borderColor: "#dc2626" } : {}) }} />
                       </div>
                       <div className="swld-field">
-                        <label className="swld-label">Work Location</label>
-                        <input className="swld-input" placeholder="Patna, Bihar" value={slipDraft.workLocation || ""} onChange={(e) => setSlipDraft({ ...slipDraft, workLocation: e.target.value })} />
+                        <label className="swld-label">Work Location *</label>
+                        <input className="swld-input" style={validationErrors.some((e) => e.key === "workLocation") ? { borderColor: "#dc2626" } : undefined} placeholder="Patna, Bihar" value={slipDraft.workLocation || ""} onChange={(e) => setSlipDraft({ ...slipDraft, workLocation: e.target.value })} />
                       </div>
                       <div className="swld-field">
-                        <label className="swld-label">PAN Number</label>
-                        <input className="swld-input" placeholder="ABCDE1234F" value={slipDraft.panNumber || ""} onChange={(e) => setSlipDraft({ ...slipDraft, panNumber: e.target.value.toUpperCase() })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                        <label className="swld-label">PAN Number {slipPerson.kind !== "Intern" ? "*" : "(optional)"}</label>
+                        <input className="swld-input" placeholder="ABCDE1234F" value={slipDraft.panNumber || ""} onChange={(e) => setSlipDraft({ ...slipDraft, panNumber: e.target.value.toUpperCase() })} style={{ fontFamily: "ui-monospace, monospace", ...(validationErrors.some((e) => e.key === "panNumber") ? { borderColor: "#dc2626" } : {}) }} />
                       </div>
                       <div className="swld-field">
                         <label className="swld-label">UAN (EPF)</label>
@@ -1159,9 +1607,13 @@ export function SalaryTab({ db, session, notify }) {
                     </div>
                   </div>
 
-                  <button type="button" className="swld-btn swld-btn-primary" onClick={saveSlipDetails}>
-                    <Save size={14} /> Save Slip Details
-                  </button>
+                  </fieldset>
+
+                  {!slipLockedPaid && (
+                    <button type="button" className="swld-btn swld-btn-primary" onClick={saveSlipDetails}>
+                      <Save size={14} /> {slipDraft.status === "Paid" ? "Mark Paid & Lock Record" : "Save Slip Details"}
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -1183,6 +1635,339 @@ export function SalaryTab({ db, session, notify }) {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Irreversible Mark Paid Modal */}
+      {confirmPayTarget && (
+        <div className="swld-modal-backdrop" onClick={() => setConfirmPayTarget(null)}>
+          <div className="swld-modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="swld-modal-head">
+              <div className="swld-modal-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Lock size={17} /> Confirm Mark as Paid
+              </div>
+              <button type="button" className="swld-icon-btn" onClick={() => setConfirmPayTarget(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div style={{ fontSize: 13.5, color: "var(--d-text)", lineHeight: 1.6 }}>
+              You are about to mark <strong>{formatSlipMonth(month)}</strong> salary/stipend as <strong>Paid</strong> for{" "}
+              <strong>{confirmPayTarget.person.name}</strong> ({confirmPayTarget.person.code}).
+            </div>
+            <div
+              style={{
+                marginTop: 12,
+                padding: "10px 12px",
+                borderRadius: 10,
+                background: "#fffbeb",
+                border: "1px solid #fde68a",
+                color: "#92400e",
+                fontSize: 12.5,
+                lineHeight: 1.5,
+              }}
+            >
+              <strong>Important:</strong> Once marked Paid, this record is permanently locked and <strong>cannot be reverted to Pending/Unpaid</strong> or financially altered.
+            </div>
+            <div className="swld-modal-foot" style={{ marginTop: 18 }}>
+              <button type="button" className="swld-btn swld-btn-ghost" onClick={() => setConfirmPayTarget(null)}>
+                Cancel
+              </button>
+              <button type="button" className="swld-btn swld-btn-primary" onClick={confirmMarkPaidNow}>
+                <Lock size={14} /> Confirm Paid &amp; Lock
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Email Single / Multi-Month Payslips Modal */}
+      {emailModalOpen && (
+        <div className="swld-modal-backdrop" onClick={() => !sendingEmail && setEmailModalOpen(false)}>
+          <div className="swld-modal" style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
+            <div className="swld-modal-head">
+              <div>
+                <div className="swld-modal-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Mail size={17} /> Email Salary Slip(s)
+                </div>
+                <div style={{ fontSize: 11.5, color: "var(--d-muted)" }}>
+                  Send a single month or multiple monthly payslip PDFs together in one email.
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={sendingEmail}
+                className="swld-icon-btn"
+                onClick={() => setEmailModalOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSendPayslipsEmail} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div className="swld-form-grid">
+                <div className="swld-field">
+                  <label className="swld-label">Employee / Intern *</label>
+                  <select
+                    className="swld-select"
+                    disabled={sendingEmail}
+                    value={emailPersonId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setEmailPersonId(nextId);
+                      const p = allPeople.find((x) => x.id === nextId);
+                      setEmailTo(p?.email || "");
+                    }}
+                  >
+                    {allPeople.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.kind} · {p.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="swld-field">
+                  <label className="swld-label">Recipient Email *</label>
+                  <input
+                    className="swld-input"
+                    type="email"
+                    required
+                    disabled={sendingEmail}
+                    placeholder="name@example.com"
+                    value={emailTo}
+                    onChange={(e) => setEmailTo(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+                  <label className="swld-label" style={{ margin: 0 }}>
+                    Select Month(s) to Attach ({emailMonths.length} selected · max 12)
+                  </label>
+                  <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      disabled={sendingEmail}
+                      className="swld-btn swld-btn-ghost swld-btn-sm"
+                      style={{ padding: "3px 8px", fontSize: 10.5 }}
+                      onClick={() => setEmailMonths([month])}
+                    >
+                      Current
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sendingEmail}
+                      className="swld-btn swld-btn-ghost swld-btn-sm"
+                      style={{ padding: "3px 8px", fontSize: 10.5 }}
+                      onClick={() => setEmailMonths(selectableMonths.slice(0, 3))}
+                    >
+                      Last 3M
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sendingEmail}
+                      className="swld-btn swld-btn-ghost swld-btn-sm"
+                      style={{ padding: "3px 8px", fontSize: 10.5 }}
+                      onClick={() => setEmailMonths(selectableMonths.slice(0, 6))}
+                    >
+                      Last 6M
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sendingEmail}
+                      className="swld-btn swld-btn-ghost swld-btn-sm"
+                      style={{ padding: "3px 8px", fontSize: 10.5 }}
+                      onClick={() => {
+                        const fyStart = getFinancialYearStartMonth(month);
+                        setEmailMonths(selectableMonths.filter((m) => m >= fyStart && m <= month));
+                      }}
+                    >
+                      Current FY
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sendingEmail}
+                      className="swld-btn swld-btn-ghost swld-btn-sm"
+                      style={{ padding: "3px 8px", fontSize: 10.5 }}
+                      onClick={() => {
+                        const paidMonths = selectableMonths.filter((m) =>
+                          (db.salaryRecords || []).some(
+                            (r) => r.personId === emailPersonId && r.month === m && r.status === "Paid"
+                          )
+                        );
+                        setEmailMonths(paidMonths);
+                      }}
+                    >
+                      Paid Only
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sendingEmail}
+                      className="swld-btn swld-btn-ghost swld-btn-sm"
+                      style={{ padding: "3px 8px", fontSize: 10.5 }}
+                      onClick={() => setEmailMonths([])}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(168px, 1fr))",
+                    gap: 8,
+                    maxHeight: 205,
+                    overflowY: "auto",
+                    padding: 10,
+                    borderRadius: 10,
+                    border: "1px solid var(--d-border)",
+                    background: "var(--d-soft)",
+                  }}
+                >
+                  {selectableMonths.map((mIso) => {
+                    const checked = emailMonths.includes(mIso);
+                    const rec = (db.salaryRecords || []).find(
+                      (r) => r.personId === emailPersonId && r.month === mIso
+                    );
+                    const isPaid = rec?.status === "Paid";
+                    return (
+                      <label
+                        key={mIso}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          padding: "7px 9px",
+                          borderRadius: 8,
+                          border: `1px solid ${checked ? "var(--d-heading)" : "var(--d-border)"}`,
+                          background: checked ? "var(--d-card)" : "transparent",
+                          cursor: sendingEmail ? "not-allowed" : "pointer",
+                          fontSize: 12,
+                          fontWeight: checked ? 700 : 500,
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={sendingEmail}
+                          checked={checked}
+                          onChange={() => toggleEmailMonth(mIso)}
+                        />
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {formatSlipMonth(mIso)}
+                          </div>
+                          <div style={{ fontSize: 10, color: isPaid ? "#047857" : "var(--d-subtle)", fontWeight: 700 }}>
+                            {isPaid ? "Paid" : "Pending"}
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 12.5 }}>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 7, cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    disabled={sendingEmail}
+                    checked={emailMaskAccount}
+                    onChange={(e) => setEmailMaskAccount(e.target.checked)}
+                  />
+                  <span>Mask bank account number in PDF</span>
+                </label>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 7, cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    disabled={sendingEmail}
+                    checked={emailShowYtd}
+                    onChange={(e) => setEmailShowYtd(e.target.checked)}
+                  />
+                  <span>Include YTD summary column</span>
+                </label>
+              </div>
+
+              <div className="swld-field">
+                <label className="swld-label">Optional HR Message</label>
+                <textarea
+                  className="swld-textarea"
+                  disabled={sendingEmail}
+                  style={{ minHeight: 68 }}
+                  placeholder="Add a note to include in the email body..."
+                  value={emailMessage}
+                  onChange={(e) => setEmailMessage(e.target.value)}
+                />
+              </div>
+
+              {emailProgress && (
+                <div
+                  style={{
+                    padding: "9px 12px",
+                    borderRadius: 9,
+                    background: "var(--d-teal-soft)",
+                    color: "var(--d-teal-text)",
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                  }}
+                >
+                  {emailProgress}
+                </div>
+              )}
+
+              <div className="swld-modal-foot">
+                <button
+                  type="button"
+                  disabled={sendingEmail}
+                  className="swld-btn swld-btn-ghost"
+                  onClick={() => setEmailModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={sendingEmail || emailMonths.length === 0}
+                  className="swld-btn swld-btn-primary"
+                >
+                  <Send size={14} />{" "}
+                  {sendingEmail
+                    ? "Sending..."
+                    : `Send ${emailMonths.length} Payslip${emailMonths.length === 1 ? "" : "s"}`}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Hidden offscreen A4 render stage for multi-month PDF generation */}
+      {renderQueueItem && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: "fixed",
+            left: "-99999px",
+            top: 0,
+            width: 794,
+            height: 1123,
+            pointerEvents: "none",
+            overflow: "hidden",
+            zIndex: -1,
+            background: "#ffffff",
+          }}
+        >
+          <div ref={offscreenSlipRef}>
+            <SalarySlipSheet
+              person={renderQueueItem.person}
+              record={renderQueueItem.record}
+              attendance={db.attendance}
+              salaryRecords={db.salaryRecords}
+              month={renderQueueItem.month}
+              settings={db.settings}
+              maskAccount={emailMaskAccount}
+              showYtd={emailShowYtd}
+            />
           </div>
         </div>
       )}

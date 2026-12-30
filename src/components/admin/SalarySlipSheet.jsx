@@ -141,6 +141,59 @@ export function countAttendanceBreakdown(attendance = {}, monthIso = "", personI
   };
 }
 
+// Validate all mandatory fields before allowing a payroll record to be marked Paid
+export function getMissingPayrollFields(person = {}, record = {}) {
+  const isIntern = person.kind === "Intern" || Boolean(person.internCode);
+  const stipendType = person.stipendType || (isIntern && !(Number(person.stipend ?? person.base ?? 0) > 0) ? "Unpaid" : "Paid");
+  if (isIntern && stipendType === "Unpaid") {
+    return { missing: [], isReady: true, requiredApplicable: false };
+  }
+
+  const pickVal = (key, fallback = "") => {
+    const rv = record?.[key];
+    if (rv !== undefined && rv !== null && String(rv).trim() !== "") return rv;
+    return person?.[key] ?? fallback;
+  };
+
+  const basicRaw =
+    numOrNull(record?.basic) ??
+    numOrNull(person?.defaultBasic) ??
+    numOrNull(person?.base ?? person?.salary ?? person?.stipend) ??
+    0;
+
+  const missing = [];
+  if (!(basicRaw > 0)) {
+    missing.push({ key: "basic", label: isIntern ? "Stipend Amount" : "Basic Salary" });
+  }
+  if (!String(pickVal("payMode", "")).trim() && !isIntern) {
+    // Allow default payment mode only if explicitly set; for profile check, flag if empty
+  }
+  if (!String(pickVal("bankName", "")).trim()) {
+    missing.push({ key: "bankName", label: "Bank Name" });
+  }
+  if (!String(pickVal("bankAccountNo", "")).trim()) {
+    missing.push({ key: "bankAccountNo", label: "Account Number" });
+  }
+  if (!String(pickVal("ifscCode", "")).trim()) {
+    missing.push({ key: "ifscCode", label: "IFSC Code" });
+  }
+  if (!isIntern && !String(pickVal("panNumber", "")).trim()) {
+    missing.push({ key: "panNumber", label: "PAN Number" });
+  }
+  if (!String(pickVal("workLocation", "")).trim()) {
+    missing.push({ key: "workLocation", label: "Work Location" });
+  }
+  if (!String(pickVal("payMode", PAYMENT_MODES[0])).trim()) {
+    missing.push({ key: "payMode", label: "Payment Mode" });
+  }
+
+  return {
+    missing,
+    isReady: missing.length === 0,
+    requiredApplicable: true,
+  };
+}
+
 // Compute consistent earnings, deductions, attendance & YTD for both Payroll table & A4 Slip
 export function computePayslipBreakdown(person, record = {}, attendance = {}, salaryRecords = [], monthIso = "") {
   const isIntern = person.kind === "Intern";
@@ -148,24 +201,36 @@ export function computePayslipBreakdown(person, record = {}, attendance = {}, sa
   const totalDays = getDaysInMonth(monthIso);
   const att = countAttendanceBreakdown(attendance, monthIso, person.id);
 
-  // Default component split (matches corporate IT Offer Letter Annexure A: 50% Basic, 25% HRA, 25% Special)
-  const defaultBasic = isIntern ? base : Math.round(base * 0.5);
-  const defaultHra = isIntern ? 0 : Math.round(base * 0.25);
-  const defaultSpecial = isIntern ? 0 : Math.max(0, Math.round(base - defaultBasic - defaultHra));
+  // Default component split (prefers saved post-onboarding profile defaults, then 50/25/25 IT corporate split)
+  const fallbackBasic = isIntern ? base : Math.round(base * 0.5);
+  const fallbackHra = isIntern ? 0 : Math.round(base * 0.25);
+  const fallbackSpecial = isIntern ? 0 : Math.max(0, Math.round(base - fallbackBasic - fallbackHra));
+
+  const defaultBasic = numOrNull(person.defaultBasic) ?? fallbackBasic;
+  const defaultHra = numOrNull(person.defaultHra) ?? fallbackHra;
+  const defaultSpecial = numOrNull(person.defaultSpecialAllowance) ?? fallbackSpecial;
+  const defaultConveyance = numOrNull(person.defaultConveyance) ?? 0;
+
+  const defaultEpf = numOrNull(person.defaultEpf) ?? 0;
+  const defaultEsi = numOrNull(person.defaultEsi) ?? 0;
+  const defaultPt = numOrNull(person.defaultProfessionalTax) ?? 0;
+  const defaultTds = numOrNull(person.defaultTds) ?? 0;
+  const defaultEmployerPf = numOrNull(person.defaultEmployerPf) ?? 0;
+  const defaultEmployerEsi = numOrNull(person.defaultEmployerEsi) ?? 0;
 
   const basic = numOrNull(record.basic) ?? defaultBasic;
   const hra = numOrNull(record.hra) ?? defaultHra;
   const specialAllowance = numOrNull(record.specialAllowance) ?? defaultSpecial;
-  const conveyance = numOrNull(record.conveyance) ?? 0;
+  const conveyance = numOrNull(record.conveyance) ?? defaultConveyance;
   const bonus = Math.max(0, Number(record.bonus || 0));
   const arrears = numOrNull(record.arrears) ?? 0;
 
   const grossEarnings = basic + hra + specialAllowance + conveyance + bonus + arrears;
 
-  const epf = numOrNull(record.epf) ?? 0;
-  const esi = numOrNull(record.esi) ?? 0;
-  const professionalTax = numOrNull(record.professionalTax) ?? 0;
-  const tds = numOrNull(record.tds) ?? 0;
+  const epf = numOrNull(record.epf) ?? defaultEpf;
+  const esi = numOrNull(record.esi) ?? defaultEsi;
+  const professionalTax = numOrNull(record.professionalTax) ?? defaultPt;
+  const tds = numOrNull(record.tds) ?? defaultTds;
   const lopDays = numOrNull(record.lopDays) ?? 0;
   const lopDeduction = numOrNull(record.lopDeduction) ?? 0;
   const otherDeduction = Math.max(0, Number(record.deduction || 0));
@@ -173,8 +238,8 @@ export function computePayslipBreakdown(person, record = {}, attendance = {}, sa
   const totalDeductions = epf + esi + professionalTax + tds + lopDeduction + otherDeduction;
   const netPay = Math.max(0, grossEarnings - totalDeductions);
 
-  const employerPf = numOrNull(record.employerPf) ?? 0;
-  const employerEsi = numOrNull(record.employerEsi) ?? 0;
+  const employerPf = numOrNull(record.employerPf) ?? defaultEmployerPf;
+  const employerEsi = numOrNull(record.employerEsi) ?? defaultEmployerEsi;
 
   const paidDays =
     numOrNull(record.paidDays) !== null
@@ -213,15 +278,15 @@ export function computePayslipBreakdown(person, record = {}, attendance = {}, sa
     const rb = numOrNull(r.basic) ?? defaultBasic;
     const rh = numOrNull(r.hra) ?? defaultHra;
     const rs = numOrNull(r.specialAllowance) ?? defaultSpecial;
-    const rc = numOrNull(r.conveyance) ?? 0;
+    const rc = numOrNull(r.conveyance) ?? defaultConveyance;
     const rbon = Math.max(0, Number(r.bonus || 0));
     const rarr = numOrNull(r.arrears) ?? 0;
     const rgross = rb + rh + rs + rc + rbon + rarr;
 
-    const repf = numOrNull(r.epf) ?? 0;
-    const resi = numOrNull(r.esi) ?? 0;
-    const rpt = numOrNull(r.professionalTax) ?? 0;
-    const rtds = numOrNull(r.tds) ?? 0;
+    const repf = numOrNull(r.epf) ?? defaultEpf;
+    const resi = numOrNull(r.esi) ?? defaultEsi;
+    const rpt = numOrNull(r.professionalTax) ?? defaultPt;
+    const rtds = numOrNull(r.tds) ?? defaultTds;
     const rlop = numOrNull(r.lopDeduction) ?? 0;
     const roth = Math.max(0, Number(r.deduction || 0));
     const rded = repf + resi + rpt + rtds + rlop + roth;
@@ -274,7 +339,7 @@ export function computePayslipBreakdown(person, record = {}, attendance = {}, sa
     ytd: ytdTotals,
     fyLabel: getFinancialYearLabel(monthIso),
     refNo: record.refNo || buildPayslipRef(person, monthIso),
-    payMode: record.payMode || PAYMENT_MODES[0],
+    payMode: record.payMode || person.payMode || PAYMENT_MODES[0],
     transactionRef: record.transactionRef || "",
     bankName: record.bankName ?? person.bankName ?? "",
     bankAccountNo: record.bankAccountNo ?? person.bankAccountNo ?? "",
@@ -287,6 +352,8 @@ export function computePayslipBreakdown(person, record = {}, attendance = {}, sa
     remarks: record.remarks || "",
     status: record.status || "Pending",
     paidOn: record.paidOn || "",
+    emailedTo: record.emailedTo || "",
+    lastEmailedAt: record.lastEmailedAt || "",
     totalMonthsInYtd: prevFyRecords.length + 1,
   };
 }

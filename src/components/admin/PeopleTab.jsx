@@ -46,6 +46,8 @@ import {
   updateAdminDB,
 } from "@/lib/admin-store";
 import ConfirmDeleteModal from "./ConfirmDeleteModal";
+import { PAYMENT_MODES, getMissingPayrollFields } from "./SalarySlipSheet";
+import { isHrOrAdminUser } from "@/lib/chat-utils";
 
 const generateOnboardingToken = () => {
   if (typeof window !== "undefined" && window.crypto?.getRandomValues) {
@@ -105,6 +107,12 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
     session?.userType === "admin" ||
     (Array.isArray(session?.permissions) && session.permissions.includes("documents"));
 
+  const canManagePayroll =
+    session?.userType === "admin" ||
+    (isHrOrAdminUser(session, db) &&
+      Array.isArray(session?.permissions) &&
+      session.permissions.includes("salary"));
+
   const getNextSeq = () => {
     const base = isIntern ? 260 : 1;
     const maxExisting = list.reduce((max, item) => {
@@ -132,6 +140,25 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
       statusReason: "",
       exitDate: "",
       eligibleForRehire: true,
+      defaultBasic: "",
+      defaultHra: "",
+      defaultSpecialAllowance: "",
+      defaultConveyance: "",
+      defaultEpf: "",
+      defaultEsi: "",
+      defaultProfessionalTax: "",
+      defaultTds: "",
+      defaultEmployerPf: "",
+      defaultEmployerEsi: "",
+      payMode: PAYMENT_MODES[0],
+      workLocation: "Patna, Bihar",
+      bankName: "",
+      bankAccountNo: "",
+      ifscCode: "",
+      panNumber: "",
+      uanNumber: "",
+      pfNumber: "",
+      esiNumber: "",
       permissions: defaultPermissions,
       ...(isIntern
         ? {
@@ -202,6 +229,15 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
       customDesignation: knownDesig ? "" : item.designation || "",
       department: knownDept ? rawDept : "Other",
       customDepartment: knownDept ? "" : rawDept || "",
+      payMode: item.payMode || PAYMENT_MODES[0],
+      workLocation: item.workLocation || "Patna, Bihar",
+      bankName: item.bankName || "",
+      bankAccountNo: item.bankAccountNo || "",
+      ifscCode: item.ifscCode || "",
+      panNumber: item.panNumber || "",
+      uanNumber: item.uanNumber || "",
+      pfNumber: item.pfNumber || "",
+      esiNumber: item.esiNumber || "",
       permissions: item.permissions || ["overview"],
     });
     setModalOpen(true);
@@ -249,6 +285,8 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
       ...form,
       dob: form.dob || "",
       department: finalDept,
+      ifscCode: String(form.ifscCode || "").toUpperCase().trim(),
+      panNumber: String(form.panNumber || "").toUpperCase().trim(),
       ...(isIntern
         ? {
             track: finalTrack,
@@ -670,6 +708,30 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                           </div>
                         </div>
                       )}
+                      {canManagePayroll && (() => {
+                        const pCheck = getMissingPayrollFields(
+                          { ...item, kind: isIntern ? "Intern" : "Employee", base: isIntern ? item.stipend : item.salary },
+                          {}
+                        );
+                        if (!pCheck.requiredApplicable) return null;
+                        return pCheck.isReady ? (
+                          <div style={{ marginTop: 4 }}>
+                            <span className="swld-badge swld-badge-success" style={{ fontSize: 9.5, padding: "1px 6px" }}>
+                              Payroll Ready
+                            </span>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openEdit(item)}
+                            className="swld-badge swld-badge-warn"
+                            style={{ marginTop: 4, fontSize: 9.5, padding: "2px 7px", border: "none", cursor: "pointer" }}
+                            title={`Missing: ${pCheck.missing.map((m) => m.label).join(", ")}`}
+                          >
+                            Setup Payroll ({pCheck.missing.length} missing)
+                          </button>
+                        );
+                      })()}
                     </td>
                     <td>
                       <span className="swld-badge swld-badge-info">
@@ -1287,6 +1349,186 @@ export default function PeopleTab({ mode, db, session, notify, onQuickDoc }) {
                     )}
                   </div>
                 </div>
+
+                {/* Post-Onboarding Payroll, Bank & Statutory Details (Admin & HR only) */}
+                {canManagePayroll && (() => {
+                  const pCheck = getMissingPayrollFields(
+                    {
+                      ...form,
+                      kind: isIntern ? "Intern" : "Employee",
+                      base: isIntern ? form.stipend : form.salary,
+                    },
+                    {}
+                  );
+                  return (
+                    <div
+                      className="swld-field swld-col-span-2"
+                      style={{
+                        marginTop: 8,
+                        padding: 14,
+                        borderRadius: 12,
+                        border: "1px solid var(--d-border)",
+                        background: "var(--d-soft)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 12,
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 800, color: "var(--d-heading)" }}>
+                            Payroll, Bank &amp; Statutory Details (Post-Onboarding)
+                          </div>
+                          <div style={{ fontSize: 11, color: "var(--d-muted)" }}>
+                            Auto-fills monthly Salary Slips and is required before marking salary as Paid.
+                          </div>
+                        </div>
+                        {pCheck.requiredApplicable ? (
+                          <span className={`swld-badge ${pCheck.isReady ? "swld-badge-success" : "swld-badge-warn"}`}>
+                            {pCheck.isReady ? "Payroll Ready" : `${pCheck.missing.length} Required Missing`}
+                          </span>
+                        ) : (
+                          <span className="swld-badge swld-badge-neutral">Unpaid — Optional</span>
+                        )}
+                      </div>
+
+                      <div>
+                        <div style={{ fontSize: 11.5, fontWeight: 800, color: "var(--d-heading)", marginBottom: 6 }}>
+                          Earnings Components (₹ / month)
+                        </div>
+                        <div className="swld-form-grid">
+                          <div className="swld-field">
+                            <label className="swld-label">{isIntern ? "Default Stipend" : "Basic Salary (default 50%)"}</label>
+                            <input type="number" min="0" className="swld-input" placeholder="Auto" value={form.defaultBasic ?? ""} onChange={(e) => setForm({ ...form, defaultBasic: e.target.value })} />
+                          </div>
+                          <div className="swld-field">
+                            <label className="swld-label">HRA (default 25%)</label>
+                            <input type="number" min="0" className="swld-input" placeholder="Auto" value={form.defaultHra ?? ""} onChange={(e) => setForm({ ...form, defaultHra: e.target.value })} />
+                          </div>
+                          <div className="swld-field">
+                            <label className="swld-label">Special Allowance</label>
+                            <input type="number" min="0" className="swld-input" placeholder="Auto" value={form.defaultSpecialAllowance ?? ""} onChange={(e) => setForm({ ...form, defaultSpecialAllowance: e.target.value })} />
+                          </div>
+                          <div className="swld-field">
+                            <label className="swld-label">Conveyance / Internet</label>
+                            <input type="number" min="0" className="swld-input" placeholder="0" value={form.defaultConveyance ?? ""} onChange={(e) => setForm({ ...form, defaultConveyance: e.target.value })} />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div style={{ paddingTop: 8, borderTop: "1px solid var(--d-border)" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                          <span style={{ fontSize: 11.5, fontWeight: 800, color: "var(--d-heading)" }}>
+                            Default Deductions (₹ / month)
+                          </span>
+                          <button
+                            type="button"
+                            className="swld-btn swld-btn-ghost swld-btn-sm"
+                            style={{ padding: "3px 8px", fontSize: 10.5 }}
+                            onClick={() => {
+                              const gross = Number(isIntern ? form.stipend : form.salary) || 0;
+                              const basic = Number(form.defaultBasic) || Math.round(gross * (isIntern ? 1 : 0.5));
+                              const pf = Math.round(Math.min(basic, 15000) * 0.12);
+                              setForm({ ...form, defaultEpf: pf, defaultEmployerPf: pf });
+                            }}
+                          >
+                            Auto 12% PF
+                          </button>
+                        </div>
+                        <div className="swld-form-grid">
+                          <div className="swld-field">
+                            <label className="swld-label">Employee PF</label>
+                            <input type="number" min="0" className="swld-input" placeholder="0" value={form.defaultEpf ?? ""} onChange={(e) => setForm({ ...form, defaultEpf: e.target.value })} />
+                          </div>
+                          <div className="swld-field">
+                            <label className="swld-label">Employee ESI</label>
+                            <input type="number" min="0" className="swld-input" placeholder="0" value={form.defaultEsi ?? ""} onChange={(e) => setForm({ ...form, defaultEsi: e.target.value })} />
+                          </div>
+                          <div className="swld-field">
+                            <label className="swld-label">Professional Tax (PT)</label>
+                            <input type="number" min="0" className="swld-input" placeholder="0" value={form.defaultProfessionalTax ?? ""} onChange={(e) => setForm({ ...form, defaultProfessionalTax: e.target.value })} />
+                          </div>
+                          <div className="swld-field">
+                            <label className="swld-label">TDS (Income Tax)</label>
+                            <input type="number" min="0" className="swld-input" placeholder="0" value={form.defaultTds ?? ""} onChange={(e) => setForm({ ...form, defaultTds: e.target.value })} />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div style={{ paddingTop: 8, borderTop: "1px solid var(--d-border)" }}>
+                        <div style={{ fontSize: 11.5, fontWeight: 800, color: "var(--d-heading)", marginBottom: 6 }}>
+                          Employer Contribution (CTC Note)
+                        </div>
+                        <div className="swld-form-grid">
+                          <div className="swld-field">
+                            <label className="swld-label">Employer PF</label>
+                            <input type="number" min="0" className="swld-input" placeholder="0" value={form.defaultEmployerPf ?? ""} onChange={(e) => setForm({ ...form, defaultEmployerPf: e.target.value })} />
+                          </div>
+                          <div className="swld-field">
+                            <label className="swld-label">Employer ESI</label>
+                            <input type="number" min="0" className="swld-input" placeholder="0" value={form.defaultEmployerEsi ?? ""} onChange={(e) => setForm({ ...form, defaultEmployerEsi: e.target.value })} />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div style={{ paddingTop: 8, borderTop: "1px solid var(--d-border)" }}>
+                        <div style={{ fontSize: 11.5, fontWeight: 800, color: "var(--d-heading)", marginBottom: 6 }}>
+                          Payment &amp; Work Info
+                        </div>
+                        <div className="swld-form-grid">
+                          <div className="swld-field">
+                            <label className="swld-label">Default Payment Mode *</label>
+                            <select className="swld-select" value={form.payMode || PAYMENT_MODES[0]} onChange={(e) => setForm({ ...form, payMode: e.target.value })}>
+                              {PAYMENT_MODES.map((m) => (
+                                <option key={m} value={m}>{m}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="swld-field">
+                            <label className="swld-label">Work Location *</label>
+                            <input className="swld-input" placeholder="e.g. Patna, Bihar" value={form.workLocation || ""} onChange={(e) => setForm({ ...form, workLocation: e.target.value })} />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div style={{ paddingTop: 8, borderTop: "1px solid var(--d-border)" }}>
+                        <div style={{ fontSize: 11.5, fontWeight: 800, color: "var(--d-heading)", marginBottom: 6 }}>
+                          Bank &amp; Statutory IDs
+                        </div>
+                        <div className="swld-form-grid">
+                          <div className="swld-field">
+                            <label className="swld-label">Bank Name *</label>
+                            <input className="swld-input" placeholder="e.g. HDFC Bank" value={form.bankName || ""} onChange={(e) => setForm({ ...form, bankName: e.target.value })} />
+                          </div>
+                          <div className="swld-field">
+                            <label className="swld-label">Account Number *</label>
+                            <input className="swld-input" placeholder="Account number" value={form.bankAccountNo || ""} onChange={(e) => setForm({ ...form, bankAccountNo: e.target.value })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                          </div>
+                          <div className="swld-field">
+                            <label className="swld-label">IFSC Code *</label>
+                            <input className="swld-input" placeholder="e.g. HDFC0001234" value={form.ifscCode || ""} onChange={(e) => setForm({ ...form, ifscCode: e.target.value.toUpperCase() })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                          </div>
+                          <div className="swld-field">
+                            <label className="swld-label">PAN Number {!isIntern ? "*" : "(optional)"}</label>
+                            <input className="swld-input" placeholder="ABCDE1234F" value={form.panNumber || ""} onChange={(e) => setForm({ ...form, panNumber: e.target.value.toUpperCase() })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                          </div>
+                          <div className="swld-field">
+                            <label className="swld-label">UAN (EPF)</label>
+                            <input className="swld-input" placeholder="12-digit UAN" value={form.uanNumber || ""} onChange={(e) => setForm({ ...form, uanNumber: e.target.value })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                          </div>
+                          <div className="swld-field">
+                            <label className="swld-label">PF Member ID</label>
+                            <input className="swld-input" placeholder="Optional" value={form.pfNumber || ""} onChange={(e) => setForm({ ...form, pfNumber: e.target.value })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                          </div>
+                          <div className="swld-field swld-col-span-2">
+                            <label className="swld-label">ESI / IP Number</label>
+                            <input className="swld-input" placeholder="Optional" value={form.esiNumber || ""} onChange={(e) => setForm({ ...form, esiNumber: e.target.value })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Role-Based Module Access Checkboxes */}
                 <div className="swld-field swld-col-span-2" style={{ marginTop: 6 }}>
