@@ -168,7 +168,7 @@
 
 .swl-admin-theme-toggle:hover {
   transform: translateY(-1px);
-  border-color: #009f91;
+  border-color: var(--adm-heading);
 }
 
 .swl-admin-theme-icon {
@@ -502,9 +502,9 @@
 }
 
 .swl-admin-input:focus {
-  border-color: #00b89c;
+  border-color: var(--adm-heading);
   background: var(--adm-input-bg-focus);
-  box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.08);
+  box-shadow: 0 0 0 3px var(--adm-status-bg);
 }
 
 .swl-admin-input-wrap:focus-within .swl-admin-input-icon {
@@ -552,8 +552,12 @@
 .swl-admin-checkbox {
   width: 15px;
   height: 15px;
-  accent-color: #009f91;
+  accent-color: #111827;
   cursor: pointer;
+}
+
+.swl-admin-root:not([data-theme="light"]) .swl-admin-checkbox {
+  accent-color: #e5e7eb;
 }
 
 .swl-admin-hint-btn {
@@ -660,6 +664,72 @@ button.swl-admin-submit:disabled {
   animation: swlAdminSpin 0.7s linear infinite;
 }
 
+.swl-admin-root:not([data-theme="light"]) .swl-admin-spinner {
+  border-color: rgba(17, 24, 39, 0.2);
+  border-top-color: #111827;
+}
+
+/* Segmented role switcher & back link for /login (matching Admin SaaS aesthetic) */
+.swl-role-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 11px;
+  background: var(--adm-input-bg);
+  border: 1px solid var(--adm-input-border);
+  margin-bottom: 22px;
+}
+
+.swl-role-tab {
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--adm-muted);
+  cursor: pointer;
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.swl-role-tab:hover:not(.active) {
+  color: var(--adm-heading);
+}
+
+.swl-role-tab.active {
+  background: var(--adm-heading);
+  color: var(--adm-form-bg);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
+}
+
+.swl-login-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--adm-muted);
+  text-decoration: none;
+  width: fit-content;
+  margin-top: 18px;
+  transition: color 0.18s ease;
+}
+
+.swl-login-back-link:hover {
+  color: var(--adm-heading);
+}
+
+.swl-admin-status-dot.swl-dot-neutral {
+  background: var(--adm-heading);
+  box-shadow: none;
+}
+
 @keyframes swlAdminSpin {
   to {
     transform: rotate(360deg);
@@ -738,7 +808,7 @@ button.swl-admin-submit:disabled {
 }
 
 .swl-admin-secondary-btn:hover {
-  border-color: #009f91;
+  border-color: var(--adm-heading);
   background: var(--adm-status-bg);
 }
 

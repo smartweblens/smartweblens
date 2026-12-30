@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
-import { CheckCheck, Download, Printer, X } from "lucide-react";
+import { CheckCheck, Download, Eye, EyeOff, Printer, Save, SlidersHorizontal, X } from "lucide-react";
 import {
   currentMonthISO,
   exportToCSV,
@@ -11,6 +11,13 @@ import {
 } from "@/lib/admin-store";
 import { downloadElementAsPdf } from "@/lib/pdf-export";
 import { isHrOrAdminUser } from "@/lib/chat-utils";
+import SalarySlipSheet, {
+  PAYMENT_MODES,
+  ScaledPayslipFrame,
+  computePayslipBreakdown,
+  formatSlipMonth,
+  getDaysInMonth,
+} from "./SalarySlipSheet";
 
 const STATUSES = ["Present", "Absent", "Half-Day", "Leave"];
 
@@ -441,29 +448,22 @@ export function AttendanceTab({ db, session, notify }) {
 }
 
 export function SalaryTab({ db, session, notify }) {
+  const canManagePayroll =
+    session?.userType === "admin" ||
+    (isHrOrAdminUser(session, db) &&
+      Array.isArray(session?.permissions) &&
+      session.permissions.includes("salary"));
+
   const [month, setMonth] = useState(currentMonthISO());
-  const [slip, setSlip] = useState(null);
+  const [slipPerson, setSlipPerson] = useState(null);
+  const [slipDraft, setSlipDraft] = useState(null);
+  const [showEditor, setShowEditor] = useState(true);
+  const [maskAccount, setMaskAccount] = useState(true);
+  const [showYtd, setShowYtd] = useState(true);
   const [downloadingSlip, setDownloadingSlip] = useState(false);
   const slipRef = useRef(null);
 
-  const handleDownloadSlip = async () => {
-    if (!slip) return;
-    setDownloadingSlip(true);
-    try {
-      const savedName = await downloadElementAsPdf(slipRef.current, {
-        filename: `SmartWebLens-SalarySlip-${slip.name}-${month}.pdf`,
-        orientation: "portrait",
-        marginMm: 10,
-      });
-      notify(`Downloaded ${savedName}`);
-    } catch (err) {
-      notify(err?.message || "Failed to generate Salary Slip PDF");
-    } finally {
-      setDownloadingSlip(false);
-    }
-  };
-
-  const people = useMemo(
+  const allPeople = useMemo(
     () => [
       ...(db.employees || []).map((e) => ({
         id: e.id,
@@ -471,18 +471,46 @@ export function SalaryTab({ db, session, notify }) {
         code: e.empCode,
         kind: "Employee",
         role: e.designation,
+        department: e.department || "Engineering",
+        joinDate: e.joinDate || "",
         base: Number(e.salary || 0),
+        bankName: e.bankName || "",
+        bankAccountNo: e.bankAccountNo || "",
+        ifscCode: e.ifscCode || "",
+        panNumber: e.panNumber || "",
+        uanNumber: e.uanNumber || "",
+        pfNumber: e.pfNumber || "",
+        esiNumber: e.esiNumber || "",
+        workLocation: e.workLocation || "Patna, Bihar",
       })),
       ...(db.interns || []).map((i) => ({
         id: i.id,
         name: i.name,
         code: i.internCode,
         kind: "Intern",
-        role: `${i.track} Intern`,
+        role: i.track || "Intern",
+        department: i.department || "Engineering",
+        joinDate: i.startDate || "",
         base: Number(i.stipend || 0),
+        bankName: i.bankName || "",
+        bankAccountNo: i.bankAccountNo || "",
+        ifscCode: i.ifscCode || "",
+        panNumber: i.panNumber || "",
+        uanNumber: i.uanNumber || "",
+        pfNumber: i.pfNumber || "",
+        esiNumber: i.esiNumber || "",
+        workLocation: i.workLocation || "Patna, Bihar",
       })),
     ],
     [db.employees, db.interns]
+  );
+
+  const people = useMemo(
+    () =>
+      canManagePayroll
+        ? allPeople
+        : allPeople.filter((p) => p.id === session?.id),
+    [canManagePayroll, allPeople, session?.id]
   );
 
   const getRecord = (person) => {
@@ -501,19 +529,8 @@ export function SalaryTab({ db, session, notify }) {
     );
   };
 
-  const countMonthPresent = (personId) => {
-    let total = 0;
-    Object.entries(db.attendance || {}).forEach(([d, map]) => {
-      if (d.startsWith(month)) {
-        const st = map[personId]?.status;
-        if (st === "Present") total += 1;
-        else if (st === "Half-Day") total += 0.5;
-      }
-    });
-    return total;
-  };
-
-  const saveRecord = (person, patch) => {
+  const saveRecord = (person, patch, profilePatch = null, logMessage = null) => {
+    if (!canManagePayroll) return;
     updateAdminDB(
       (prev) => {
         const records = [...(prev.salaryRecords || [])];
@@ -533,9 +550,22 @@ export function SalaryTab({ db, session, notify }) {
             ...patch,
           });
         }
-        return { ...prev, salaryRecords: records };
+        const nextState = { ...prev, salaryRecords: records };
+        if (profilePatch) {
+          const listKey = person.kind === "Intern" ? "interns" : "employees";
+          nextState[listKey] = (prev[listKey] || []).map((item) =>
+            item.id === person.id ? { ...item, ...profilePatch } : item
+          );
+        }
+        return nextState;
       },
-      patch.status === "Paid"
+      logMessage
+        ? {
+            actor: session?.name,
+            type: "Payroll",
+            message: logMessage,
+          }
+        : patch.status === "Paid"
         ? {
             actor: session?.name,
             type: "Payroll",
@@ -545,10 +575,147 @@ export function SalaryTab({ db, session, notify }) {
     );
   };
 
+  const openSlipModal = (row) => {
+    const rec = row.rec || {};
+    const calc = row.calc;
+    setSlipPerson(row);
+    setSlipDraft({
+      month,
+      personId: row.id,
+      refNo: calc.refNo,
+      basic: calc.earnings.basic,
+      hra: calc.earnings.hra,
+      specialAllowance: calc.earnings.specialAllowance,
+      conveyance: calc.earnings.conveyance,
+      bonus: calc.earnings.bonus,
+      arrears: calc.earnings.arrears,
+      epf: calc.deductions.epf,
+      esi: calc.deductions.esi,
+      professionalTax: calc.deductions.professionalTax,
+      tds: calc.deductions.tds,
+      lopDays: calc.lopDays,
+      lopDeduction: calc.deductions.lopDeduction,
+      deduction: calc.deductions.otherDeduction,
+      employerPf: calc.employer.pf,
+      employerEsi: calc.employer.esi,
+      paidDays: calc.paidDays,
+      payMode: calc.payMode,
+      transactionRef: calc.transactionRef,
+      bankName: calc.bankName,
+      bankAccountNo: calc.bankAccountNo,
+      ifscCode: calc.ifscCode,
+      panNumber: calc.panNumber,
+      uanNumber: calc.uanNumber,
+      pfNumber: calc.pfNumber,
+      esiNumber: calc.esiNumber,
+      workLocation: calc.workLocation,
+      remarks: calc.remarks,
+      status: rec.status || "Pending",
+      paidOn: rec.paidOn || "",
+    });
+    setShowEditor(canManagePayroll);
+  };
+
+  const saveSlipDetails = () => {
+    if (!slipPerson || !slipDraft) return;
+    const toNum = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? n : 0;
+    };
+    const cleanPatch = {
+      ...slipDraft,
+      basic: toNum(slipDraft.basic),
+      hra: toNum(slipDraft.hra),
+      specialAllowance: toNum(slipDraft.specialAllowance),
+      conveyance: toNum(slipDraft.conveyance),
+      bonus: toNum(slipDraft.bonus),
+      arrears: toNum(slipDraft.arrears),
+      epf: toNum(slipDraft.epf),
+      esi: toNum(slipDraft.esi),
+      professionalTax: toNum(slipDraft.professionalTax),
+      tds: toNum(slipDraft.tds),
+      lopDays: toNum(slipDraft.lopDays),
+      lopDeduction: toNum(slipDraft.lopDeduction),
+      deduction: toNum(slipDraft.deduction),
+      employerPf: toNum(slipDraft.employerPf),
+      employerEsi: toNum(slipDraft.employerEsi),
+      paidDays: Math.min(getDaysInMonth(month), toNum(slipDraft.paidDays)),
+      ifscCode: String(slipDraft.ifscCode || "").toUpperCase().trim(),
+      panNumber: String(slipDraft.panNumber || "").toUpperCase().trim(),
+    };
+    const profilePatch = {
+      bankName: cleanPatch.bankName,
+      bankAccountNo: cleanPatch.bankAccountNo,
+      ifscCode: cleanPatch.ifscCode,
+      panNumber: cleanPatch.panNumber,
+      uanNumber: cleanPatch.uanNumber,
+      pfNumber: cleanPatch.pfNumber,
+      esiNumber: cleanPatch.esiNumber,
+      workLocation: cleanPatch.workLocation,
+    };
+    saveRecord(
+      slipPerson,
+      cleanPatch,
+      profilePatch,
+      `Updated payslip breakdown (${month}) for ${slipPerson.name}.`
+    );
+    notify(`Salary slip saved for ${slipPerson.name} & profile IDs synced!`);
+  };
+
+  const applyAutoPf = () => {
+    if (!slipDraft) return;
+    const basicVal = Number(slipDraft.basic) || 0;
+    const pfCap = Math.round(Math.min(basicVal, 15000) * 0.12);
+    setSlipDraft((prev) => ({ ...prev, epf: pfCap, employerPf: pfCap }));
+  };
+
+  const applyAutoLop = () => {
+    if (!slipDraft) return;
+    const totalDays = getDaysInMonth(month);
+    const lop = Math.max(0, Number(slipDraft.lopDays) || 0);
+    const fixedMonthly =
+      (Number(slipDraft.basic) || 0) +
+      (Number(slipDraft.hra) || 0) +
+      (Number(slipDraft.specialAllowance) || 0) +
+      (Number(slipDraft.conveyance) || 0);
+    const lopAmt = Math.round((fixedMonthly / totalDays) * lop);
+    setSlipDraft((prev) => ({
+      ...prev,
+      lopDeduction: lopAmt,
+      paidDays: Math.max(0, totalDays - lop),
+    }));
+  };
+
+  const handleDownloadSlip = async () => {
+    if (!slipPerson) return;
+    setDownloadingSlip(true);
+    try {
+      const savedName = await downloadElementAsPdf(slipRef.current, {
+        filename: `SmartWebLens-Payslip-${slipPerson.name}-${month}.pdf`,
+        orientation: "portrait",
+        marginMm: 0,
+        captureWidth: 794,
+        captureHeight: 1123,
+        pixelRatio: 2.2,
+      });
+      notify(`Downloaded ${savedName}`);
+    } catch (err) {
+      notify(err?.message || "Failed to generate Salary Slip PDF");
+    } finally {
+      setDownloadingSlip(false);
+    }
+  };
+
   const rows = people.map((p) => {
     const rec = getRecord(p);
-    const net = p.base + Number(rec.bonus || 0) - Number(rec.deduction || 0);
-    return { ...p, rec, net, presentDays: countMonthPresent(p.id) };
+    const calc = computePayslipBreakdown(p, rec, db.attendance, db.salaryRecords, month);
+    return {
+      ...p,
+      rec,
+      calc,
+      net: calc.netPay,
+      presentDays: calc.attendance.presentEffective,
+    };
   });
 
   const totalPayroll = rows.reduce((a, r) => a + r.net, 0);
@@ -561,14 +728,34 @@ export function SalaryTab({ db, session, notify }) {
       `payroll-${month}.csv`,
       rows.map((r) => ({
         Month: month,
+        PayslipRef: r.calc.refNo,
         Code: r.code,
         Name: r.name,
         Type: r.kind,
-        Base: r.base,
-        Bonus: r.rec.bonus,
-        Deduction: r.rec.deduction,
+        Department: r.department,
+        PaidDays: r.calc.paidDays,
+        PresentDays: r.presentDays,
+        LOPDays: r.calc.lopDays,
+        Basic: r.calc.earnings.basic,
+        HRA: r.calc.earnings.hra,
+        SpecialAllowance: r.calc.earnings.specialAllowance,
+        Bonus: r.calc.earnings.bonus,
+        GrossEarnings: r.calc.earnings.total,
+        EPF: r.calc.deductions.epf,
+        ESI: r.calc.deductions.esi,
+        ProfessionalTax: r.calc.deductions.professionalTax,
+        TDS: r.calc.deductions.tds,
+        LOPDeduction: r.calc.deductions.lopDeduction,
+        OtherDeduction: r.calc.deductions.otherDeduction,
+        TotalDeductions: r.calc.deductions.total,
         NetPayable: r.net,
+        PAN: r.calc.panNumber,
+        UAN: r.calc.uanNumber,
+        Bank: r.calc.bankName,
+        AccountNo: r.calc.bankAccountNo,
+        IFSC: r.calc.ifscCode,
         Status: r.rec.status,
+        PaidOn: r.rec.paidOn || "",
       }))
     );
   };
@@ -578,7 +765,7 @@ export function SalaryTab({ db, session, notify }) {
       <div className="swld-kpi-grid">
         <div className="swld-kpi">
           <div>
-            <div className="swld-kpi-label">Total Monthly Payroll</div>
+            <div className="swld-kpi-label">{canManagePayroll ? "Total Monthly Payroll" : "My Net Payable"}</div>
             <div className="swld-kpi-value">₹{totalPayroll.toLocaleString("en-IN")}</div>
           </div>
         </div>
@@ -603,10 +790,16 @@ export function SalaryTab({ db, session, notify }) {
       <div className="swld-card">
         <div className="swld-card-head">
           <div>
-            <div className="swld-card-title">Salary & Stipend Payroll</div>
-            <div className="swld-card-sub">Edit bonus/deductions, mark paid, and print official salary slips.</div>
+            <div className="swld-card-title">
+              {canManagePayroll ? "Salary & Stipend Payroll" : "My Payslips"}
+            </div>
+            <div className="swld-card-sub">
+              {canManagePayroll
+                ? "Configure earnings/deductions (PF, ESI, PT, TDS, LOP), mark paid, and export corporate A4 payslips."
+                : `Read-only payroll summary for ${formatSlipMonth(month)}.`}
+            </div>
           </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <input
               type="month"
               className="swld-input"
@@ -625,10 +818,10 @@ export function SalaryTab({ db, session, notify }) {
             <thead>
               <tr>
                 <th>Staff / Intern</th>
-                <th>Present Days</th>
-                <th>Base (₹)</th>
+                <th>Present / Paid</th>
+                <th>Gross (₹)</th>
                 <th>Bonus (₹)</th>
-                <th>Deduction (₹)</th>
+                <th>Deductions (₹)</th>
                 <th>Net Payable</th>
                 <th>Status</th>
                 <th>Actions</th>
@@ -643,25 +836,27 @@ export function SalaryTab({ db, session, notify }) {
                       {r.code} · {r.kind}
                     </div>
                   </td>
-                  <td>{r.presentDays} d</td>
-                  <td>₹{r.base.toLocaleString("en-IN")}</td>
-                  <td>
-                    <input
-                      type="number"
-                      className="swld-input"
-                      style={{ width: 92, padding: "6px 8px" }}
-                      value={r.rec.bonus}
-                      onChange={(e) => saveRecord(r, { bonus: Number(e.target.value) })}
-                    />
+                  <td style={{ whiteSpace: "nowrap", fontSize: 12.5 }}>
+                    {r.presentDays}d / <strong>{r.calc.paidDays}d</strong>
                   </td>
+                  <td>₹{r.calc.earnings.total.toLocaleString("en-IN")}</td>
                   <td>
-                    <input
-                      type="number"
-                      className="swld-input"
-                      style={{ width: 92, padding: "6px 8px" }}
-                      value={r.rec.deduction}
-                      onChange={(e) => saveRecord(r, { deduction: Number(e.target.value) })}
-                    />
+                    {canManagePayroll ? (
+                      <input
+                        type="number"
+                        className="swld-input"
+                        style={{ width: 92, padding: "6px 8px" }}
+                        value={r.rec.bonus ?? 0}
+                        onChange={(e) => saveRecord(r, { bonus: Number(e.target.value) })}
+                      />
+                    ) : (
+                      `₹${Number(r.calc.earnings.bonus || 0).toLocaleString("en-IN")}`
+                    )}
+                  </td>
+                  <td style={{ color: r.calc.deductions.total > 0 ? "var(--d-danger)" : "var(--d-muted)", fontWeight: 600 }}>
+                    {r.calc.deductions.total > 0
+                      ? `-₹${r.calc.deductions.total.toLocaleString("en-IN")}`
+                      : "₹0"}
                   </td>
                   <td style={{ fontWeight: 800, color: "var(--d-teal-text)" }}>
                     ₹{r.net.toLocaleString("en-IN")}
@@ -673,22 +868,24 @@ export function SalaryTab({ db, session, notify }) {
                   </td>
                   <td>
                     <div className="swld-row-actions">
-                      <button
-                        type="button"
-                        className="swld-btn swld-btn-primary swld-btn-sm"
-                        onClick={() => {
-                          const next = r.rec.status === "Paid" ? "Pending" : "Paid";
-                          saveRecord(r, { status: next, paidOn: next === "Paid" ? todayISO() : "" });
-                          notify(`${r.name} marked ${next}`);
-                        }}
-                      >
-                        {r.rec.status === "Paid" ? "Mark Pending" : "Mark Paid"}
-                      </button>
+                      {canManagePayroll && (
+                        <button
+                          type="button"
+                          className="swld-btn swld-btn-primary swld-btn-sm"
+                          onClick={() => {
+                            const next = r.rec.status === "Paid" ? "Pending" : "Paid";
+                            saveRecord(r, { status: next, paidOn: next === "Paid" ? todayISO() : "" });
+                            notify(`${r.name} marked ${next}`);
+                          }}
+                        >
+                          {r.rec.status === "Paid" ? "Mark Pending" : "Mark Paid"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="swld-btn swld-btn-ghost swld-btn-sm"
-                        onClick={() => setSlip(r)}
-                        title="Printable Salary Slip"
+                        onClick={() => openSlipModal(r)}
+                        title="Open corporate A4 Salary Slip"
                       >
                         <Printer size={13} /> Slip
                       </button>
@@ -701,86 +898,288 @@ export function SalaryTab({ db, session, notify }) {
         </div>
       </div>
 
-      {/* Printable Salary Slip Modal */}
-      {slip && (
-        <div className="swld-modal-backdrop" onClick={() => setSlip(null)}>
-          <div className="swld-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="swld-modal-head">
-              <div className="swld-modal-title">Salary Slip — {month}</div>
-              <div style={{ display: "flex", gap: 8 }}>
+      {/* Corporate A4 Printable Salary Slip Modal */}
+      {slipPerson && slipDraft && (
+        <div className="swld-modal-backdrop" onClick={() => setSlipPerson(null)}>
+          <div
+            className="swld-modal"
+            style={{ maxWidth: showEditor && canManagePayroll ? 1280 : 880, width: "96vw" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="swld-modal-head" style={{ flexWrap: "wrap", gap: 10 }}>
+              <div>
+                <div className="swld-modal-title">
+                  {slipPerson.kind === "Intern" ? "Stipend Slip" : "Salary Slip"} — {slipPerson.name} ({formatSlipMonth(month)})
+                </div>
+                <div style={{ fontSize: 11.5, color: "var(--d-muted)" }}>
+                  Ref: {slipDraft.refNo} · A4 Corporate Format with Statutory Details &amp; QR Verification
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                {canManagePayroll && (
+                  <button
+                    type="button"
+                    className="swld-btn swld-btn-ghost swld-btn-sm"
+                    onClick={() => setShowEditor((v) => !v)}
+                  >
+                    <SlidersHorizontal size={13} /> {showEditor ? "Hide Editor" : "Edit Breakdown"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="swld-btn swld-btn-ghost swld-btn-sm"
+                  onClick={() => setMaskAccount((v) => !v)}
+                >
+                  {maskAccount ? <Eye size={13} /> : <EyeOff size={13} />} {maskAccount ? "Show A/C" : "Mask A/C"}
+                </button>
+                <button
+                  type="button"
+                  className="swld-btn swld-btn-ghost swld-btn-sm"
+                  onClick={() => setShowYtd((v) => !v)}
+                >
+                  {showYtd ? "Hide YTD" : "Show YTD"}
+                </button>
+                {canManagePayroll && (
+                  <button
+                    type="button"
+                    className="swld-btn swld-btn-ghost swld-btn-sm"
+                    onClick={saveSlipDetails}
+                  >
+                    <Save size={14} /> Save Slip
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={downloadingSlip}
                   className="swld-btn swld-btn-primary swld-btn-sm"
                   onClick={handleDownloadSlip}
                 >
-                  <Download size={14} /> {downloadingSlip ? "Generating..." : "Download PDF"}
+                  <Download size={14} /> {downloadingSlip ? "Generating PDF..." : "Download A4 PDF"}
                 </button>
-                <button type="button" className="swld-icon-btn" onClick={() => setSlip(null)}>
+                <button type="button" className="swld-icon-btn" onClick={() => setSlipPerson(null)}>
                   <X size={16} />
                 </button>
               </div>
             </div>
-            <div className="swld-doc-preview swld-print-area" ref={slipRef} style={{ padding: 28 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "2px solid #075b62", paddingBottom: 12, marginBottom: 18 }}>
-                <div>
-                  <img src="/swl2.PNG?v=3" alt="SmartWebLens" style={{ height: 34, marginBottom: 4 }} />
-                  <div style={{ fontSize: 11.5, color: "#536174" }}>{db.settings?.address}</div>
-                </div>
-                <div style={{ textAlign: "right", fontSize: 12 }}>
-                  <div style={{ fontWeight: 800, color: "#075b62", fontSize: 15 }}>PAY SLIP</div>
-                  <div>Month: <strong>{month}</strong></div>
-                  <div>Status: <strong>{slip.rec.status}</strong></div>
-                </div>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 12.5, marginBottom: 16 }}>
-                <div><strong>Name:</strong> {slip.name}</div>
-                <div><strong>ID Code:</strong> {slip.code}</div>
-                <div><strong>Role:</strong> {slip.role}</div>
-                <div><strong>Present Days:</strong> {slip.presentDays}</div>
-              </div>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-                <thead>
-                  <tr style={{ background: "#f0f9f8" }}>
-                    <th style={{ padding: 9, border: "1px solid #cbd5e1", textAlign: "left" }}>Component</th>
-                    <th style={{ padding: 9, border: "1px solid #cbd5e1", textAlign: "right" }}>Amount (₹)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td style={{ padding: 9, border: "1px solid #cbd5e1" }}>Basic {slip.kind === "Intern" ? "Stipend" : "Salary"}</td>
-                    <td style={{ padding: 9, border: "1px solid #cbd5e1", textAlign: "right" }}>{slip.base.toLocaleString("en-IN")}</td>
-                  </tr>
-                  <tr>
-                    <td style={{ padding: 9, border: "1px solid #cbd5e1" }}>Bonus / Incentives</td>
-                    <td style={{ padding: 9, border: "1px solid #cbd5e1", textAlign: "right" }}>{Number(slip.rec.bonus || 0).toLocaleString("en-IN")}</td>
-                  </tr>
-                  <tr>
-                    <td style={{ padding: 9, border: "1px solid #cbd5e1" }}>Deductions</td>
-                    <td style={{ padding: 9, border: "1px solid #cbd5e1", textAlign: "right", color: "#dc2626" }}>-{Number(slip.rec.deduction || 0).toLocaleString("en-IN")}</td>
-                  </tr>
-                  <tr style={{ background: "#e6f7f5", fontWeight: 800 }}>
-                    <td style={{ padding: 10, border: "1px solid #cbd5e1" }}>Net Payable</td>
-                    <td style={{ padding: 10, border: "1px solid #cbd5e1", textAlign: "right", color: "#075b62", fontSize: 15 }}>
-                      ₹{slip.net.toLocaleString("en-IN")}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-              <div style={{ marginTop: 28, display: "flex", justifyContent: "space-between", alignItems: "flex-end", fontSize: 11.5, color: "#64748b" }}>
-                <span>Computer-generated salary slip</span>
-                <div style={{ textAlign: "right" }}>
-                  {db.settings?.signatorySignature && (
-                    <img
-                      src={db.settings.signatorySignature}
-                      alt={db.settings?.signatoryName || "Signature"}
-                      className="swld-sig-img"
-                      style={{ marginLeft: "auto", marginBottom: 4 }}
-                    />
-                  )}
-                  <div style={{ borderTop: "1px solid #94a3b8", paddingTop: 4, fontWeight: 700, color: "#075b62" }}>
-                    {db.settings?.signatoryName}
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: showEditor && canManagePayroll ? "minmax(330px, 390px) 1fr" : "1fr",
+                gap: 20,
+                alignItems: "start",
+              }}
+            >
+              {/* Left Editor Panel */}
+              {showEditor && canManagePayroll && (
+                <div
+                  style={{
+                    background: "var(--d-soft)",
+                    border: "1px solid var(--d-border)",
+                    borderRadius: 14,
+                    padding: 16,
+                    maxHeight: "76vh",
+                    overflowY: "auto",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 14,
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: "var(--d-heading)", marginBottom: 8 }}>
+                      Earnings Components (₹)
+                    </div>
+                    <div className="swld-form-grid">
+                      <div className="swld-field">
+                        <label className="swld-label">{slipPerson.kind === "Intern" ? "Stipend" : "Basic"}</label>
+                        <input type="number" min="0" className="swld-input" value={slipDraft.basic} onChange={(e) => setSlipDraft({ ...slipDraft, basic: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">HRA</label>
+                        <input type="number" min="0" className="swld-input" value={slipDraft.hra} onChange={(e) => setSlipDraft({ ...slipDraft, hra: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">Special Allow.</label>
+                        <input type="number" min="0" className="swld-input" value={slipDraft.specialAllowance} onChange={(e) => setSlipDraft({ ...slipDraft, specialAllowance: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">Conveyance</label>
+                        <input type="number" min="0" className="swld-input" value={slipDraft.conveyance} onChange={(e) => setSlipDraft({ ...slipDraft, conveyance: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">Bonus / Incentive</label>
+                        <input type="number" min="0" className="swld-input" value={slipDraft.bonus} onChange={(e) => setSlipDraft({ ...slipDraft, bonus: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">Arrears / Reimb.</label>
+                        <input type="number" min="0" className="swld-input" value={slipDraft.arrears} onChange={(e) => setSlipDraft({ ...slipDraft, arrears: e.target.value })} />
+                      </div>
+                    </div>
                   </div>
+
+                  <div style={{ paddingTop: 10, borderTop: "1px solid var(--d-border)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                      <span style={{ fontSize: 12, fontWeight: 800, color: "var(--d-heading)" }}>Deductions (₹)</span>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" style={{ padding: "3px 8px", fontSize: 10.5 }} onClick={applyAutoPf}>
+                          Auto 12% PF
+                        </button>
+                        <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" style={{ padding: "3px 8px", fontSize: 10.5 }} onClick={applyAutoLop}>
+                          Calc LOP
+                        </button>
+                      </div>
+                    </div>
+                    <div className="swld-form-grid">
+                      <div className="swld-field">
+                        <label className="swld-label">Employee PF</label>
+                        <input type="number" min="0" className="swld-input" value={slipDraft.epf} onChange={(e) => setSlipDraft({ ...slipDraft, epf: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">Employee ESI</label>
+                        <input type="number" min="0" className="swld-input" value={slipDraft.esi} onChange={(e) => setSlipDraft({ ...slipDraft, esi: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">Prof. Tax (PT)</label>
+                        <input type="number" min="0" className="swld-input" value={slipDraft.professionalTax} onChange={(e) => setSlipDraft({ ...slipDraft, professionalTax: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">TDS (Income Tax)</label>
+                        <input type="number" min="0" className="swld-input" value={slipDraft.tds} onChange={(e) => setSlipDraft({ ...slipDraft, tds: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">LOP Days</label>
+                        <input type="number" min="0" step="0.5" className="swld-input" value={slipDraft.lopDays} onChange={(e) => setSlipDraft({ ...slipDraft, lopDays: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">LOP Amount (₹)</label>
+                        <input type="number" min="0" className="swld-input" value={slipDraft.lopDeduction} onChange={(e) => setSlipDraft({ ...slipDraft, lopDeduction: e.target.value })} />
+                      </div>
+                      <div className="swld-field swld-col-span-2">
+                        <label className="swld-label">Other Deduction / Advance (₹)</label>
+                        <input type="number" min="0" className="swld-input" value={slipDraft.deduction} onChange={(e) => setSlipDraft({ ...slipDraft, deduction: e.target.value })} />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ paddingTop: 10, borderTop: "1px solid var(--d-border)" }}>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: "var(--d-heading)", marginBottom: 8 }}>
+                      Employer Contribution (CTC Note)
+                    </div>
+                    <div className="swld-form-grid">
+                      <div className="swld-field">
+                        <label className="swld-label">Employer PF</label>
+                        <input type="number" min="0" className="swld-input" value={slipDraft.employerPf} onChange={(e) => setSlipDraft({ ...slipDraft, employerPf: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">Employer ESI</label>
+                        <input type="number" min="0" className="swld-input" value={slipDraft.employerEsi} onChange={(e) => setSlipDraft({ ...slipDraft, employerEsi: e.target.value })} />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ paddingTop: 10, borderTop: "1px solid var(--d-border)" }}>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: "var(--d-heading)", marginBottom: 8 }}>
+                      Attendance &amp; Payment
+                    </div>
+                    <div className="swld-form-grid">
+                      <div className="swld-field">
+                        <label className="swld-label">Paid Days</label>
+                        <input type="number" min="0" max={getDaysInMonth(month)} step="0.5" className="swld-input" value={slipDraft.paidDays} onChange={(e) => setSlipDraft({ ...slipDraft, paidDays: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">Status</label>
+                        <select className="swld-select" value={slipDraft.status} onChange={(e) => setSlipDraft({ ...slipDraft, status: e.target.value })}>
+                          <option value="Pending">Pending</option>
+                          <option value="Paid">Paid</option>
+                        </select>
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">Payment Date</label>
+                        <input type="date" className="swld-input" value={slipDraft.paidOn || ""} onChange={(e) => setSlipDraft({ ...slipDraft, paidOn: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">Payment Mode</label>
+                        <select className="swld-select" value={slipDraft.payMode} onChange={(e) => setSlipDraft({ ...slipDraft, payMode: e.target.value })}>
+                          {PAYMENT_MODES.map((m) => (
+                            <option key={m} value={m}>{m}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="swld-field swld-col-span-2">
+                        <label className="swld-label">Transaction / UTR Reference</label>
+                        <input className="swld-input" placeholder="e.g. UTR1234567890" value={slipDraft.transactionRef || ""} onChange={(e) => setSlipDraft({ ...slipDraft, transactionRef: e.target.value })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ paddingTop: 10, borderTop: "1px solid var(--d-border)" }}>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: "var(--d-heading)", marginBottom: 4 }}>
+                      Bank &amp; Statutory IDs
+                    </div>
+                    <div style={{ fontSize: 10.5, color: "var(--d-muted)", marginBottom: 8 }}>
+                      Saving also syncs these IDs onto the employee/intern profile for future months.
+                    </div>
+                    <div className="swld-form-grid">
+                      <div className="swld-field">
+                        <label className="swld-label">Bank Name</label>
+                        <input className="swld-input" placeholder="e.g. HDFC Bank" value={slipDraft.bankName || ""} onChange={(e) => setSlipDraft({ ...slipDraft, bankName: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">Account Number</label>
+                        <input className="swld-input" placeholder="Account no." value={slipDraft.bankAccountNo || ""} onChange={(e) => setSlipDraft({ ...slipDraft, bankAccountNo: e.target.value })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">IFSC Code</label>
+                        <input className="swld-input" placeholder="e.g. HDFC0001234" value={slipDraft.ifscCode || ""} onChange={(e) => setSlipDraft({ ...slipDraft, ifscCode: e.target.value.toUpperCase() })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">Work Location</label>
+                        <input className="swld-input" placeholder="Patna, Bihar" value={slipDraft.workLocation || ""} onChange={(e) => setSlipDraft({ ...slipDraft, workLocation: e.target.value })} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">PAN Number</label>
+                        <input className="swld-input" placeholder="ABCDE1234F" value={slipDraft.panNumber || ""} onChange={(e) => setSlipDraft({ ...slipDraft, panNumber: e.target.value.toUpperCase() })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">UAN (EPF)</label>
+                        <input className="swld-input" placeholder="12-digit UAN" value={slipDraft.uanNumber || ""} onChange={(e) => setSlipDraft({ ...slipDraft, uanNumber: e.target.value })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">PF Member ID</label>
+                        <input className="swld-input" placeholder="Optional" value={slipDraft.pfNumber || ""} onChange={(e) => setSlipDraft({ ...slipDraft, pfNumber: e.target.value })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                      </div>
+                      <div className="swld-field">
+                        <label className="swld-label">ESI / IP Number</label>
+                        <input className="swld-input" placeholder="Optional" value={slipDraft.esiNumber || ""} onChange={(e) => setSlipDraft({ ...slipDraft, esiNumber: e.target.value })} style={{ fontFamily: "ui-monospace, monospace" }} />
+                      </div>
+                      <div className="swld-field swld-col-span-2">
+                        <label className="swld-label">Remarks / HR Note</label>
+                        <textarea className="swld-textarea" style={{ minHeight: 58 }} placeholder="Optional note shown on the slip..." value={slipDraft.remarks || ""} onChange={(e) => setSlipDraft({ ...slipDraft, remarks: e.target.value })} />
+                      </div>
+                    </div>
+                  </div>
+
+                  <button type="button" className="swld-btn swld-btn-primary" onClick={saveSlipDetails}>
+                    <Save size={14} /> Save Slip Details
+                  </button>
+                </div>
+              )}
+
+              {/* Right Live A4 Preview */}
+              <div style={{ maxHeight: "76vh", overflowY: "auto", padding: "2px 4px 12px" }}>
+                <div className="swld-print-area" ref={slipRef}>
+                  <ScaledPayslipFrame>
+                    <SalarySlipSheet
+                      person={slipPerson}
+                      record={slipDraft}
+                      attendance={db.attendance}
+                      salaryRecords={db.salaryRecords}
+                      month={month}
+                      settings={db.settings}
+                      maskAccount={maskAccount}
+                      showYtd={showYtd}
+                    />
+                  </ScaledPayslipFrame>
                 </div>
               </div>
             </div>

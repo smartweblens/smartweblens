@@ -251,6 +251,44 @@ export function SettingsTab({ db, session, notify }) {
               <label className="swld-label">Office Address</label>
               <input className="swld-input" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
             </div>
+
+            <div className="swld-field swld-col-span-2" style={{ marginTop: 6, paddingTop: 14, borderTop: "1px solid var(--d-border)" }}>
+              <div style={{ fontSize: 12.5, fontWeight: 800, color: "var(--d-heading)", marginBottom: 2 }}>
+                Company Legal &amp; Statutory Registrations
+              </div>
+              <div style={{ fontSize: 11.5, color: "var(--d-muted)" }}>
+                Only filled fields appear on Salary Slips &amp; official headers. Note: GST does not apply to employee salaries; GSTIN is optional company header info.
+              </div>
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">CIN (Corporate Identity No.)</label>
+              <input className="swld-input" placeholder="e.g. U72900BR2024PTC000000" value={form.cin || ""} onChange={(e) => setForm({ ...form, cin: e.target.value })} style={{ fontFamily: "ui-monospace, monospace" }} />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">GSTIN (Optional)</label>
+              <input className="swld-input" placeholder="e.g. 10AAAAA0000A1Z5" value={form.gstin || ""} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} style={{ fontFamily: "ui-monospace, monospace" }} />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Company PAN</label>
+              <input className="swld-input" placeholder="e.g. AABCS1234A" value={form.companyPan || ""} onChange={(e) => setForm({ ...form, companyPan: e.target.value.toUpperCase() })} style={{ fontFamily: "ui-monospace, monospace" }} />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">TAN (TDS Deduction No.)</label>
+              <input className="swld-input" placeholder="e.g. PTNS12345A" value={form.tan || ""} onChange={(e) => setForm({ ...form, tan: e.target.value.toUpperCase() })} style={{ fontFamily: "ui-monospace, monospace" }} />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">PF Establishment Code</label>
+              <input className="swld-input" placeholder="e.g. BRPAT0012345000" value={form.pfCode || ""} onChange={(e) => setForm({ ...form, pfCode: e.target.value.toUpperCase() })} style={{ fontFamily: "ui-monospace, monospace" }} />
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">ESIC Employer Code</label>
+              <input className="swld-input" placeholder="e.g. 42000123450001001" value={form.esicCode || ""} onChange={(e) => setForm({ ...form, esicCode: e.target.value })} style={{ fontFamily: "ui-monospace, monospace" }} />
+            </div>
+            <div className="swld-field swld-col-span-2">
+              <label className="swld-label">MSME / Udyam Registration No.</label>
+              <input className="swld-input" placeholder="e.g. UDYAM-BR-26-0000000" value={form.udyamNo || ""} onChange={(e) => setForm({ ...form, udyamNo: e.target.value.toUpperCase() })} style={{ fontFamily: "ui-monospace, monospace" }} />
+            </div>
+
             <div className="swld-field">
               <label className="swld-label">Signatory Name</label>
               <input className="swld-input" value={form.signatoryName} onChange={(e) => setForm({ ...form, signatoryName: e.target.value })} />
