@@ -15,6 +15,24 @@ export const PAYMENT_MODES = [
   "Cash",
 ];
 
+export const PAYROLL_BASES = [
+  { id: "calendar", label: "Calendar Days", short: "Calendar" },
+  { id: "fixed30", label: "Fixed 30 Days", short: "30-Day" },
+  { id: "working26", label: "26 Working Days", short: "26-Day" },
+];
+
+export function getPayrollDivisor(basis = "calendar", totalDays = 30) {
+  if (basis === "fixed30") return 30;
+  if (basis === "working26") return 26;
+  return totalDays || 30;
+}
+
+export function getPayrollBasisLabel(basis = "calendar", totalDays = 30) {
+  if (basis === "fixed30") return "Fixed 30 Days";
+  if (basis === "working26") return "26 Working Days";
+  return `Calendar Days (${totalDays})`;
+}
+
 export const formatMoney = (num) => {
   const n = Math.round(Number(num) || 0);
   return n.toLocaleString("en-IN");
@@ -195,7 +213,7 @@ export function getMissingPayrollFields(person = {}, record = {}) {
 }
 
 // Compute consistent earnings, deductions, attendance & YTD for both Payroll table & A4 Slip
-export function computePayslipBreakdown(person, record = {}, attendance = {}, salaryRecords = [], monthIso = "") {
+export function computePayslipBreakdown(person, record = {}, attendance = {}, salaryRecords = [], monthIso = "", settings = {}) {
   const isIntern = person.kind === "Intern";
   const base = Math.max(0, Number(person.base || 0));
   const totalDays = getDaysInMonth(monthIso);
@@ -225,14 +243,42 @@ export function computePayslipBreakdown(person, record = {}, attendance = {}, sa
   const bonus = Math.max(0, Number(record.bonus || 0));
   const arrears = numOrNull(record.arrears) ?? 0;
 
-  const grossEarnings = basic + hra + specialAllowance + conveyance + bonus + arrears;
+  const fixedMonthlyGross = basic + hra + specialAllowance + conveyance;
+  const grossEarnings = fixedMonthlyGross + bonus + arrears;
+
+  // Attendance-based LOP policy (Indian IT Standard: Present = 1, Half-Day = 0.5 LOP, Leave = Paid by default, Absent = 1 LOP)
+  const payrollBasis = record.payrollBasis || settings?.payrollBasis || "calendar";
+  const leaveIsPaid =
+    record.leaveIsPaid !== undefined
+      ? Boolean(record.leaveIsPaid)
+      : settings?.leaveIsPaid !== false;
+  const divisor = getPayrollDivisor(payrollBasis, totalDays);
+  const perDayRate = divisor > 0 ? fixedMonthlyGross / divisor : 0;
+
+  const autoLopDays =
+    att.absent * 1 +
+    att.halfDay * 0.5 +
+    (leaveIsPaid ? 0 : att.leave * 1);
+  const autoLopDeduction = Math.min(
+    fixedMonthlyGross,
+    Math.round(perDayRate * autoLopDays)
+  );
+  const autoPaidDays = Math.max(0, totalDays - autoLopDays);
+  const totalMarkedDays = att.present + att.halfDay + att.leave + att.absent;
+  const unmarkedDays = Math.max(0, totalDays - totalMarkedDays);
+
+  const isLockedPaid = record.status === "Paid";
+  const useManualLop = Boolean(record.lopManualOverride) || (isLockedPaid && numOrNull(record.lopDeduction) !== null);
+
+  const lopDays = useManualLop ? (numOrNull(record.lopDays) ?? autoLopDays) : autoLopDays;
+  const lopDeduction = useManualLop
+    ? (numOrNull(record.lopDeduction) ?? 0)
+    : autoLopDeduction;
 
   const epf = numOrNull(record.epf) ?? defaultEpf;
   const esi = numOrNull(record.esi) ?? defaultEsi;
   const professionalTax = numOrNull(record.professionalTax) ?? defaultPt;
   const tds = numOrNull(record.tds) ?? defaultTds;
-  const lopDays = numOrNull(record.lopDays) ?? 0;
-  const lopDeduction = numOrNull(record.lopDeduction) ?? 0;
   const otherDeduction = Math.max(0, Number(record.deduction || 0));
 
   const totalDeductions = epf + esi + professionalTax + tds + lopDeduction + otherDeduction;
@@ -241,10 +287,11 @@ export function computePayslipBreakdown(person, record = {}, attendance = {}, sa
   const employerPf = numOrNull(record.employerPf) ?? defaultEmployerPf;
   const employerEsi = numOrNull(record.employerEsi) ?? defaultEmployerEsi;
 
-  const paidDays =
-    numOrNull(record.paidDays) !== null
-      ? Math.min(totalDays, Number(record.paidDays))
-      : Math.max(0, totalDays - lopDays);
+  const paidDays = useManualLop
+    ? (numOrNull(record.paidDays) !== null
+        ? Math.min(totalDays, Number(record.paidDays))
+        : Math.max(0, totalDays - lopDays))
+    : autoPaidDays;
 
   // Compute Indian FY Year-to-Date totals (April → current monthIso)
   const fyStart = getFinancialYearStartMonth(monthIso);
@@ -287,7 +334,18 @@ export function computePayslipBreakdown(person, record = {}, attendance = {}, sa
     const resi = numOrNull(r.esi) ?? defaultEsi;
     const rpt = numOrNull(r.professionalTax) ?? defaultPt;
     const rtds = numOrNull(r.tds) ?? defaultTds;
-    const rlop = numOrNull(r.lopDeduction) ?? 0;
+    const rlop = r.lopManualOverride || (r.status === "Paid" && numOrNull(r.lopDeduction) !== null)
+      ? (numOrNull(r.lopDeduction) ?? 0)
+      : (() => {
+          const rDays = getDaysInMonth(r.month);
+          const rBasis = r.payrollBasis || settings?.payrollBasis || "calendar";
+          const rLeavePaid = r.leaveIsPaid !== undefined ? Boolean(r.leaveIsPaid) : settings?.leaveIsPaid !== false;
+          const rDiv = getPayrollDivisor(rBasis, rDays);
+          const rAtt = countAttendanceBreakdown(attendance, r.month, person.id);
+          const rLopDays = rAtt.absent * 1 + rAtt.halfDay * 0.5 + (rLeavePaid ? 0 : rAtt.leave * 1);
+          const rFixed = rb + rh + rs + rc;
+          return rDiv > 0 ? Math.min(rFixed, Math.round((rFixed / rDiv) * rLopDays)) : 0;
+        })();
     const roth = Math.max(0, Number(r.deduction || 0));
     const rded = repf + resi + rpt + rtds + rlop + roth;
 
@@ -331,6 +389,18 @@ export function computePayslipBreakdown(person, record = {}, attendance = {}, sa
     totalDays,
     paidDays,
     lopDays,
+    autoLopDays,
+    autoLopDeduction,
+    autoPaidDays,
+    lopManualOverride: useManualLop,
+    payrollBasis,
+    basisLabel: getPayrollBasisLabel(payrollBasis, totalDays),
+    divisor,
+    perDayRate,
+    leaveIsPaid,
+    fixedMonthlyGross,
+    unmarkedDays,
+    totalMarkedDays,
     attendance: att,
     earnings: { basic, hra, specialAllowance, conveyance, bonus, arrears, total: grossEarnings },
     deductions: { epf, esi, professionalTax, tds, lopDeduction, otherDeduction, total: totalDeductions },
@@ -451,7 +521,7 @@ export default function SalarySlipSheet({
   maskAccount = true,
   showYtd = true,
 }) {
-  const data = computePayslipBreakdown(person, record, attendance, salaryRecords, month);
+  const data = computePayslipBreakdown(person, record, attendance, salaryRecords, month, settings);
   const s = settings || {};
   const monthLabel = formatSlipMonth(month);
   const companyLegalItems = [
@@ -759,7 +829,7 @@ export default function SalarySlipSheet({
           style={{
             marginTop: 14,
             display: "grid",
-            gridTemplateColumns: "repeat(5, 1fr)",
+            gridTemplateColumns: "repeat(6, 1fr)",
             border: "1px solid #cbd5e1",
             borderRadius: 6,
             overflow: "hidden",
@@ -769,27 +839,28 @@ export default function SalarySlipSheet({
           {[
             { label: "Calendar Days", value: data.totalDays },
             { label: "Paid Days", value: data.paidDays, highlight: true },
-            { label: "Present Days", value: data.attendance.presentEffective },
-            { label: "Leave / Half-Day", value: `${data.attendance.leave} / ${data.attendance.halfDay}` },
+            { label: "Present", value: data.attendance.present },
+            { label: "Half-Day", value: data.attendance.halfDay },
+            { label: data.leaveIsPaid ? "Paid Leave" : "Leave (LOP)", value: data.attendance.leave },
             { label: "LOP Days", value: data.lopDays, danger: data.lopDays > 0 },
           ].map((stat, idx) => (
             <div
               key={stat.label}
               style={{
-                padding: "9px 8px",
+                padding: "8px 6px",
                 textAlign: "center",
-                borderRight: idx < 4 ? "1px solid #e2e8f0" : "none",
+                borderRight: idx < 5 ? "1px solid #e2e8f0" : "none",
                 background: stat.highlight ? "#f0fdfa" : "#f8fafc",
               }}
             >
-              <div style={{ fontSize: 9.2, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+              <div style={{ fontSize: 8.8, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.04em" }}>
                 {stat.label}
               </div>
               <div
                 style={{
-                  fontSize: 15,
+                  fontSize: 14.5,
                   fontWeight: 800,
-                  marginTop: 3,
+                  marginTop: 2,
                   color: stat.danger ? "#b91c1c" : stat.highlight ? "#075b62" : "#0f172a",
                 }}
               >
@@ -797,6 +868,14 @@ export default function SalarySlipSheet({
               </div>
             </div>
           ))}
+        </div>
+        <div style={{ fontSize: 9, color: "#64748b", marginTop: 4, display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+          <span>
+            Basis: <strong>{data.basisLabel}</strong> · Per-Day Rate: <strong>₹{Math.round(data.perDayRate).toLocaleString("en-IN")}/day</strong>
+          </span>
+          <span>
+            Rule: Present = 1d · Half-Day = 0.5 LOP · Leave = {data.leaveIsPaid ? "Paid" : "LOP"} · Absent = 1.0 LOP
+          </span>
         </div>
 
         {/* Earnings & Deductions Side-by-Side Table */}

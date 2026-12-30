@@ -26,12 +26,14 @@ import { downloadElementAsPdf, generateElementPdfBase64 } from "@/lib/pdf-export
 import { isHrOrAdminUser } from "@/lib/chat-utils";
 import SalarySlipSheet, {
   PAYMENT_MODES,
+  PAYROLL_BASES,
   ScaledPayslipFrame,
   computePayslipBreakdown,
   formatSlipMonth,
   getDaysInMonth,
   getFinancialYearStartMonth,
   getMissingPayrollFields,
+  getPayrollDivisor,
 } from "./SalarySlipSheet";
 
 const STATUSES = ["Present", "Absent", "Half-Day", "Leave"];
@@ -270,7 +272,7 @@ export function AttendanceTab({ db, session, notify }) {
             </div>
             <div className="swld-card-sub">
               {isSuperAdmin
-                ? `Date: ${formatDate(date)}`
+                ? `Date: ${formatDate(date)} · Payroll Rule: Present = 1d · Half-Day = 0.5 LOP · Leave = ${db.settings?.leaveIsPaid !== false ? "Paid Leave" : "LOP"} · Absent = 1.0 LOP`
                 : `Read-only · Attendance is marked only by Admin (${formatDate(date)})`}
             </div>
           </div>
@@ -672,6 +674,9 @@ export function SalaryTab({ db, session, notify }) {
       tds: calc.deductions.tds,
       lopDays: calc.lopDays,
       lopDeduction: calc.deductions.lopDeduction,
+      lopManualOverride: Boolean(rec.lopManualOverride),
+      payrollBasis: calc.payrollBasis,
+      leaveIsPaid: calc.leaveIsPaid,
       deduction: calc.deductions.otherDeduction,
       employerPf: calc.employer.pf,
       employerEsi: calc.employer.esi,
@@ -913,7 +918,8 @@ export function SalaryTab({ db, session, notify }) {
           rec,
           db.attendance,
           db.salaryRecords,
-          mIso
+          mIso,
+          db.settings
         );
 
         setRenderQueueItem({ person: emailPerson, record: rec, month: mIso });
@@ -1011,20 +1017,43 @@ export function SalaryTab({ db, session, notify }) {
     setSlipDraft((prev) => ({ ...prev, epf: pfCap, employerPf: pfCap }));
   };
 
+  const syncSlipFromAttendance = () => {
+    if (!slipPerson || !slipDraft) return;
+    const calc = computePayslipBreakdown(
+      slipPerson,
+      { ...slipDraft, lopManualOverride: false },
+      db.attendance,
+      db.salaryRecords,
+      month,
+      db.settings
+    );
+    setSlipDraft((prev) => ({
+      ...prev,
+      lopManualOverride: false,
+      lopDays: calc.autoLopDays,
+      lopDeduction: calc.autoLopDeduction,
+      paidDays: calc.autoPaidDays,
+    }));
+    notify(`Synced from attendance: ${calc.autoLopDays} LOP day(s) = ₹${calc.autoLopDeduction.toLocaleString("en-IN")}`);
+  };
+
   const applyAutoLop = () => {
     if (!slipDraft) return;
     const totalDays = getDaysInMonth(month);
+    const basis = slipDraft.payrollBasis || db.settings?.payrollBasis || "calendar";
+    const divisor = getPayrollDivisor(basis, totalDays);
     const lop = Math.max(0, Number(slipDraft.lopDays) || 0);
     const fixedMonthly =
       (Number(slipDraft.basic) || 0) +
       (Number(slipDraft.hra) || 0) +
       (Number(slipDraft.specialAllowance) || 0) +
       (Number(slipDraft.conveyance) || 0);
-    const lopAmt = Math.round((fixedMonthly / totalDays) * lop);
+    const lopAmt = Math.min(fixedMonthly, Math.round((fixedMonthly / divisor) * lop));
     setSlipDraft((prev) => ({
       ...prev,
       lopDeduction: lopAmt,
       paidDays: Math.max(0, totalDays - lop),
+      lopManualOverride: true,
     }));
   };
 
@@ -1050,7 +1079,7 @@ export function SalaryTab({ db, session, notify }) {
 
   const rows = people.map((p) => {
     const rec = getRecord(p);
-    const calc = computePayslipBreakdown(p, rec, db.attendance, db.salaryRecords, month);
+    const calc = computePayslipBreakdown(p, rec, db.attendance, db.salaryRecords, month, db.settings);
     return {
       ...p,
       rec,
@@ -1203,7 +1232,17 @@ export function SalaryTab({ db, session, notify }) {
                     )}
                   </td>
                   <td style={{ whiteSpace: "nowrap", fontSize: 12.5 }}>
-                    {r.presentDays}d / <strong>{r.calc.paidDays}d</strong>
+                    <div>
+                      {r.presentDays}d / <strong>{r.calc.paidDays}d</strong>
+                    </div>
+                    <div style={{ fontSize: 10, color: "var(--d-subtle)", marginTop: 2 }}>
+                      {r.calc.attendance.present}P · {r.calc.attendance.halfDay}HD · {r.calc.attendance.leave}L · {r.calc.attendance.absent}A
+                    </div>
+                    {r.calc.lopDays > 0 && (
+                      <div style={{ fontSize: 10, color: "var(--d-danger)", fontWeight: 700, marginTop: 1 }}>
+                        LOP: {r.calc.lopDays}d (-₹{r.calc.deductions.lopDeduction.toLocaleString("en-IN")})
+                      </div>
+                    )}
                   </td>
                   <td>₹{r.calc.earnings.total.toLocaleString("en-IN")}</td>
                   <td>
@@ -1468,15 +1507,76 @@ export function SalaryTab({ db, session, notify }) {
                   <div style={{ paddingTop: 10, borderTop: "1px solid var(--d-border)" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                       <span style={{ fontSize: 12, fontWeight: 800, color: "var(--d-heading)" }}>Deductions (₹)</span>
-                      <div style={{ display: "flex", gap: 6 }}>
+                      <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
                         <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" style={{ padding: "3px 8px", fontSize: 10.5 }} onClick={applyAutoPf}>
                           Auto 12% PF
+                        </button>
+                        <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" style={{ padding: "3px 8px", fontSize: 10.5 }} onClick={syncSlipFromAttendance} title="Reset LOP to live attendance calculation">
+                          Sync Attendance
                         </button>
                         <button type="button" className="swld-btn swld-btn-ghost swld-btn-sm" style={{ padding: "3px 8px", fontSize: 10.5 }} onClick={applyAutoLop}>
                           Calc LOP
                         </button>
                       </div>
                     </div>
+                    {(() => {
+                      const liveCalc = computePayslipBreakdown(slipPerson, slipDraft, db.attendance, db.salaryRecords, month, db.settings);
+                      return (
+                        <div style={{ marginBottom: 10, padding: "8px 10px", borderRadius: 9, border: "1px solid var(--d-border)", background: "var(--d-card)", fontSize: 11, lineHeight: 1.5 }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: 700, color: "var(--d-heading)" }}>
+                            <span>
+                              Live: {liveCalc.attendance.present}P · {liveCalc.attendance.halfDay}HD · {liveCalc.attendance.leave}L ({liveCalc.leaveIsPaid ? "Paid" : "LOP"}) · {liveCalc.attendance.absent}A
+                            </span>
+                            <span className={`swld-badge ${liveCalc.lopManualOverride ? "swld-badge-warn" : "swld-badge-success"}`} style={{ fontSize: 9.5, padding: "1px 6px" }}>
+                              {liveCalc.lopManualOverride ? "Manual" : "Auto"}
+                            </span>
+                          </div>
+                          <div style={{ color: "var(--d-muted)", marginTop: 2 }}>
+                            {liveCalc.basisLabel} · ₹{Math.round(liveCalc.perDayRate).toLocaleString("en-IN")}/day · Auto LOP: <strong>{liveCalc.autoLopDays}d (-₹{liveCalc.autoLopDeduction.toLocaleString("en-IN")})</strong>
+                            {liveCalc.unmarkedDays > 0 ? ` · ${liveCalc.unmarkedDays} unmarked/off` : ""}
+                          </div>
+                          <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 7, flexWrap: "wrap" }}>
+                            <select
+                              className="swld-select"
+                              style={{ width: "auto", padding: "4px 8px", fontSize: 11 }}
+                              value={slipDraft.payrollBasis || db.settings?.payrollBasis || "calendar"}
+                              onChange={(e) => {
+                                const nextBasis = e.target.value;
+                                const nextDraft = { ...slipDraft, payrollBasis: nextBasis };
+                                if (!nextDraft.lopManualOverride) {
+                                  const nc = computePayslipBreakdown(slipPerson, nextDraft, db.attendance, db.salaryRecords, month, db.settings);
+                                  nextDraft.lopDays = nc.autoLopDays;
+                                  nextDraft.lopDeduction = nc.autoLopDeduction;
+                                  nextDraft.paidDays = nc.autoPaidDays;
+                                }
+                                setSlipDraft(nextDraft);
+                              }}
+                            >
+                              {PAYROLL_BASES.map((b) => (
+                                <option key={b.id} value={b.id}>{b.label}</option>
+                              ))}
+                            </select>
+                            <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
+                              <input
+                                type="checkbox"
+                                checked={slipDraft.leaveIsPaid !== undefined ? Boolean(slipDraft.leaveIsPaid) : db.settings?.leaveIsPaid !== false}
+                                onChange={(e) => {
+                                  const nextDraft = { ...slipDraft, leaveIsPaid: e.target.checked };
+                                  if (!nextDraft.lopManualOverride) {
+                                    const nc = computePayslipBreakdown(slipPerson, nextDraft, db.attendance, db.salaryRecords, month, db.settings);
+                                    nextDraft.lopDays = nc.autoLopDays;
+                                    nextDraft.lopDeduction = nc.autoLopDeduction;
+                                    nextDraft.paidDays = nc.autoPaidDays;
+                                  }
+                                  setSlipDraft(nextDraft);
+                                }}
+                              />
+                              <span>Leave = Paid</span>
+                            </label>
+                          </div>
+                        </div>
+                      );
+                    })()}
                     <div className="swld-form-grid">
                       <div className="swld-field">
                         <label className="swld-label">Employee PF</label>
@@ -1496,11 +1596,11 @@ export function SalaryTab({ db, session, notify }) {
                       </div>
                       <div className="swld-field">
                         <label className="swld-label">LOP Days</label>
-                        <input type="number" min="0" step="0.5" className="swld-input" value={slipDraft.lopDays} onChange={(e) => setSlipDraft({ ...slipDraft, lopDays: e.target.value })} />
+                        <input type="number" min="0" step="0.5" className="swld-input" value={slipDraft.lopDays} onChange={(e) => setSlipDraft({ ...slipDraft, lopDays: e.target.value, lopManualOverride: true })} />
                       </div>
                       <div className="swld-field">
                         <label className="swld-label">LOP Amount (₹)</label>
-                        <input type="number" min="0" className="swld-input" value={slipDraft.lopDeduction} onChange={(e) => setSlipDraft({ ...slipDraft, lopDeduction: e.target.value })} />
+                        <input type="number" min="0" className="swld-input" value={slipDraft.lopDeduction} onChange={(e) => setSlipDraft({ ...slipDraft, lopDeduction: e.target.value, lopManualOverride: true })} />
                       </div>
                       <div className="swld-field swld-col-span-2">
                         <label className="swld-label">Other Deduction / Advance (₹)</label>
@@ -1532,7 +1632,7 @@ export function SalaryTab({ db, session, notify }) {
                     <div className="swld-form-grid">
                       <div className="swld-field">
                         <label className="swld-label">Paid Days</label>
-                        <input type="number" min="0" max={getDaysInMonth(month)} step="0.5" className="swld-input" value={slipDraft.paidDays} onChange={(e) => setSlipDraft({ ...slipDraft, paidDays: e.target.value })} />
+                        <input type="number" min="0" max={getDaysInMonth(month)} step="0.5" className="swld-input" value={slipDraft.paidDays} onChange={(e) => setSlipDraft({ ...slipDraft, paidDays: e.target.value, lopManualOverride: true })} />
                       </div>
                       <div className="swld-field">
                         <label className="swld-label">Status</label>

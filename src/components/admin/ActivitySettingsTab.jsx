@@ -289,6 +289,37 @@ export function SettingsTab({ db, session, notify }) {
               <input className="swld-input" placeholder="e.g. UDYAM-BR-26-0000000" value={form.udyamNo || ""} onChange={(e) => setForm({ ...form, udyamNo: e.target.value.toUpperCase() })} style={{ fontFamily: "ui-monospace, monospace" }} />
             </div>
 
+            <div className="swld-field swld-col-span-2" style={{ marginTop: 6, paddingTop: 14, borderTop: "1px solid var(--d-border)" }}>
+              <div style={{ fontSize: 12.5, fontWeight: 800, color: "var(--d-heading)", marginBottom: 2 }}>
+                Attendance-Based Payroll Policy
+              </div>
+              <div style={{ fontSize: 11.5, color: "var(--d-muted)" }}>
+                Used to automatically calculate Per-Day Rate and LOP (Loss of Pay) deductions from Attendance.
+              </div>
+            </div>
+            <div className="swld-field">
+              <label className="swld-label">Per-Day Salary Divisor</label>
+              <select
+                className="swld-select"
+                value={form.payrollBasis || "calendar"}
+                onChange={(e) => setForm({ ...form, payrollBasis: e.target.value })}
+              >
+                <option value="calendar">Actual Calendar Days (28/29/30/31 — IT Standard)</option>
+                <option value="fixed30">Fixed 30 Days Basis</option>
+                <option value="working26">26 Working Days Basis</option>
+              </select>
+            </div>
+            <div className="swld-field" style={{ justifyContent: "center" }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 12.5, fontWeight: 600, marginTop: 16 }}>
+                <input
+                  type="checkbox"
+                  checked={form.leaveIsPaid !== false}
+                  onChange={(e) => setForm({ ...form, leaveIsPaid: e.target.checked })}
+                />
+                <span>Treat &ldquo;Leave&rdquo; as Paid Leave (0 LOP)</span>
+              </label>
+            </div>
+
             <div className="swld-field">
               <label className="swld-label">Signatory Name</label>
               <input className="swld-input" value={form.signatoryName} onChange={(e) => setForm({ ...form, signatoryName: e.target.value })} />

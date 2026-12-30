@@ -239,6 +239,8 @@ export const EMPTY_ADMIN_STATE = {
     pfCode: "",
     esicCode: "",
     udyamNo: "",
+    payrollBasis: "calendar",
+    leaveIsPaid: true,
     signatoryName: "Director, SmartWebLens",
     signatoryTitle: "Authorized Signatory",
     signatorySignature: "",
