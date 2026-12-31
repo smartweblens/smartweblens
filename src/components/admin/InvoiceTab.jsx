@@ -643,15 +643,15 @@ function InvoiceA4Sheet({ inv, settings }) {
                   }}
                 >
                   <img
-                    src="/paid-stamp.png?v=1"
+                    src="/paid-stamp.png?v=2"
                     alt="PAID - Thank You"
                     style={{
-                      width: 176,
+                      width: 178,
                       height: "auto",
                       objectFit: "contain",
                       display: "block",
                       transform: "rotate(-11deg)",
-                      opacity: 0.92,
+                      opacity: 1,
                       pointerEvents: "none",
                       userSelect: "none",
                     }}
@@ -733,7 +733,7 @@ function InvoiceA4Sheet({ inv, settings }) {
             </div>
           </div>
 
-          {/* Payment & Settlement Record + Stamp (Best Practice for Paid / Partial Invoices) */}
+          {/* Payment & Settlement Record (clean white card with dark green border) */}
           {showSettlementBlock && (
             <div
               style={{
@@ -743,8 +743,8 @@ function InvoiceA4Sheet({ inv, settings }) {
                 gap: 18,
                 padding: "12px 16px",
                 borderRadius: 10,
-                border: `1.5px solid ${isPaid ? "#6ee7b7" : "#fcd34d"}`,
-                background: isPaid ? "#f0fdf4" : "#fffbeb",
+                border: `1.5px solid ${isPaid ? "#075b62" : "#b45309"}`,
+                background: "#ffffff",
                 marginBottom: 14,
               }}
             >
@@ -755,7 +755,7 @@ function InvoiceA4Sheet({ inv, settings }) {
                     fontWeight: 800,
                     letterSpacing: "0.09em",
                     textTransform: "uppercase",
-                    color: isPaid ? "#047857" : "#b45309",
+                    color: isPaid ? "#075b62" : "#b45309",
                     marginBottom: 5,
                   }}
                 >
