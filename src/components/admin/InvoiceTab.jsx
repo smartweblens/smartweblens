@@ -614,20 +614,50 @@ function InvoiceA4Sheet({ inv, settings }) {
               marginBottom: 18,
             }}
           >
-            <div
-              style={{
-                padding: "12px 14px",
-                borderRadius: 10,
-                background: "#f0f9f8",
-                border: "1px solid #cceae6",
-              }}
-            >
-              <div style={{ fontSize: 9.8, fontWeight: 800, letterSpacing: "0.09em", textTransform: "uppercase", color: "#075b62", marginBottom: 4 }}>
-                Total Amount in Words
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div
+                style={{
+                  padding: "12px 14px",
+                  borderRadius: 10,
+                  background: "#f0f9f8",
+                  border: "1px solid #cceae6",
+                }}
+              >
+                <div style={{ fontSize: 9.8, fontWeight: 800, letterSpacing: "0.09em", textTransform: "uppercase", color: "#075b62", marginBottom: 4 }}>
+                  Total Amount in Words
+                </div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: "#0f172a", lineHeight: 1.45 }}>
+                  {amountInWordsINR(t.grandTotal)}
+                </div>
               </div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: "#0f172a", lineHeight: 1.45 }}>
-                {amountInWordsINR(t.grandTotal)}
-              </div>
+
+              {isPaid && (
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    alignItems: "center",
+                    paddingRight: 18,
+                    paddingTop: 2,
+                    minHeight: 112,
+                  }}
+                >
+                  <img
+                    src="/paid-stamp.png?v=1"
+                    alt="PAID - Thank You"
+                    style={{
+                      width: 176,
+                      height: "auto",
+                      objectFit: "contain",
+                      display: "block",
+                      transform: "rotate(-11deg)",
+                      opacity: 0.92,
+                      pointerEvents: "none",
+                      userSelect: "none",
+                    }}
+                  />
+                </div>
+              )}
             </div>
 
             <div style={{ fontSize: 11.8 }}>
@@ -789,29 +819,31 @@ function InvoiceA4Sheet({ inv, settings }) {
                 )}
               </div>
 
-              {/* Official Double-Border Stamp */}
-              <div
-                style={{
-                  transform: "rotate(-9deg)",
-                  border: `3px double ${isPaid ? "#059669" : "#d97706"}`,
-                  borderRadius: 8,
-                  padding: "7px 14px",
-                  textAlign: "center",
-                  color: isPaid ? "#059669" : "#d97706",
-                  background: "rgba(255,255,255,0.65)",
-                  flexShrink: 0,
-                  minWidth: 102,
-                }}
-              >
-                <div style={{ fontSize: 18, fontWeight: 900, letterSpacing: "0.14em", lineHeight: 1.05 }}>
-                  {isPaid ? "PAID" : "PARTIAL"}
-                </div>
-                {inv.paymentDate && (
-                  <div style={{ fontSize: 8.6, fontWeight: 700, marginTop: 2, letterSpacing: "0.04em" }}>
-                    {formatDate(inv.paymentDate)}
+              {/* Keep amber PARTIAL stamp inside settlement box; full PAID uses the official red rubber stamp beside Grand Total */}
+              {!isPaid && (
+                <div
+                  style={{
+                    transform: "rotate(-9deg)",
+                    border: "3px double #d97706",
+                    borderRadius: 8,
+                    padding: "7px 14px",
+                    textAlign: "center",
+                    color: "#d97706",
+                    background: "rgba(255,255,255,0.65)",
+                    flexShrink: 0,
+                    minWidth: 102,
+                  }}
+                >
+                  <div style={{ fontSize: 18, fontWeight: 900, letterSpacing: "0.14em", lineHeight: 1.05 }}>
+                    PARTIAL
                   </div>
-                )}
-              </div>
+                  {inv.paymentDate && (
+                    <div style={{ fontSize: 8.6, fontWeight: 700, marginTop: 2, letterSpacing: "0.04em" }}>
+                      {formatDate(inv.paymentDate)}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
