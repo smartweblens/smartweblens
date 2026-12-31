@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
+  CreditCard,
   Download,
   FilePlus2,
   FileText,
@@ -12,6 +13,7 @@ import {
   Save,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -31,6 +33,16 @@ const A4_W = 794;
 const A4_H = 1123;
 
 const INVOICE_STATUSES = ["Unpaid", "Partial", "Paid", "Overdue"];
+const INVOICE_PAYMENT_MODES = [
+  "UPI",
+  "Bank Transfer (NEFT)",
+  "Bank Transfer (IMPS)",
+  "RTGS",
+  "Credit / Debit Card",
+  "Cheque",
+  "Cash",
+  "Other",
+];
 const TAX_MODES = [
   { id: "none", label: "No GST (Simple Invoice)" },
   { id: "cgst_sgst", label: "CGST + SGST (9% + 9% = 18%)" },
@@ -164,7 +176,7 @@ const makeEmptyInvoice = (invoices = [], settings = {}, client = null, quotation
       issueDate,
       dueDate: addDaysISO(issueDate, 7),
       placeOfSupply: "Bihar (10)",
-      companyGstin: settings?.companyGstin || "",
+      companyGstin: settings?.companyGstin || settings?.gstin || "",
       clientIdRef: quotation.clientIdRef || "",
       clientName: quotation.clientName || "",
       contactPerson: quotation.contactPerson || "",
@@ -229,7 +241,7 @@ const makeEmptyInvoice = (invoices = [], settings = {}, client = null, quotation
     issueDate,
     dueDate: addDaysISO(issueDate, 7),
     placeOfSupply: "Bihar (10)",
-    companyGstin: settings?.companyGstin || "",
+    companyGstin: settings?.companyGstin || settings?.gstin || "",
     clientIdRef: client?.clientId && client.clientId !== "PENDING" ? client.clientId : "",
     clientName: client?.companyName || "",
     contactPerson: client?.contactName || "",
@@ -244,6 +256,11 @@ const makeEmptyInvoice = (invoices = [], settings = {}, client = null, quotation
     discountValue: 0,
     amountPaid: 0,
     status: "Unpaid",
+    paymentMode: "",
+    paymentRef: "",
+    paymentDate: "",
+    paymentNote: "",
+    paymentHistory: [],
     items: baseItems,
     bankAccountName: settings?.companyName || "SmartWebLens",
     bankName: "",
@@ -310,15 +327,32 @@ function InvoiceA4Sheet({ inv, settings }) {
   const s = settings || {};
   const t = computeInvoiceTotals(inv);
   const isGst = inv.taxMode !== "none";
-  const docTitle = isGst ? "TAX INVOICE" : "INVOICE";
+  const isPaid = inv.status === "Paid" || (t.grandTotal > 0 && t.balanceDue === 0 && t.paid > 0);
+  const isPartial = !isPaid && (inv.status === "Partial" || t.paid > 0);
+  const docTitle = isGst
+    ? isPaid
+      ? "TAX INVOICE / RECEIPT"
+      : "TAX INVOICE"
+    : isPaid
+    ? "INVOICE / RECEIPT"
+    : "INVOICE";
+  const effectiveGstin = inv.companyGstin || s.gstin || "";
   const upiAmount = t.balanceDue > 0 ? t.balanceDue.toFixed(2) : t.grandTotal.toFixed(2);
-  const upiUri = inv.upiId
-    ? `upi://pay?pa=${encodeURIComponent(inv.upiId.trim())}&pn=${encodeURIComponent(
-        s.companyName || "SmartWebLens"
-      )}&am=${encodeURIComponent(upiAmount)}&tn=${encodeURIComponent(
-        inv.invoiceNo || "Invoice"
-      )}&cu=INR`
-    : "";
+  const upiUri =
+    inv.upiId && !isPaid && t.balanceDue > 0
+      ? `upi://pay?pa=${encodeURIComponent(inv.upiId.trim())}&pn=${encodeURIComponent(
+          s.companyName || "SmartWebLens"
+        )}&am=${encodeURIComponent(upiAmount)}&tn=${encodeURIComponent(
+          inv.invoiceNo || "Invoice"
+        )}&cu=INR`
+      : "";
+  const paymentHistory = Array.isArray(inv.paymentHistory) ? inv.paymentHistory : [];
+  const showSettlementBlock =
+    isPaid ||
+    isPartial ||
+    Boolean(inv.paymentRef) ||
+    Boolean(inv.paymentMode) ||
+    paymentHistory.length > 0;
 
   const statusColors = {
     Paid: { bg: "#ecfdf5", text: "#047857", border: "#6ee7b7" },
@@ -394,9 +428,9 @@ function InvoiceA4Sheet({ inv, settings }) {
                   {s.email || "info@smartweblens.in"} · {s.phone || "+91 70701 74487"}
                 </div>
                 <div>{s.website || "www.smartweblens.in"}</div>
-                {inv.companyGstin && (
+                {effectiveGstin && (
                   <div style={{ marginTop: 3, fontWeight: 700, color: "#075b62", fontFamily: "ui-monospace, monospace" }}>
-                    GSTIN: {inv.companyGstin}
+                    GSTIN: {effectiveGstin}
                   </div>
                 )}
               </div>
@@ -657,7 +691,7 @@ function InvoiceA4Sheet({ inv, settings }) {
               {t.paid > 0 && (
                 <>
                   <div style={{ display: "flex", justifyContent: "space-between", padding: "5px 6px 2px", color: "#059669", fontWeight: 700, fontSize: 11.5 }}>
-                    <span>Amount Paid / Advance</span>
+                    <span>Amount Paid / Received</span>
                     <span>- {formatINR(t.paid)}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 6px", borderTop: "1px dashed #cbd5e1", color: t.balanceDue > 0 ? "#b91c1c" : "#047857", fontWeight: 800, fontSize: 12.5 }}>
@@ -669,10 +703,122 @@ function InvoiceA4Sheet({ inv, settings }) {
             </div>
           </div>
 
+          {/* Payment & Settlement Record + Stamp (Best Practice for Paid / Partial Invoices) */}
+          {showSettlementBlock && (
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 18,
+                padding: "12px 16px",
+                borderRadius: 10,
+                border: `1.5px solid ${isPaid ? "#6ee7b7" : "#fcd34d"}`,
+                background: isPaid ? "#f0fdf4" : "#fffbeb",
+                marginBottom: 14,
+              }}
+            >
+              <div style={{ flex: 1, fontSize: 11, color: "#1e293b", lineHeight: 1.55 }}>
+                <div
+                  style={{
+                    fontSize: 9.8,
+                    fontWeight: 800,
+                    letterSpacing: "0.09em",
+                    textTransform: "uppercase",
+                    color: isPaid ? "#047857" : "#b45309",
+                    marginBottom: 5,
+                  }}
+                >
+                  Payment &amp; Settlement Record
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "3px 18px" }}>
+                  <div>
+                    <span style={{ color: "#64748b" }}>Status: </span>
+                    <strong style={{ color: isPaid ? "#047857" : "#b45309" }}>
+                      {isPaid ? "FULLY PAID" : "PARTIAL PAYMENT"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span style={{ color: "#64748b" }}>Payment Mode: </span>
+                    <strong>{inv.paymentMode || "—"}</strong>
+                  </div>
+                  <div>
+                    <span style={{ color: "#64748b" }}>Ref / UTR / Txn ID: </span>
+                    <strong style={{ fontFamily: "ui-monospace, monospace" }}>
+                      {inv.paymentRef || "—"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span style={{ color: "#64748b" }}>Payment Date: </span>
+                    <strong>{inv.paymentDate ? formatDate(inv.paymentDate) : "—"}</strong>
+                  </div>
+                  <div>
+                    <span style={{ color: "#64748b" }}>Amount Received: </span>
+                    <strong style={{ color: "#047857" }}>{formatINR(t.paid)}</strong>
+                  </div>
+                  <div>
+                    <span style={{ color: "#64748b" }}>Balance Due: </span>
+                    <strong style={{ color: t.balanceDue > 0 ? "#b91c1c" : "#047857" }}>
+                      {formatINR(t.balanceDue)}
+                    </strong>
+                  </div>
+                </div>
+                {inv.paymentNote && (
+                  <div style={{ marginTop: 4, fontSize: 10.5, color: "#475569" }}>
+                    <strong>Note:</strong> {inv.paymentNote}
+                  </div>
+                )}
+                {paymentHistory.length > 1 && (
+                  <div style={{ marginTop: 7, paddingTop: 6, borderTop: "1px dashed #cbd5e1" }}>
+                    <div style={{ fontSize: 9.5, fontWeight: 800, textTransform: "uppercase", color: "#475569", marginBottom: 3 }}>
+                      Payment Installments ({paymentHistory.length})
+                    </div>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 9.8 }}>
+                      <tbody>
+                        {paymentHistory.map((ph, idx) => (
+                          <tr key={ph.id || idx}>
+                            <td style={{ padding: "2px 4px 2px 0", color: "#334155" }}>{ph.date ? formatDate(ph.date) : "—"}</td>
+                            <td style={{ padding: "2px 4px", fontWeight: 600 }}>{ph.mode || "—"}</td>
+                            <td style={{ padding: "2px 4px", fontFamily: "ui-monospace, monospace", color: "#475569" }}>{ph.referenceId || "—"}</td>
+                            <td style={{ padding: "2px 0 2px 4px", textAlign: "right", fontWeight: 700, color: "#047857" }}>{formatINR(ph.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Official Double-Border Stamp */}
+              <div
+                style={{
+                  transform: "rotate(-9deg)",
+                  border: `3px double ${isPaid ? "#059669" : "#d97706"}`,
+                  borderRadius: 8,
+                  padding: "7px 14px",
+                  textAlign: "center",
+                  color: isPaid ? "#059669" : "#d97706",
+                  background: "rgba(255,255,255,0.65)",
+                  flexShrink: 0,
+                  minWidth: 102,
+                }}
+              >
+                <div style={{ fontSize: 18, fontWeight: 900, letterSpacing: "0.14em", lineHeight: 1.05 }}>
+                  {isPaid ? "PAID" : "PARTIAL"}
+                </div>
+                {inv.paymentDate && (
+                  <div style={{ fontSize: 8.6, fontWeight: 700, marginTop: 2, letterSpacing: "0.04em" }}>
+                    {formatDate(inv.paymentDate)}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Push payment + signature cleanly toward bottom of A4 */}
           <div style={{ marginTop: "auto" }}>
-            {/* Bank Details + UPI QR */}
-            {(inv.bankAccountNo || inv.bankName || upiUri) && (
+            {/* Bank Details + UPI QR (hide QR when fully Paid) */}
+            {(!isPaid || inv.bankAccountNo || inv.bankName) && (inv.bankAccountNo || inv.bankName || upiUri) && (
               <div
                 style={{
                   display: "flex",
@@ -688,7 +834,7 @@ function InvoiceA4Sheet({ inv, settings }) {
               >
                 <div style={{ fontSize: 11.2, color: "#334155", lineHeight: 1.6 }}>
                   <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.09em", textTransform: "uppercase", color: "#075b62", marginBottom: 4 }}>
-                    Payment / Bank Details
+                    {isPaid ? "Settlement Bank Account" : "Payment / Bank Details"}
                   </div>
                   {inv.bankAccountName && (
                     <div>Account Name: <strong style={{ color: "#0f172a" }}>{inv.bankAccountName}</strong></div>
@@ -832,6 +978,18 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
   const [emailTarget, setEmailTarget] = useState(null);
   const [sendingEmail, setSendingEmail] = useState(false);
   const [invoiceToDelete, setInvoiceToDelete] = useState(null);
+  const [payModalInvoice, setPayModalInvoice] = useState(null);
+  const [payForm, setPayForm] = useState({
+    amount: "",
+    mode: "UPI",
+    customMode: "",
+    referenceId: "",
+    date: todayISO(),
+    note: "",
+    sendEmailAfter: true,
+    clientEmail: "",
+  });
+  const [payError, setPayError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const previewRef = useRef(null);
@@ -1022,8 +1180,13 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
           refNo: invoiceNo,
           title: active.projectRef || "",
           amount: formatINR(t.grandTotal),
+          amountPaid: formatINR(active.status === "Paid" ? t.grandTotal : t.paid),
           balanceDue: active.status === "Paid" ? formatINR(0) : formatINR(t.balanceDue),
           dueDate: active.dueDate ? formatDate(active.dueDate) : "",
+          paymentStatus: active.status || "Unpaid",
+          paymentMode: active.paymentMode || "",
+          transactionRef: active.paymentRef || "",
+          paymentDate: active.paymentDate ? formatDate(active.paymentDate) : "",
           message,
           pdfBase64: base64,
           filename,
@@ -1048,7 +1211,7 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
       }
 
       setEmailTarget(null);
-      notify(`Invoice emailed to ${to}`);
+      notify(`${active.status === "Paid" ? "Paid Invoice" : "Invoice"} emailed to ${to}`);
     } catch (err) {
       notify(err?.message || "Failed to send invoice email.");
     } finally {
@@ -1056,27 +1219,114 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
     }
   };
 
-  const markPaid = (inv) => {
+  const openPaymentModal = (inv) => {
     const t = computeInvoiceTotals(inv);
+    const remaining = t.balanceDue > 0 ? t.balanceDue : t.grandTotal;
+    setPayModalInvoice(inv);
+    setPayError("");
+    setPayForm({
+      amount: String(remaining),
+      mode: inv.paymentMode && INVOICE_PAYMENT_MODES.includes(inv.paymentMode) ? inv.paymentMode : "UPI",
+      customMode: inv.paymentMode && !INVOICE_PAYMENT_MODES.includes(inv.paymentMode) ? inv.paymentMode : "",
+      referenceId: "",
+      date: todayISO(),
+      note: "",
+      sendEmailAfter: Boolean(inv.clientEmail),
+      clientEmail: inv.clientEmail || "",
+    });
+  };
+
+  const handleConfirmPayment = async (e) => {
+    e.preventDefault();
+    if (!payModalInvoice) return;
+    setPayError("");
+
+    const inv = payModalInvoice;
+    const t = computeInvoiceTotals(inv);
+    const receivedNow = Math.max(0, Number(payForm.amount) || 0);
+    if (!(receivedNow > 0)) {
+      setPayError("Please enter a valid payment amount greater than 0.");
+      return;
+    }
+
+    const finalMode =
+      payForm.mode === "Other"
+        ? String(payForm.customMode || "").trim()
+        : payForm.mode;
+    if (!finalMode) {
+      setPayError("Please enter the custom payment mode name.");
+      return;
+    }
+
+    const refClean = String(payForm.referenceId || "").trim();
+    if (payForm.mode !== "Cash" && !refClean) {
+      setPayError("Please enter the Transaction ID / UTR / Cheque / Reference number.");
+      return;
+    }
+
+    const prevPaid = Math.max(0, Number(inv.amountPaid || 0));
+    const newTotalPaid = Math.min(t.grandTotal, prevPaid + receivedNow);
+    const newBalanceDue = Math.max(0, t.grandTotal - newTotalPaid);
+    const nextStatus = newBalanceDue === 0 ? "Paid" : "Partial";
+    const nowIso = new Date().toISOString();
+
+    const paymentEntry = {
+      id: uid("pay"),
+      date: payForm.date || todayISO(),
+      amount: receivedNow,
+      mode: finalMode,
+      referenceId: refClean,
+      note: String(payForm.note || "").trim(),
+      recordedBy: session?.name || "Admin",
+      recordedAt: nowIso,
+    };
+
+    const nextHistory = [...(Array.isArray(inv.paymentHistory) ? inv.paymentHistory : []), paymentEntry];
+    const updatedInvoice = {
+      ...inv,
+      id: inv.id || uid("inv"),
+      clientEmail: String(payForm.clientEmail || inv.clientEmail || "").trim(),
+      status: nextStatus,
+      amountPaid: newTotalPaid,
+      paymentMode: finalMode,
+      paymentRef: refClean,
+      paymentDate: paymentEntry.date,
+      paymentNote: paymentEntry.note || inv.paymentNote || "",
+      paymentHistory: nextHistory,
+      updatedAt: nowIso,
+    };
+
+    const exists = Boolean(inv.id) && invoices.some((x) => x.id === inv.id);
     updateAdminDB(
-      (prev) => ({
-        ...prev,
-        invoices: (prev.invoices || []).map((x) =>
-          x.id === inv.id
-            ? { ...x, status: "Paid", amountPaid: t.grandTotal, updatedAt: new Date().toISOString() }
-            : x
-        ),
-      }),
+      (prev) => {
+        const list = prev.invoices || [];
+        return {
+          ...prev,
+          invoices: exists
+            ? list.map((x) => (x.id === inv.id ? updatedInvoice : x))
+            : [updatedInvoice, ...list],
+        };
+      },
       {
         actor: session?.name,
         type: "Invoice",
-        message: `Marked invoice ${inv.invoiceNo} (${inv.clientName}) as Paid.`,
+        message: `Recorded ${formatINR(receivedNow)} (${finalMode}${refClean ? `, Ref: ${refClean}` : ""}) for ${updatedInvoice.invoiceNo} — Status: ${nextStatus}${newBalanceDue > 0 ? `, Due: ${formatINR(newBalanceDue)}` : ""}.`,
       }
     );
-    if (form.id === inv.id) {
-      setForm((prev) => ({ ...prev, status: "Paid", amountPaid: t.grandTotal }));
+
+    setForm(updatedInvoice);
+    setPayModalInvoice(null);
+    notify(
+      nextStatus === "Paid"
+        ? `${updatedInvoice.invoiceNo} marked Paid (${finalMode})`
+        : `Partial payment saved for ${updatedInvoice.invoiceNo} · Due: ${formatINR(newBalanceDue)}`
+    );
+
+    if (payForm.sendEmailAfter) {
+      setTimeout(() => {
+        setEmailTarget(updatedInvoice);
+      }, 220);
     }
-    notify(`Marked ${inv.invoiceNo} as Paid`);
   };
 
   const deleteInvoice = (inv) => {
@@ -1563,8 +1813,17 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
                 className="swld-btn swld-btn-ghost"
                 onClick={() => openEmailModal(form)}
               >
-                <Mail size={14} /> Email PDF
+                <Mail size={14} /> {form.status === "Paid" ? "Email Paid PDF" : "Email PDF"}
               </button>
+              {form.status !== "Paid" && (
+                <button
+                  type="button"
+                  className="swld-btn swld-btn-ghost"
+                  onClick={() => openPaymentModal(form)}
+                >
+                  <CreditCard size={14} /> Record Payment
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1638,6 +1897,11 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
                       <td>
                         <div style={{ fontWeight: 700, color: "var(--d-heading)" }}>{inv.clientName}</div>
                         <div style={{ fontSize: 11.5, color: "var(--d-subtle)" }}>{inv.projectRef || "—"}</div>
+                        {(inv.paymentMode || inv.paymentRef) && (
+                          <div style={{ fontSize: 10.5, color: "var(--d-muted)", marginTop: 2, fontFamily: "ui-monospace, monospace" }}>
+                            {[inv.paymentMode, inv.paymentRef ? `Ref: ${inv.paymentRef}` : ""].filter(Boolean).join(" · ")}
+                          </div>
+                        )}
                         {inv.sentToEmail && (
                           <div style={{ fontSize: 11, color: "var(--d-teal-text)", marginTop: 2 }}>
                             Emailed to {inv.sentToEmail}
@@ -1661,13 +1925,13 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
                             type="button"
                             className="swld-btn swld-btn-ghost swld-btn-sm"
                             onClick={() => openEmailModal(inv)}
-                            title="Email invoice PDF"
+                            title={inv.status === "Paid" ? "Email Paid Invoice / Receipt PDF" : "Email invoice PDF"}
                           >
-                            <Mail size={13} /> Email
+                            <Mail size={13} /> {inv.status === "Paid" ? "Send Paid" : "Email"}
                           </button>
                           {inv.status !== "Paid" && (
-                            <button type="button" className="swld-btn swld-btn-primary swld-btn-sm" onClick={() => markPaid(inv)}>
-                              Mark Paid
+                            <button type="button" className="swld-btn swld-btn-primary swld-btn-sm" onClick={() => openPaymentModal(inv)}>
+                              <CreditCard size={13} /> {inv.status === "Partial" ? "Add Payment" : "Mark Paid"}
                             </button>
                           )}
                           <button type="button" className="swld-btn swld-btn-danger swld-btn-sm" onClick={() => deleteInvoice(inv)}>
@@ -1684,13 +1948,208 @@ export default function InvoiceTab({ db, session, notify, initialClient = null, 
         )}
       </div>
 
+      {payModalInvoice && (() => {
+        const pt = computeInvoiceTotals(payModalInvoice);
+        const prevPaid = Math.max(0, Number(payModalInvoice.amountPaid || 0));
+        const recvNow = Math.max(0, Number(payForm.amount) || 0);
+        const totalAfter = Math.min(pt.grandTotal, prevPaid + recvNow);
+        const dueAfter = Math.max(0, pt.grandTotal - totalAfter);
+        const resultingStatus = dueAfter === 0 && recvNow > 0 ? "Paid" : "Partial";
+        const remainingBefore = Math.max(0, pt.grandTotal - prevPaid);
+
+        return (
+          <div className="swld-modal-backdrop" onClick={() => setPayModalInvoice(null)}>
+            <div className="swld-modal" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
+              <div className="swld-modal-head">
+                <div>
+                  <div className="swld-modal-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <CreditCard size={17} /> Record Invoice Payment
+                  </div>
+                  <div style={{ fontSize: 11.5, color: "var(--d-muted)" }}>
+                    {payModalInvoice.invoiceNo} — {payModalInvoice.clientName}
+                  </div>
+                </div>
+                <button type="button" className="swld-icon-btn" onClick={() => setPayModalInvoice(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+
+              <form onSubmit={handleConfirmPayment} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                {/* Live Calculation Strip */}
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(4, 1fr)",
+                    gap: 8,
+                    padding: "10px 12px",
+                    borderRadius: 10,
+                    background: "var(--d-soft)",
+                    border: "1px solid var(--d-border)",
+                    fontSize: 11.5,
+                  }}
+                >
+                  <div>
+                    <div style={{ color: "var(--d-muted)", fontSize: 10 }}>Invoice Total</div>
+                    <strong style={{ color: "var(--d-heading)" }}>{formatINR(pt.grandTotal)}</strong>
+                  </div>
+                  <div>
+                    <div style={{ color: "var(--d-muted)", fontSize: 10 }}>Already Paid</div>
+                    <strong style={{ color: "#059669" }}>{formatINR(prevPaid)}</strong>
+                  </div>
+                  <div>
+                    <div style={{ color: "var(--d-muted)", fontSize: 10 }}>Due After</div>
+                    <strong style={{ color: dueAfter > 0 ? "#b91c1c" : "#047857" }}>{formatINR(dueAfter)}</strong>
+                  </div>
+                  <div>
+                    <div style={{ color: "var(--d-muted)", fontSize: 10 }}>New Status</div>
+                    <span className={`swld-badge ${resultingStatus === "Paid" ? "swld-badge-success" : "swld-badge-warn"}`}>
+                      {resultingStatus}
+                    </span>
+                  </div>
+                </div>
+
+                {payError && (
+                  <div style={{ padding: "9px 12px", borderRadius: 9, background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b", fontSize: 12.5, fontWeight: 600 }}>
+                    {payError}
+                  </div>
+                )}
+
+                <div className="swld-form-grid">
+                  <div className="swld-field">
+                    <label className="swld-label">Amount Received Now (₹) *</label>
+                    <input
+                      className="swld-input"
+                      type="number"
+                      min="1"
+                      step="0.01"
+                      required
+                      value={payForm.amount}
+                      onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })}
+                    />
+                    <div style={{ display: "flex", gap: 5, marginTop: 4 }}>
+                      <button type="button" className="swld-badge swld-badge-neutral" style={{ cursor: "pointer", border: "1px solid var(--d-border)" }} onClick={() => setPayForm({ ...payForm, amount: String(remainingBefore) })}>
+                        Full Due
+                      </button>
+                      <button type="button" className="swld-badge swld-badge-neutral" style={{ cursor: "pointer", border: "1px solid var(--d-border)" }} onClick={() => setPayForm({ ...payForm, amount: String(Math.round(remainingBefore * 0.5)) })}>
+                        50%
+                      </button>
+                      <button type="button" className="swld-badge swld-badge-neutral" style={{ cursor: "pointer", border: "1px solid var(--d-border)" }} onClick={() => setPayForm({ ...payForm, amount: String(Math.round(remainingBefore * 0.25)) })}>
+                        25%
+                      </button>
+                    </div>
+                  </div>
+                  <div className="swld-field">
+                    <label className="swld-label">Payment Date *</label>
+                    <input
+                      className="swld-input"
+                      type="date"
+                      required
+                      value={payForm.date}
+                      onChange={(e) => setPayForm({ ...payForm, date: e.target.value })}
+                    />
+                  </div>
+                  <div className="swld-field">
+                    <label className="swld-label">Payment Mode *</label>
+                    <select
+                      className="swld-select"
+                      value={payForm.mode}
+                      onChange={(e) => setPayForm({ ...payForm, mode: e.target.value })}
+                    >
+                      {INVOICE_PAYMENT_MODES.map((m) => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {payForm.mode === "Other" ? (
+                    <div className="swld-field">
+                      <label className="swld-label">Specify Mode *</label>
+                      <input
+                        className="swld-input"
+                        required
+                        placeholder="e.g. Razorpay, PayPal, DD"
+                        value={payForm.customMode}
+                        onChange={(e) => setPayForm({ ...payForm, customMode: e.target.value })}
+                      />
+                    </div>
+                  ) : (
+                    <div className="swld-field">
+                      <label className="swld-label">
+                        Transaction / UTR / Ref ID {payForm.mode === "Cash" ? "(optional)" : "*"}
+                      </label>
+                      <input
+                        className="swld-input"
+                        placeholder={payForm.mode === "Cheque" ? "Cheque No." : "e.g. UTR / UPI Ref ID"}
+                        style={{ fontFamily: "ui-monospace, monospace" }}
+                        value={payForm.referenceId}
+                        onChange={(e) => setPayForm({ ...payForm, referenceId: e.target.value })}
+                      />
+                    </div>
+                  )}
+                  {payForm.mode === "Other" && (
+                    <div className="swld-field swld-col-span-2">
+                      <label className="swld-label">Transaction / Reference ID *</label>
+                      <input
+                        className="swld-input"
+                        placeholder="e.g. Order / Txn / Reference ID"
+                        style={{ fontFamily: "ui-monospace, monospace" }}
+                        value={payForm.referenceId}
+                        onChange={(e) => setPayForm({ ...payForm, referenceId: e.target.value })}
+                      />
+                    </div>
+                  )}
+                  <div className="swld-field swld-col-span-2">
+                    <label className="swld-label">Payment Note / Remarks (optional)</label>
+                    <input
+                      className="swld-input"
+                      placeholder="e.g. Received in company current account"
+                      value={payForm.note}
+                      onChange={(e) => setPayForm({ ...payForm, note: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ padding: "10px 12px", borderRadius: 10, border: "1px solid var(--d-border)", background: "var(--d-soft)", display: "flex", flexDirection: "column", gap: 8 }}>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 12.5, fontWeight: 700 }}>
+                    <input
+                      type="checkbox"
+                      checked={payForm.sendEmailAfter}
+                      onChange={(e) => setPayForm({ ...payForm, sendEmailAfter: e.target.checked })}
+                    />
+                    <span>Email {resultingStatus === "Paid" ? "Paid Invoice / Receipt" : "Updated Partial Invoice"} PDF to client</span>
+                  </label>
+                  {payForm.sendEmailAfter && (
+                    <input
+                      className="swld-input"
+                      type="email"
+                      placeholder="Client email address"
+                      value={payForm.clientEmail}
+                      onChange={(e) => setPayForm({ ...payForm, clientEmail: e.target.value })}
+                    />
+                  )}
+                </div>
+
+                <div className="swld-modal-foot">
+                  <button type="button" className="swld-btn swld-btn-ghost" onClick={() => setPayModalInvoice(null)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="swld-btn swld-btn-primary">
+                    <CheckCircle2 size={14} />{" "}
+                    {resultingStatus === "Paid" ? "Save & Mark Paid" : `Save Partial (Due ${formatINR(dueAfter)})`}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
+
       {emailTarget && (
         <SendDocumentEmailModal
-          docLabel="Invoice"
+          docLabel={emailTarget.status === "Paid" ? "Paid Invoice / Receipt" : emailTarget.status === "Partial" ? "Payment Receipt" : "Invoice"}
           refNo={emailTarget.invoiceNo || "Draft"}
           defaultEmail={emailTarget.clientEmail || ""}
           defaultName={emailTarget.contactPerson || emailTarget.clientName || ""}
-          filename={`SmartWebLens-Invoice-${emailTarget.invoiceNo || "Draft"}.pdf`}
+          filename={`SmartWebLens-${emailTarget.status === "Paid" ? "Paid-Invoice" : "Invoice"}-${emailTarget.invoiceNo || "Draft"}.pdf`}
           sending={sendingEmail}
           onClose={() => setEmailTarget(null)}
           onSend={handleSendEmail}

@@ -286,6 +286,7 @@ function buildDocumentEmailContent({
   refNo = "",
   title = "",
   amount = "",
+  amountPaid = "",
   balanceDue = "",
   dueDate = "",
   validUntil = "",
@@ -294,6 +295,10 @@ function buildDocumentEmailContent({
   joinDate = "",
   issueDate = "",
   compensation = "",
+  paymentStatus = "",
+  paymentMode = "",
+  transactionRef = "",
+  paymentDate = "",
   message = "",
   filename = "",
 }) {
@@ -320,24 +325,72 @@ function buildDocumentEmailContent({
       ],
     };
   } else if (docType === "invoice") {
-    meta = {
-      subject: refNo
-        ? `Invoice ${refNo} — SmartWebLens`
-        : "Invoice — SmartWebLens",
-      badge: "TAX INVOICE",
-      heading: "Invoice from SmartWebLens",
-      intro:
-        "Please find attached the official invoice PDF for your project with SmartWebLens. Bank transfer and UPI payment details are included inside the invoice document.",
-      closing:
-        "If payment has already been completed, please ignore this reminder or share the transaction reference for our records. Feel free to reach out for any clarification.",
-      rows: [
-        { label: "Invoice No", value: refNo },
-        { label: "Project", value: title },
-        { label: "Total Amount", value: amount, highlight: true },
-        { label: "Balance Due", value: balanceDue },
-        { label: "Due Date", value: dueDate },
-      ],
-    };
+    const normalizedStatus = String(paymentStatus || "").trim().toLowerCase();
+    if (normalizedStatus === "paid") {
+      meta = {
+        subject: refNo
+          ? `Paid Invoice / Payment Receipt ${refNo} — SmartWebLens`
+          : "Paid Invoice / Payment Receipt — SmartWebLens",
+        badge: "PAYMENT RECEIVED · PAID",
+        heading: "Thank You! Payment Received",
+        intro:
+          "We confirm receipt of your full payment for the invoice below. Please find attached your updated Paid Invoice / Payment Receipt PDF with complete payment and transaction reference details for your accounting records.",
+        closing:
+          "Thank you for your prompt payment and for choosing SmartWebLens. Please keep this receipt for your records and reach out if you need any further assistance.",
+        rows: [
+          { label: "Invoice No", value: refNo },
+          { label: "Project", value: title },
+          { label: "Invoice Total", value: amount },
+          { label: "Amount Paid", value: amountPaid || amount, highlight: true },
+          { label: "Payment Mode", value: paymentMode },
+          { label: "Transaction / Ref ID", value: transactionRef },
+          { label: "Payment Date", value: paymentDate },
+          { label: "Balance Due", value: balanceDue || "₹0.00" },
+        ],
+      };
+    } else if (normalizedStatus === "partial") {
+      meta = {
+        subject: refNo
+          ? `Payment Receipt & Updated Invoice ${refNo} — SmartWebLens`
+          : "Payment Receipt & Updated Invoice — SmartWebLens",
+        badge: "PARTIAL PAYMENT RECEIVED",
+        heading: "Payment Received — Balance Updated",
+        intro:
+          "Thank you for your payment! We have recorded your partial payment against the invoice below. Please find attached the updated invoice PDF reflecting the amount received and remaining balance due.",
+        closing:
+          "Please settle the remaining balance by the due date using the payment details inside the attached invoice. Reach out anytime for clarification.",
+        rows: [
+          { label: "Invoice No", value: refNo },
+          { label: "Project", value: title },
+          { label: "Invoice Total", value: amount },
+          { label: "Amount Received", value: amountPaid },
+          { label: "Payment Mode", value: paymentMode },
+          { label: "Transaction / Ref ID", value: transactionRef },
+          { label: "Payment Date", value: paymentDate },
+          { label: "Remaining Balance Due", value: balanceDue, highlight: true },
+          { label: "Due Date", value: dueDate },
+        ],
+      };
+    } else {
+      meta = {
+        subject: refNo
+          ? `Invoice ${refNo} — SmartWebLens`
+          : "Invoice — SmartWebLens",
+        badge: "TAX INVOICE",
+        heading: "Invoice from SmartWebLens",
+        intro:
+          "Please find attached the official invoice PDF for your project with SmartWebLens. Bank transfer and UPI payment details are included inside the invoice document.",
+        closing:
+          "If payment has already been completed, please ignore this reminder or share the transaction reference for our records. Feel free to reach out for any clarification.",
+        rows: [
+          { label: "Invoice No", value: refNo },
+          { label: "Project", value: title },
+          { label: "Total Amount", value: amount, highlight: true },
+          { label: "Balance Due", value: balanceDue },
+          { label: "Due Date", value: dueDate },
+        ],
+      };
+    }
   } else if (docType === "offer") {
     meta = {
       subject: designation
@@ -471,6 +524,7 @@ export async function sendDocumentEmail({
   refNo = "",
   title = "",
   amount = "",
+  amountPaid = "",
   balanceDue = "",
   dueDate = "",
   validUntil = "",
@@ -479,6 +533,10 @@ export async function sendDocumentEmail({
   joinDate = "",
   issueDate = "",
   compensation = "",
+  paymentStatus = "",
+  paymentMode = "",
+  transactionRef = "",
+  paymentDate = "",
   message = "",
   pdfBase64,
   filename = "SmartWebLens-Document.pdf",
@@ -502,6 +560,7 @@ export async function sendDocumentEmail({
     refNo,
     title,
     amount,
+    amountPaid,
     balanceDue,
     dueDate,
     validUntil,
@@ -510,6 +569,10 @@ export async function sendDocumentEmail({
     joinDate,
     issueDate,
     compensation,
+    paymentStatus,
+    paymentMode,
+    transactionRef,
+    paymentDate,
     message,
     filename: finalFilename,
   });
