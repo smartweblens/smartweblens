@@ -614,53 +614,44 @@ function InvoiceA4Sheet({ inv, settings }) {
               marginBottom: 18,
             }}
           >
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <div
-                style={{
-                  padding: "12px 14px",
-                  borderRadius: 10,
-                  background: "#f0f9f8",
-                  border: "1px solid #cceae6",
-                }}
-              >
-                <div style={{ fontSize: 9.8, fontWeight: 800, letterSpacing: "0.09em", textTransform: "uppercase", color: "#075b62", marginBottom: 4 }}>
-                  Total Amount in Words
-                </div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: "#0f172a", lineHeight: 1.45 }}>
-                  {amountInWordsINR(t.grandTotal)}
-                </div>
+            <div
+              style={{
+                padding: "12px 14px",
+                borderRadius: 10,
+                background: "#f0f9f8",
+                border: "1px solid #cceae6",
+              }}
+            >
+              <div style={{ fontSize: 9.8, fontWeight: 800, letterSpacing: "0.09em", textTransform: "uppercase", color: "#075b62", marginBottom: 4 }}>
+                Total Amount in Words
               </div>
-
-              {isPaid && (
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "flex-end",
-                    alignItems: "center",
-                    paddingRight: 18,
-                    paddingTop: 2,
-                    minHeight: 112,
-                  }}
-                >
-                  <img
-                    src="/paid-stamp.png?v=2"
-                    alt="PAID - Thank You"
-                    style={{
-                      width: 178,
-                      height: "auto",
-                      objectFit: "contain",
-                      display: "block",
-                      transform: "rotate(-11deg)",
-                      opacity: 1,
-                      pointerEvents: "none",
-                      userSelect: "none",
-                    }}
-                  />
-                </div>
-              )}
+              <div style={{ fontSize: 12, fontWeight: 700, color: "#0f172a", lineHeight: 1.45 }}>
+                {amountInWordsINR(t.grandTotal)}
+              </div>
             </div>
 
-            <div style={{ fontSize: 11.8 }}>
+            <div style={{ fontSize: 11.8, position: "relative" }}>
+              {isPaid && (
+                <img
+                  src="/paid-stamp.png?v=2"
+                  alt=""
+                  aria-hidden="true"
+                  style={{
+                    position: "absolute",
+                    top: "44%",
+                    left: "50%",
+                    transform: "translate(-50%, -50%) rotate(-14deg)",
+                    width: 230,
+                    height: "auto",
+                    objectFit: "contain",
+                    opacity: 0.18,
+                    pointerEvents: "none",
+                    userSelect: "none",
+                    zIndex: 0,
+                  }}
+                />
+              )}
+              <div style={{ position: "relative", zIndex: 1 }}>
               <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 6px", color: "#475569" }}>
                 <span>Subtotal</span>
                 <span style={{ fontWeight: 600, color: "#0f172a" }}>{formatINR(t.subtotal)}</span>
@@ -730,6 +721,7 @@ function InvoiceA4Sheet({ inv, settings }) {
                   </div>
                 </>
               )}
+              </div>
             </div>
           </div>
 
