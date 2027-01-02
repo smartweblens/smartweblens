@@ -86,6 +86,7 @@ export default function WebsiteDevelopmentIndia() {
         "https://www.instagram.com/smartweblens/",
         "https://www.linkedin.com/company/smartweblens/",
         "https://github.com/smartweblens",
+        "https://jsdl.in/DT-47FFD7UUUFG",
       ],
     },
     areaServed: {
