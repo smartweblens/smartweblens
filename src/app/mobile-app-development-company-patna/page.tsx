@@ -45,7 +45,7 @@ export default function MobileAppDevelopmentPatna() {
     "priceRange": "INR",
     "address": {
       "@type": "PostalAddress",
-      "streetAddress": "Fraser Road Area",
+      "streetAddress": "Bailey Road",
       "addressLocality": "Patna",
       "addressRegion": "Bihar",
       "postalCode": "800001",
@@ -242,7 +242,7 @@ export default function MobileAppDevelopmentPatna() {
           <ul>
             <li><strong>50/50 Secured Payments:</strong> Pay 50% upfront to start coding. The remaining balance is due after you review and approve the build.</li>
             <li><strong>Direct Play Store Deployment:</strong> We handle the complete registration and submission setup, launching your brand on the stores.</li>
-            <li><strong>Lifetime Priority Support:</strong> No complex tickets. Call or WhatsApp our Fraser Road developers directly whenever you need updates.</li>
+            <li><strong>Lifetime Priority Support:</strong> No complex tickets. Call or WhatsApp our Bailey Road developers directly whenever you need updates.</li>
           </ul>
         </section>
 

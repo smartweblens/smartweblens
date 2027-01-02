@@ -117,7 +117,7 @@ export default function Home() {
     ],
     "address": {
       "@type": "PostalAddress",
-      "streetAddress": "Fraser Road Area",
+      "streetAddress": "Bailey Road",
       "addressLocality": "Patna",
       "addressRegion": "Bihar",
       "postalCode": "800001",
@@ -617,7 +617,7 @@ export default function Home() {
                 Who We Are & What We Do
               </h2>
               <p style={{ color: "var(--text-mid)", lineHeight: "1.8", marginBottom: "20px" }}>
-                <strong>Smart Web Lens</strong> is proud to act as the primary technological cornerstone for forward-thinking brands in Eastern India. Our team of experienced local engineers work out of Fraser Road and Bailey Road, ensuring we deliver robust web design and applications directly to the business hubs of Patna, Bihar.
+                <strong>Smart Web Lens</strong> is proud to act as the primary technological cornerstone for forward-thinking brands in Eastern India. Our team of experienced local engineers operates from Bailey Road, Patna, delivering robust web design and applications across the business hubs of Patna and Bihar.
               </p>
               <p style={{ color: "var(--text-mid)", lineHeight: "1.8", marginBottom: "24px" }}>
                 We believe that a professional website should generate continuous revenue, not just look static. That is why <strong>Smart Web Lens</strong> integrates frictionless WhatsApp call-to-actions, unified UPI local payment options, and secure database connections to turn cold web traffic into warm customer leads.

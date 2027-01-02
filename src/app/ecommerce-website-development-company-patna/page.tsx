@@ -45,7 +45,7 @@ export default function EcommerceDevelopmentPatna() {
     "priceRange": "INR",
     "address": {
       "@type": "PostalAddress",
-      "streetAddress": "Fraser Road Area",
+      "streetAddress": "Bailey Road",
       "addressLocality": "Patna",
       "addressRegion": "Bihar",
       "postalCode": "800001",
@@ -241,7 +241,7 @@ export default function EcommerceDevelopmentPatna() {
           <ul>
             <li><strong>Express 5-Day Delivery:</strong> Standard corporate websites go live within 5 business days.</li>
             <li><strong>50/50 Secured Payments:</strong> Pay 50% upfront to start coding. The remaining balance is due after you review and approve the build.</li>
-            <li><strong>24/7 Direct Developer Support:</strong> Call or WhatsApp our Fraser Road developers directly whenever you need updates.</li>
+            <li><strong>24/7 Direct Developer Support:</strong> Call or WhatsApp our Bailey Road developers directly whenever you need updates.</li>
           </ul>
         </section>
 

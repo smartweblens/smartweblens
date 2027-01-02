@@ -45,7 +45,7 @@ export default function SoftwareDevelopmentPatna() {
     "priceRange": "INR",
     "address": {
       "@type": "PostalAddress",
-      "streetAddress": "Fraser Road Area",
+      "streetAddress": "Bailey Road",
       "addressLocality": "Patna",
       "addressRegion": "Bihar",
       "postalCode": "800001",
@@ -242,7 +242,7 @@ export default function SoftwareDevelopmentPatna() {
           <ul>
             <li><strong>50/50 Secured Payments:</strong> Pay 50% upfront to start coding. The remaining balance is due after you review and approve the build.</li>
             <li><strong>Comprehensive 1-on-1 Training:</strong> We provide detailed video guides and walkthroughs for your administrative staff.</li>
-            <li><strong>24/7 Direct Developer Support:</strong> Call or WhatsApp our Fraser Road developers directly whenever you need database updates.</li>
+            <li><strong>24/7 Direct Developer Support:</strong> Call or WhatsApp our Bailey Road developers directly whenever you need database updates.</li>
           </ul>
         </section>
 

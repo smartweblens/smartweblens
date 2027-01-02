@@ -45,7 +45,7 @@ export default function WebsiteDevelopmentPatna() {
     "priceRange": "INR",
     "address": {
       "@type": "PostalAddress",
-      "streetAddress": "Fraser Road Area",
+      "streetAddress": "Bailey Road",
       "addressLocality": "Patna",
       "addressRegion": "Bihar",
       "postalCode": "800001",
@@ -234,7 +234,7 @@ export default function WebsiteDevelopmentPatna() {
 {/* WHY CHOOSE SMARTWEBLENS */}
         <section style={{ marginBottom: "50px" }}>
           <h2 style={{ fontSize: "1.85rem", color: "#236f79", borderLeft: "5px solid #f9ca24", paddingLeft: "15px", margin: "40px 0 20px" }}>
-            Why Choose SmartWebLens: Fraser Road&apos;s Elite Web Team
+            Why Choose SmartWebLens: Bailey Road&apos;s Elite Web Team
           </h2>
           <p>
             Local companies in Patna, Bihar, select us because of our execution speed, clear pricing, and continuous support.

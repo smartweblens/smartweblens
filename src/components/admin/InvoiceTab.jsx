@@ -423,7 +423,7 @@ function InvoiceA4Sheet({ inv, settings }) {
                 <div style={{ fontWeight: 700, color: "#0f172a", fontSize: 12.5 }}>
                   {s.companyName || "SmartWebLens"}
                 </div>
-                <div>{s.address || "Fraser Road Area, Patna, Bihar 800001, India"}</div>
+                <div>{s.address || "Bailey Road, Patna, Bihar 800001, India"}</div>
                 <div>
                   {s.email || "info@smartweblens.in"} · {s.phone || "+91 70701 74487"}
                 </div>
