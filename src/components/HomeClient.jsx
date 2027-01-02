@@ -82,7 +82,7 @@ export default function Home() {
       "https://www.facebook.com/p/Smart-Web-Lens-61594070811110/",
       "https://www.instagram.com/smartweblens/",
       "https://www.linkedin.com/company/smartweblens/",
-      "https://jsdl.in/DT-47FFD7UUUFG",
+      "https://www.justdial.com/Patna/Smart-Web-Lens-Murlichack/0612PX612-X612-260531184105-I2X9_BZDET",
       "https://www.sulekha.com/business/smart-web-lens-bailey-road-patna-contact-address",
       "https://share.google/lUIM6SiB2vrMMcDC8"
     ]
@@ -116,7 +116,7 @@ export default function Home() {
       "https://www.facebook.com/p/Smart-Web-Lens-61594070811110/",
       "https://www.instagram.com/smartweblens/",
       "https://www.linkedin.com/company/smartweblens/",
-      "https://jsdl.in/DT-47FFD7UUUFG",
+      "https://www.justdial.com/Patna/Smart-Web-Lens-Murlichack/0612PX612-X612-260531184105-I2X9_BZDET",
       "https://www.sulekha.com/business/smart-web-lens-bailey-road-patna-contact-address",
       "https://share.google/lUIM6SiB2vrMMcDC8"
     ],
@@ -1000,7 +1000,7 @@ export default function Home() {
                     <polyline points="15 3 21 3 21 9" />
                     <line x1="10" y1="14" x2="21" y2="3" />
                   </svg>
-                  <a href="https://jsdl.in/DT-47FFD7UUUFG" target="_blank" rel="noopener noreferrer">
+                  <a href="https://www.justdial.com/Patna/Smart-Web-Lens-Murlichack/0612PX612-X612-260531184105-I2X9_BZDET" target="_blank" rel="noopener noreferrer">
                     Verified on Justdial
                   </a>
                 </li>

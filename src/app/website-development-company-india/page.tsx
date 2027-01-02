@@ -86,7 +86,7 @@ export default function WebsiteDevelopmentIndia() {
         "https://www.instagram.com/smartweblens/",
         "https://www.linkedin.com/company/smartweblens/",
         "https://github.com/smartweblens",
-        "https://jsdl.in/DT-47FFD7UUUFG",
+        "https://www.justdial.com/Patna/Smart-Web-Lens-Murlichack/0612PX612-X612-260531184105-I2X9_BZDET",
         "https://www.sulekha.com/business/smart-web-lens-bailey-road-patna-contact-address",
         "https://share.google/lUIM6SiB2vrMMcDC8",
       ],
