@@ -88,6 +88,7 @@ export default function WebsiteDevelopmentIndia() {
         "https://github.com/smartweblens",
         "https://jsdl.in/DT-47FFD7UUUFG",
         "https://www.sulekha.com/business/smart-web-lens-bailey-road-patna-contact-address",
+        "https://share.google/lUIM6SiB2vrMMcDC8",
       ],
     },
     areaServed: {

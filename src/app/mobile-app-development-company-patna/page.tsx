@@ -43,6 +43,15 @@ export default function MobileAppDevelopmentPatna() {
     "url": "https://smartweblens.in/mobile-app-development-company-patna",
     "telephone": "+917070174487",
     "priceRange": "INR",
+    "hasMap": "https://share.google/lUIM6SiB2vrMMcDC8",
+    "sameAs": [
+      "https://share.google/lUIM6SiB2vrMMcDC8",
+      "https://www.facebook.com/p/Smart-Web-Lens-61594070811110/",
+      "https://www.instagram.com/smartweblens/",
+      "https://www.linkedin.com/company/smartweblens/",
+      "https://jsdl.in/DT-47FFD7UUUFG",
+      "https://www.sulekha.com/business/smart-web-lens-bailey-road-patna-contact-address"
+    ],
     "address": {
       "@type": "PostalAddress",
       "streetAddress": "Bailey Road",
