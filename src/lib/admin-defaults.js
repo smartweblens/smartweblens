@@ -231,7 +231,7 @@ export const EMPTY_ADMIN_STATE = {
     email: "info@smartweblens.in",
     phone: "+91 70701 74487",
     website: "www.smartweblens.in",
-    address: "Bailey Road, Patna, Bihar 800001, India",
+    address: "Murlichack, Bailey Road, Patna, Bihar 800014, India",
     cin: "",
     gstin: "",
     companyPan: "",

@@ -725,7 +725,7 @@ function QuotationA4Sheet({ q, settings }) {
             letterSpacing: "0.02em",
           }}
         >
-          <span>{s.address || "Bailey Road, Patna, Bihar 800001, India"}</span>
+          <span>{s.address || "Murlichack, Bailey Road, Patna, Bihar 800014, India"}</span>
           <span style={{ color: "#5eead4", fontWeight: 700 }}>
             {s.website || "www.smartweblens.in"} · {s.email || "info@smartweblens.in"}
           </span>

@@ -122,10 +122,10 @@ export default function Home() {
     ],
     "address": {
       "@type": "PostalAddress",
-      "streetAddress": "Bailey Road",
+      "streetAddress": "Murlichack, Bailey Road",
       "addressLocality": "Patna",
       "addressRegion": "Bihar",
-      "postalCode": "800001",
+      "postalCode": "800014",
       "addressCountry": "IN"
     },
     "geo": {
